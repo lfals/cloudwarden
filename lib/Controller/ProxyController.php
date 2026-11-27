@@ -31,6 +31,12 @@ class ProxyController extends Controller {
 		parent::__construct(Application::APP_ID, $request);
 	}
 
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 60, period: 60)]
+	public function forwardGet(string $path): DataDisplayResponse {
+		return $this->forward($path);
+	}
+
 	/** CSRF do Nextcloud continua ativo (requesttoken); sem log de corpo/cabeçalhos. */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: 60, period: 60)]
