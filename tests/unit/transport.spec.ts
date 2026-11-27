@@ -26,6 +26,11 @@ describe('token()', () => {
 		const err = await token('a@b.c', 'h', { provider: 0, token: '000000' }).catch((e) => e)
 		expect(err).toBeInstanceOf(TwoFactorInvalidError); expect(err.message).not.toMatch(/IP|Server time/)
 	})
+	it('senha trocada entre os passos (400 que não é de TOTP) NÃO vira "código inválido"', async () => {
+		post.mockRejectedValue(httpError(400, BAD_PASSWORD))
+		const err = await token('a@b.c', 'h', { provider: 0, token: '123456' }).catch((e) => e)
+		expect(err).not.toBeInstanceOf(TwoFactorInvalidError); expect(err.response.status).toBe(400)
+	})
 	it('senha errada sem 2FA continua um erro HTTP 400 comum', async () => {
 		post.mockRejectedValue(httpError(400, BAD_PASSWORD))
 		const err = await token('a@b.c', 'h').catch((e) => e)

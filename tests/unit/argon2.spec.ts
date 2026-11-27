@@ -25,6 +25,7 @@ describe('validateKdf (piso e teto)', () => {
 	it('aceita os padrões do Bitwarden', () => {
 		expect(() => validateKdf({ kdf: 0, kdfIterations: 600_000 })).not.toThrow()
 		expect(() => validateKdf({ kdf: 1, kdfIterations: 3, kdfMemory: 64, kdfParallelism: 4 })).not.toThrow()
+		expect(() => validateKdf({ kdf: 1, kdfIterations: 4, kdfMemory: 1024, parallelism: 4, kdfParallelism: 4 } as never)).not.toThrow() // 1 GiB × 4 = 4096, no teto
 	})
 	it.each([
 		['PBKDF2 fraco', { kdf: 0, kdfIterations: 1 }],
@@ -34,5 +35,10 @@ describe('validateKdf (piso e teto)', () => {
 		['Argon2 sem memória', { kdf: 1, kdfIterations: 3, kdfMemory: null, kdfParallelism: 4 }],
 		['Argon2 paralelismo abusivo', { kdf: 1, kdfIterations: 3, kdfMemory: 64, kdfParallelism: 999 }],
 		['KDF desconhecido', { kdf: 7, kdfIterations: 3 }],
+		['iterações fracionadas', { kdf: 1, kdfIterations: 3.5, kdfMemory: 64, kdfParallelism: 4 }],
+		['memória fracionada', { kdf: 1, kdfIterations: 3, kdfMemory: 16.5, kdfParallelism: 4 }],
+		['PBKDF2 fracionado', { kdf: 0, kdfIterations: 600000.5 }],
+		['valores como string', { kdf: 1, kdfIterations: '3', kdfMemory: '64', kdfParallelism: '4' }],
+		['custo combinado 1 GiB × 20 passes', { kdf: 1, kdfIterations: 20, kdfMemory: 1024, kdfParallelism: 4 }],
 	])('rejeita %s', (_n, k) => { expect(() => validateKdf(k as never)).toThrow() })
 })

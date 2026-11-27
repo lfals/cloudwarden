@@ -24,6 +24,13 @@ function twoFactorProviders(data: unknown): number[] | null {
 	return (d[key] as unknown[]).map(Number)
 }
 
+/** O 400 do servidor é a recusa do código (e não, por ex., uma senha trocada entre os passos). */
+function isTotpRejection(data: unknown): boolean {
+	const d = (data ?? {}) as { message?: unknown; errorModel?: { message?: unknown } }
+	const msg = String(d.errorModel?.message ?? d.message ?? '')
+	return /totp|two.?factor|verification code/i.test(msg)
+}
+
 export async function token(normalizedEmail: string, passwordHash: string, twoFactor?: TwoFactor): Promise<Record<string, unknown>> {
 	const form = new URLSearchParams({
 		grant_type: 'password', username: normalizedEmail, password: passwordHash,
@@ -47,7 +54,7 @@ export async function token(normalizedEmail: string, passwordHash: string, twoFa
 			if (providers && !twoFactor) throw new TwoFactorRequiredError(providers)
 			// Com código enviado, a senha já foi aceita; um 400 aqui é o código recusado
 			// ("Invalid TOTP code!", sem lista de provedores). A mensagem crua traz IP/hora do servidor: não repassar.
-			if (twoFactor) throw new TwoFactorInvalidError()
+			if (twoFactor && isTotpRejection(res.data)) throw new TwoFactorInvalidError()
 		}
 		throw e
 	}

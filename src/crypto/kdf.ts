@@ -60,19 +60,24 @@ export async function stretchMasterKey(masterKey: Uint8Array): Promise<{ enc: Ui
 // um KDF fraco nem travar o navegador com parâmetros abusivos.
 export const KDF_LIMITS = {
 	pbkdf2: { minIterations: PBKDF2_MIN_ITERATIONS, maxIterations: 10_000_000 },
-	argon2: { minMemMiB: 16, maxMemMiB: 1024, minIterations: 2, maxIterations: 20, minParallelism: 1, maxParallelism: 16 },
+	argon2: { minMemMiB: 16, maxMemMiB: 1024, minIterations: 2, maxIterations: 20, minParallelism: 1, maxParallelism: 16,
+		/** Custo combinado (MiB × passes): impede 1 GiB × 20 passes, que esgota a memória em celulares. Padrão do Bitwarden: 64×3=192. */
+		maxCost: 4096 },
 } as const
 
 export interface KdfParams { kdf: number; kdfIterations: number; kdfMemory?: number | null; kdfParallelism?: number | null }
 
 export function validateKdf(k: KdfParams): void {
+	// Só inteiros: frações e strings numéricas viriam de um servidor malformado ou hostil.
+	const ints = [k.kdfIterations, ...(k.kdf === 1 ? [k.kdfMemory, k.kdfParallelism] : [])]
+	if (!ints.every((n) => typeof n === 'number' && Number.isInteger(n))) throw new Error('Parâmetros de KDF inválidos')
 	if (k.kdf === 0) {
 		const l = KDF_LIMITS.pbkdf2
 		if (!(k.kdfIterations >= l.minIterations && k.kdfIterations <= l.maxIterations)) throw new Error('Parâmetros de KDF fora dos limites de segurança')
 	} else if (k.kdf === 1) {
 		const l = KDF_LIMITS.argon2
 		const m = k.kdfMemory ?? 0; const p = k.kdfParallelism ?? 0
-		if (!(k.kdfIterations >= l.minIterations && k.kdfIterations <= l.maxIterations && m >= l.minMemMiB && m <= l.maxMemMiB && p >= l.minParallelism && p <= l.maxParallelism)) {
+		if (!(k.kdfIterations >= l.minIterations && k.kdfIterations <= l.maxIterations && m >= l.minMemMiB && m <= l.maxMemMiB && p >= l.minParallelism && p <= l.maxParallelism && m * k.kdfIterations <= l.maxCost)) {
 			throw new Error('Parâmetros de KDF fora dos limites de segurança')
 		}
 	} else {
@@ -83,15 +88,27 @@ export function validateKdf(k: KdfParams): void {
 /** Salt do Argon2id no Bitwarden: SHA-256 (32 bytes binários) do e-mail normalizado. */
 export const argon2Salt = (email: string): Uint8Array => sha256(enc.encode(normalizeEmail(email)))
 
+const ARGON2_TIMEOUT_MS = 60_000
+
 function runArgon2InWorker(password: Uint8Array, salt: Uint8Array, params: Argon2Params): Promise<Uint8Array> {
 	return new Promise((resolve, reject) => {
-		const w = new Worker(new URL('./argon2.worker.ts', import.meta.url), { type: 'module' })
-		w.onmessage = (ev: MessageEvent<{ key?: Uint8Array; error?: string }>) => {
-			w.terminate()
-			ev.data.key ? resolve(ev.data.key) : reject(new Error(ev.data.error ?? 'Falha no Argon2id'))
+		let w: Worker | undefined
+		let timer: ReturnType<typeof setTimeout> | undefined
+		const fail = (msg: string) => { clearTimeout(timer); w?.terminate(); password.fill(0); reject(new Error(msg)) }
+		try {
+			w = new Worker(new URL('./argon2.worker.ts', import.meta.url), { type: 'module' })
+			timer = setTimeout(() => fail('A derivação da chave demorou demais.'), ARGON2_TIMEOUT_MS)
+			w.onmessage = (ev: MessageEvent<{ key?: Uint8Array; error?: string }>) => {
+				clearTimeout(timer); w?.terminate()
+				ev.data.key ? resolve(ev.data.key) : reject(new Error(ev.data.error ?? 'Falha no Argon2id'))
+			}
+			w.onerror = (e) => fail(e.message || 'Falha no Argon2id')
+			w.onmessageerror = () => fail('Falha ao comunicar com o worker')
+			// Transfere os buffers: a cópia da thread principal fica desanexada (zerada de fato) e o worker zera a dele.
+			w.postMessage({ password, salt, params }, [password.buffer, salt.buffer])
+		} catch (e) {
+			fail(e instanceof Error ? e.message : 'Falha ao iniciar o Argon2id')
 		}
-		w.onerror = (e) => { w.terminate(); reject(new Error(e.message || 'Falha no Argon2id')) }
-		w.postMessage({ password, salt, params })
 	})
 }
 
@@ -104,7 +121,7 @@ export async function masterKeyArgon2(password: string, email: string, k: KdfPar
 	if (typeof Worker === 'undefined') {
 		try { return argon2idKey(pw, salt, params) } finally { pw.fill(0) }
 	}
-	return runArgon2InWorker(pw, salt, params) // o worker zera a própria cópia da senha
+	return runArgon2InWorker(pw, salt, params) // buffers transferidos: o worker zera a senha antes de responder
 }
 
 /** Master key conforme o KDF da conta. */

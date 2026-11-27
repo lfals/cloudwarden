@@ -113,6 +113,50 @@ describe('session.login', () => {
 			await expect(s.freshAccessToken()).rejects.toThrow('401')
 			expect(s.unlocked).toBe(false); expect(s.hasKey()).toBe(false)
 		})
+		const logged = async (extra = {}) => {
+			api.token.mockResolvedValue({ Key: encType2(userKey, stretched), access_token: 'a1', refresh_token: 'r1', expires_in: 3600, ...extra })
+			api.sync.mockResolvedValue({ ciphers: [], folders: [] })
+			const s = useSession(); await s.login(EMAIL, PW)
+			vi.setSystemTime(Date.now() + 3600_000 - 30_000) // dentro da janela de renovação
+			return s
+		}
+		it('chamadas simultâneas compartilham UMA renovação', async () => {
+			const s = await logged()
+			api.refresh.mockImplementation(async () => { await Promise.resolve(); return { access_token: 'a2', refresh_token: 'r2', expires_in: 3600 } })
+			const [x, y, z] = await Promise.all([s.freshAccessToken(), s.freshAccessToken(), s.freshAccessToken()])
+			expect([x, y, z]).toEqual(['a2', 'a2', 'a2']); expect(api.refresh).toHaveBeenCalledTimes(1)
+		})
+		it('bloquear durante a renovação não ressuscita os tokens', async () => {
+			const s = await logged()
+			let release!: (v: unknown) => void
+			api.refresh.mockImplementation(() => new Promise((r) => { release = r }))
+			const p = s.freshAccessToken(); const rejected = expect(p).rejects.toThrow(/bloqueado/i)
+			s.lock()
+			release({ access_token: 'a2', refresh_token: 'r2', expires_in: 3600 })
+			await rejected
+			expect(s.hasKey()).toBe(false); await expect(s.freshAccessToken()).rejects.toThrow(/bloqueado/i)
+		})
+		it('renovação tardia que falha não bloqueia uma sessão NOVA', async () => {
+			const s = await logged()
+			let fail!: (e: Error) => void
+			api.refresh.mockImplementation(() => new Promise((_r, rej) => { fail = rej }))
+			const p = s.freshAccessToken().catch((e) => e)
+			s.lock()
+			await s.login(EMAIL, PW) // nova sessão
+			fail(new Error('401 tardio')); await p
+			expect(s.unlocked).toBe(true); expect(s.hasKey()).toBe(true)
+		})
+		it('resposta sem access_token bloqueia; expires_in inválido cai no padrão', async () => {
+			const s = await logged()
+			api.refresh.mockResolvedValue({ refresh_token: 'r2', expires_in: 3600 })
+			await expect(s.freshAccessToken()).rejects.toThrow(/sem access token/); expect(s.unlocked).toBe(false)
+			const s2 = await logged()
+			api.refresh.mockResolvedValue({ access_token: 'a9', refresh_token: 'r9', expires_in: 'x' })
+			expect(await s2.freshAccessToken()).toBe('a9')
+			vi.setSystemTime(Date.now() + 3600_000 - 30_000) // o padrão de 1 h foi aplicado: renova de novo perto de 1 h
+			api.refresh.mockResolvedValue({ access_token: 'a10', refresh_token: 'r10', expires_in: 3600 })
+			expect(await s2.freshAccessToken()).toBe('a10')
+		})
 		it('bloqueado: não entrega token', async () => {
 			await expect(useSession().freshAccessToken()).rejects.toThrow(/bloqueado/i)
 		})

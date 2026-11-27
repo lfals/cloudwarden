@@ -100,28 +100,50 @@ watch(() => session.unlocked, (unlocked) => {
 }, { immediate: true })
 onBeforeUnmount(() => stopIdle?.())
 
+const CODE_ABANDON_MS = 5 * 60_000
+let abandonTimer: ReturnType<typeof setTimeout> | undefined
+// Quem abandona o passo do código não deixa a senha mestra na memória indefinidamente.
+watch(needsCode, (on) => {
+	clearTimeout(abandonTimer)
+	if (on) abandonTimer = setTimeout(() => { void cancelCode() }, CODE_ABANDON_MS)
+})
+onBeforeUnmount(() => { clearTimeout(abandonTimer); resetForm() })
+
 async function submit() {
+	let normalized: string | undefined
+	if (needsCode.value) {
+		normalized = code.value.replace(/\s+/g, '') // aceita "123 456", como os apps autenticadores exibem
+		if (!/^\d{6,8}$/.test(normalized)) {
+			error.value = t('cofre', 'Informe o código numérico de 6 dígitos.')
+			return
+		}
+	}
 	busy.value = true
 	error.value = ''
 	try {
-		await session.login(email.value, password.value, needsCode.value ? code.value : undefined)
+		await session.login(email.value, password.value, normalized)
 		resetForm()
 	} catch (e) {
 		if (e instanceof TwoFactorRequiredError && !needsCode.value) {
 			needsCode.value = true // mantém e-mail e senha em memória só para reenviar com o código
-			await nextTick()
-			codeField.value?.focus?.()
 		} else if (e instanceof TwoFactorInvalidError) {
 			error.value = t('cofre', 'Código inválido ou expirado. Tente o próximo código do app.')
 			code.value = ''
 		} else {
-			const status = (e as { response?: { status?: number } })?.response?.status
+			const ax = e as { isAxiosError?: boolean; response?: { status?: number } }
+			const status = ax?.response?.status
 			error.value = status === 400 ? t('cofre', 'E-mail ou senha mestra incorretos.')
 				: status === 429 ? t('cofre', 'Muitas tentativas. Aguarde um instante.')
-				: e instanceof Error && !status ? e.message : t('cofre', 'Não foi possível entrar. Tente novamente.')
+				// Mensagens do próprio app já são traduzidas; erros de rede do axios vêm em inglês.
+				: e instanceof Error && !ax?.isAxiosError ? e.message : t('cofre', 'Não foi possível entrar. Tente novamente.')
 		}
 	} finally {
 		busy.value = false
+	}
+	// Com o campo já habilitado (busy=false) o foco funciona; antes, o input desabilitado o ignorava.
+	if (!session.unlocked) {
+		await nextTick()
+		;(needsCode.value ? codeField : emailField).value?.focus?.()
 	}
 }
 

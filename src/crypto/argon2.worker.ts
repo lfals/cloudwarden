@@ -5,12 +5,16 @@ import { argon2idKey, type Argon2Params } from './argon2'
 
 self.onmessage = (ev: MessageEvent<{ password: Uint8Array; salt: Uint8Array; params: Argon2Params }>) => {
 	const { password, salt, params } = ev.data
+	let key: Uint8Array | undefined
+	let error: string | undefined
 	try {
-		const key = argon2idKey(password, salt, params)
-		;(self as unknown as Worker).postMessage({ key }, [key.buffer])
+		key = argon2idKey(password, salt, params)
 	} catch (e) {
-		;(self as unknown as Worker).postMessage({ error: e instanceof Error ? e.message : 'argon2' })
-	} finally {
-		password.fill(0)
+		error = e instanceof Error ? e.message : 'argon2'
 	}
+	// Zera a senha ANTES de responder: depois do postMessage a thread principal pode encerrar o worker.
+	password.fill(0)
+	const w = self as unknown as Worker
+	if (key) w.postMessage({ key }, [key.buffer])
+	else w.postMessage({ error })
 }

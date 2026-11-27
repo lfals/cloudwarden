@@ -18,6 +18,8 @@ export const useSession = defineStore('session', () => {
 	let accessToken = ''
 	let refreshToken = ''
 	let accessExpiresAt = 0
+	let generation = 0 // sobe a cada lock(): invalida refreshes em andamento
+	let inflight: Promise<string> | null = null
 	let userKey: ReturnType<typeof symKeyFromBytes> | null = null
 
 	/** `twoFactorCode`: código do app autenticador, quando o servidor já pediu o segundo fator. */
@@ -85,6 +87,8 @@ export const useSession = defineStore('session', () => {
 	}
 
 	function lock(): void {
+		generation++
+		inflight = null
 		accessToken = ''
 		refreshToken = ''
 		accessExpiresAt = 0
@@ -99,18 +103,29 @@ export const useSession = defineStore('session', () => {
 	/** Access token válido: renova com o refresh token se faltar menos de 1 min para expirar. */
 	async function freshAccessToken(): Promise<string> {
 		if (!accessToken) throw new Error('Cofre bloqueado')
-		if (refreshToken && Date.now() > accessExpiresAt - 60_000) {
+		if (!refreshToken || Date.now() <= accessExpiresAt - 60_000) return accessToken
+		// Chamadas simultâneas compartilham UMA renovação (o servidor pode rotacionar o refresh token).
+		inflight ??= (async () => {
+			const gen = generation
 			try {
 				const r = await api.refresh(refreshToken)
-				accessToken = String(pick(r, 'access_token'))
-				refreshToken = String(pick(r, 'refresh_token') ?? refreshToken)
-				accessExpiresAt = Date.now() + Number(pick(r, 'expires_in') ?? 3600) * 1000
+				if (gen !== generation) throw new Error('Cofre bloqueado') // bloqueou durante a renovação: não ressuscita tokens
+				const next = pick<string>(r, 'access_token')
+				if (typeof next !== 'string' || !next) throw new Error('Resposta de renovação sem access token')
+				const rt = pick<string>(r, 'refresh_token')
+				const exp = Number(pick(r, 'expires_in'))
+				accessToken = next
+				refreshToken = typeof rt === 'string' && rt ? rt : refreshToken
+				accessExpiresAt = Date.now() + (Number.isFinite(exp) && exp > 0 ? exp : 3600) * 1000
+				return accessToken
 			} catch (err) {
-				lock() // sem como renovar: bloqueia em vez de seguir com um token vencido
+				if (gen === generation) lock() // sem como renovar: bloqueia (só a sessão que iniciou a renovação)
 				throw err
+			} finally {
+				if (gen === generation) inflight = null
 			}
-		}
-		return accessToken
+		})()
+		return inflight
 	}
 
 	return { unlocked, itemCount, login, lock, freshAccessToken, hasKey: () => userKey !== null }
