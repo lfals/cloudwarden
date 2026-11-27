@@ -7,6 +7,8 @@ import { parseEncString } from '../crypto/encString'
 import { decrypt, symKeyFromBytes } from '../crypto/symmetric'
 import { pick } from '../api/endpoints'
 import * as api from '../api/proxyTransport'
+import { decryptCipher, decryptFolderName } from '../crypto/cipher'
+import { useVault } from './vault'
 
 /** Tokens e chaves só em memória (D11). */
 export const useSession = defineStore('session', () => {
@@ -34,7 +36,11 @@ export const useSession = defineStore('session', () => {
 		accessToken = String(pick(res, 'access_token'))
 
 		const data = await api.sync(accessToken)
-		itemCount.value = (pick<unknown[]>(data, 'ciphers') ?? []).length
+		const raws = (pick<Record<string, unknown>[]>(data, 'ciphers') ?? []).filter((c) => !pick(c, 'deletedDate'))
+		const items = await Promise.all(raws.map((c) => decryptCipher(c, userKey!)))
+		const folders = await Promise.all((pick<Record<string, unknown>[]>(data, 'folders') ?? []).map((f) => decryptFolderName(f, userKey!)))
+		useVault().load(items, folders)
+		itemCount.value = items.length
 		unlocked.value = true
 	}
 
@@ -43,6 +49,7 @@ export const useSession = defineStore('session', () => {
 		userKey = null
 		unlocked.value = false
 		itemCount.value = 0
+		useVault().clear()
 	}
 
 	return { unlocked, itemCount, login, lock, hasKey: () => userKey !== null }

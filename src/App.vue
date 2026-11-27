@@ -3,13 +3,14 @@
   SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 <template>
-	<NcContent app-name="cofre">
+	<NcContent app-name="cofre" :class="{ 'cofre-locked': !session.unlocked }">
 		<NcAppContent>
-			<div class="cofre-page">
+			<VaultView v-if="session.unlocked" @lock="lock" />
+			<div v-else class="cofre-page">
 				<div class="cofre">
 					<h1>{{ t('cofre', 'Cofre') }}</h1>
 
-					<form v-if="!session.unlocked" :aria-busy="busy" @submit.prevent="submit">
+					<form :aria-busy="busy" @submit.prevent="submit">
 						<p class="hint">{{ t('cofre', 'Informe sua senha mestra para desbloquear.') }}</p>
 						<NcTextField
 							ref="emailField"
@@ -40,10 +41,6 @@
 						</NcButton>
 					</form>
 
-					<div v-else class="unlocked">
-						<p class="hint">{{ n('cofre', '%n item sincronizado.', '%n itens sincronizados.', session.itemCount) }}</p>
-						<NcButton ref="lockButton" wide @click="lock">{{ t('cofre', 'Bloquear') }}</NcButton>
-					</div>
 				</div>
 			</div>
 		</NcAppContent>
@@ -52,7 +49,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from 'vue'
-import { n, t } from '@nextcloud/l10n'
+import { t } from '@nextcloud/l10n'
 import NcContent from '@nextcloud/vue/components/NcContent'
 import NcAppContent from '@nextcloud/vue/components/NcAppContent'
 import NcButton from '@nextcloud/vue/components/NcButton'
@@ -60,6 +57,7 @@ import NcTextField from '@nextcloud/vue/components/NcTextField'
 import NcPasswordField from '@nextcloud/vue/components/NcPasswordField'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
+import VaultView from './components/VaultView.vue'
 import { useSession } from './stores/session'
 
 const session = useSession()
@@ -69,7 +67,6 @@ const busy = ref(false)
 const error = ref('')
 const hasError = computed(() => error.value !== '')
 const emailField = ref<{ focus?: () => void } | null>(null)
-const lockButton = ref<{ $el?: HTMLElement } | null>(null)
 
 onMounted(() => emailField.value?.focus?.())
 
@@ -79,8 +76,6 @@ async function submit() {
 	try {
 		await session.login(email.value, password.value)
 		password.value = ''
-		await nextTick()
-		lockButton.value?.$el?.focus()
 	} catch (e) {
 		const status = (e as { response?: { status?: number } })?.response?.status
 		error.value = status === 400 ? t('cofre', 'E-mail ou senha mestra incorretos.')
@@ -130,8 +125,7 @@ async function lock() {
 	font-weight: 600;
 }
 
-.cofre form,
-.cofre .unlocked {
+.cofre form {
 	display: flex;
 	flex-direction: column;
 	gap: 16px;
@@ -144,8 +138,8 @@ async function lock() {
 
 <style>
 /* Deixa o papel de parede do Nextcloud visível atrás do cartão (sem véu escuro nem blur). */
-#content-vue.app-cofre,
-.app-cofre #app-content-vue {
+#content-vue.app-cofre.cofre-locked,
+.app-cofre.cofre-locked #app-content-vue {
 	background: transparent;
 	backdrop-filter: none;
 }
