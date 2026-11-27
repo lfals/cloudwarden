@@ -18,6 +18,10 @@
 		<php min-version="8.3"/>
 		<nextcloud min-version="33" max-version="35"/>
 	</dependencies>
+	<settings>
+		<admin>OCA\Cofre\Settings\Admin</admin>
+		<admin-section>OCA\Cofre\Settings\AdminSection</admin-section>
+	</settings>
 	<navigations>
 		<navigation>
 			<name>Cofre</name>

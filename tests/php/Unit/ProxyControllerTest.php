@@ -1,0 +1,182 @@
+<?php
+
+declare(strict_types=1);
+// SPDX-FileCopyrightText: 2026 Luis Amorim
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+namespace OCA\Cofre\Tests\Unit;
+
+use OCA\Cofre\Controller\ProxyController;
+use OCA\Cofre\Service\ProxyPolicy;
+use OCP\AppFramework\Http;
+use OCP\Http\Client\IClient;
+use OCP\Http\Client\IClientService;
+use OCP\Http\Client\IResponse;
+use OCP\IAppConfig;
+use OCP\IConfig;
+use OCP\IRequest;
+use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
+
+/** Controller com o corpo da requisição injetável (em produção vem de php://input). */
+final class TestableProxyController extends ProxyController {
+	public string|false $body = '';
+
+	protected function readBody(): string|false {
+		return $this->body;
+	}
+}
+
+final class ProxyControllerTest extends TestCase {
+	private IRequest&MockObject $request;
+	private IClientService&MockObject $clients;
+	private IClient&MockObject $client;
+	private IAppConfig&MockObject $appConfig;
+	private IConfig&MockObject $config;
+	/** @var array<string, string> */
+	private array $headers = [];
+	private string $method = 'POST';
+	private string $serverUrl = 'https://vault.example.ts.net';
+	private bool $debug = false;
+
+	protected function setUp(): void {
+		$this->headers = [];
+		$this->request = $this->createMock(IRequest::class);
+		$this->request->method('getMethod')->willReturnCallback(fn () => $this->method);
+		$this->request->method('getHeader')->willReturnCallback(fn (string $h) => $this->headers[$h] ?? '');
+		$this->client = $this->createMock(IClient::class);
+		$this->clients = $this->createMock(IClientService::class);
+		$this->clients->method('newClient')->willReturn($this->client);
+		$this->appConfig = $this->createMock(IAppConfig::class);
+		$this->appConfig->method('getValueString')->willReturnCallback(fn () => $this->serverUrl);
+		$this->config = $this->createMock(IConfig::class);
+		$this->config->method('getSystemValueBool')->willReturnCallback(fn () => $this->debug);
+	}
+
+	private function controller(string $body = ''): TestableProxyController {
+		$c = new TestableProxyController($this->request, $this->clients, $this->appConfig, $this->config, new ProxyPolicy());
+		$c->body = $body;
+		return $c;
+	}
+
+	private function upstream(int $status = 200, string $body = '{"ok":true}'): IResponse&MockObject {
+		$r = $this->createMock(IResponse::class);
+		$r->method('getStatusCode')->willReturn($status);
+		$r->method('getBody')->willReturn($body);
+		return $r;
+	}
+
+	public function testDeniedRouteIs403AndNeverCallsUpstream(): void {
+		$this->clients->expects($this->never())->method('newClient');
+		foreach (['api/ciphers', 'api/../admin', 'admin', 'identity//connect/token'] as $path) {
+			$this->assertSame(Http::STATUS_FORBIDDEN, $this->controller()->forward($path)->getStatus(), $path);
+		}
+	}
+
+	public function testWrongMethodForAllowedPathIs403(): void {
+		$this->method = 'GET';
+		$this->clients->expects($this->never())->method('newClient');
+		$this->assertSame(403, $this->controller()->forward('identity/connect/token')->getStatus());
+	}
+
+	public function testMissingOrInvalidServerUrlIs503(): void {
+		foreach (['', 'http://vw-dev', 'https://u:p@x.com', 'ftp://x.com'] as $url) {
+			$this->serverUrl = $url;
+			$this->clients->expects($this->never())->method('newClient');
+			$this->assertSame(503, $this->controller()->forward('identity/accounts/prelogin')->getStatus(), $url);
+		}
+	}
+
+	public function testHttpIsAcceptedOnlyInDebug(): void {
+		$this->serverUrl = 'http://vw-dev:80';
+		$this->debug = true;
+		$this->client->expects($this->once())->method('post')
+			->with('http://vw-dev:80/identity/accounts/prelogin', $this->anything())->willReturn($this->upstream());
+		$this->assertSame(200, $this->controller('{}')->forward('identity/accounts/prelogin')->getStatus());
+	}
+
+	public function testPostForwardsRawBodyAndOnlyAllowedHeaders(): void {
+		$this->headers = [
+			'Content-Type' => 'application/x-www-form-urlencoded',
+			'Bitwarden-Client-Version' => '2026.10.1',
+			'Auth-Email' => 'YUBiLmM',
+			'X-Cofre-Authorization' => 'Bearer tok',
+			'Cookie' => 'nc_session=SEGREDO',
+			'Authorization' => 'Bearer do-nextcloud',
+			'X-Forwarded-For' => '6.6.6.6',
+		];
+		$captured = null;
+		$this->client->expects($this->once())->method('post')->willReturnCallback(function (string $url, array $opts) use (&$captured) {
+			$captured = [$url, $opts];
+			return $this->upstream();
+		});
+		$body = 'grant_type=password&username=a%40b.c&password=h%2Bx%3D';
+		$this->controller($body)->forward('identity/connect/token');
+
+		[$url, $opts] = $captured;
+		$this->assertSame('https://vault.example.ts.net/identity/connect/token', $url);
+		$this->assertSame($body, $opts['body'], 'corpo repassado sem reinterpretar');
+		$this->assertFalse($opts['allow_redirects']);
+		$this->assertSame(15, $opts['timeout']);
+		$this->assertTrue($opts['nextcloud']['allow_local_address'], 'só neste cliente (D8)');
+		$h = $opts['headers'];
+		$this->assertSame('Bearer tok', $h['Authorization'], 'token remontado a partir do X-Cofre-Authorization');
+		$this->assertSame('YUBiLmM', $h['Auth-Email']);
+		foreach (['Cookie', 'X-Forwarded-For', 'X-Cofre-Authorization'] as $leak) {
+			$this->assertArrayNotHasKey($leak, $h);
+		}
+		$this->assertStringNotContainsString('do-nextcloud', json_encode($h));
+	}
+
+	public function testResponseHeadersAreHardened(): void {
+		$this->client->method('post')->willReturn($this->upstream(200, '{"a":1}'));
+		$res = $this->controller('{}')->forward('identity/accounts/prelogin');
+		// Response::getHeaders() precisa do servidor completo (OC); aqui lê-se só o que o controller adicionou.
+		$prop = new \ReflectionProperty(\OCP\AppFramework\Http\Response::class, 'headers');
+		$h = $prop->getValue($res);
+		$this->assertSame('application/json', $h['Content-Type']);
+		$this->assertSame('nosniff', $h['X-Content-Type-Options']);
+		$this->assertSame('no-store', $h['Cache-Control']);
+		$this->assertSame('{"a":1}', $res->render());
+	}
+
+	public function testOversizedBodyIs413(): void {
+		$this->client->expects($this->never())->method('post');
+		$res = $this->controller(str_repeat('a', 1024 * 1024 + 1))->forward('identity/accounts/prelogin');
+		$this->assertSame(413, $res->getStatus());
+	}
+
+	public function testUnreadableBodyIs413(): void {
+		$this->client->expects($this->never())->method('post');
+		$c = $this->controller();
+		$c->body = false;
+		$this->assertSame(413, $c->forward('identity/accounts/prelogin')->getStatus());
+	}
+
+	public function testGetSyncForwardsOnlyTheKnownQuery(): void {
+		$this->method = 'GET';
+		$this->request->method('getParam')->willReturnCallback(fn (string $k) => $k === 'excludeDomains' ? 'true' : ($k === 'evil' ? '1' : null));
+		$this->client->expects($this->once())->method('get')
+			->with('https://vault.example.ts.net/api/sync?excludeDomains=true', $this->anything())->willReturn($this->upstream());
+		$this->assertSame(200, $this->controller()->forwardGet('api/sync')->getStatus());
+	}
+
+	public function testUpstream400PassesStatusAndBodyThrough(): void {
+		$resp = $this->upstream(400, '{"message":"Invalid TOTP code!"}');
+		$ex = new class($resp) extends \Exception {
+			public function __construct(private IResponse $r) { parent::__construct('400'); }
+			public function getResponse(): IResponse { return $this->r; }
+		};
+		$this->client->method('post')->willThrowException($ex);
+		$res = $this->controller('{}')->forward('identity/connect/token');
+		$this->assertSame(400, $res->getStatus());
+		$this->assertSame('{"message":"Invalid TOTP code!"}', $res->render());
+	}
+
+	public function testNetworkFailureWithoutResponseIs502AndLeaksNothing(): void {
+		$this->client->method('post')->willThrowException(new \RuntimeException('cURL error: host 100.64.0.1 senha=SEGREDO'));
+		$res = $this->controller('{}')->forward('identity/connect/token');
+		$this->assertSame(502, $res->getStatus());
+		$this->assertSame('', $res->render());
+	}
+}

@@ -69,7 +69,7 @@ class ProxyController extends Controller {
 			'nextcloud' => ['allow_local_address' => true], // só neste cliente, URL definida pelo admin (D8)
 		];
 		if ($method === 'POST') {
-			$body = file_get_contents('php://input', false, null, 0, self::MAX_BODY + 1);
+			$body = $this->readBody();
 			if ($body === false || strlen($body) > self::MAX_BODY) {
 				return new DataDisplayResponse('', Http::STATUS_REQUEST_ENTITY_TOO_LARGE);
 			}
@@ -96,5 +96,10 @@ class ProxyController extends Controller {
 		$response->addHeader('X-Content-Type-Options', 'nosniff');
 		$response->addHeader('Cache-Control', 'no-store');
 		return $response;
+	}
+
+	/** Corpo bruto da requisição (o form-urlencoded do /connect/token não pode passar pelos parâmetros do IRequest). */
+	protected function readBody(): string|false {
+		return file_get_contents('php://input', false, null, 0, self::MAX_BODY + 1);
 	}
 }
