@@ -1,0 +1,46 @@
+<!--
+  SPDX-FileCopyrightText: 2026 Luis Amorim
+  SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+# Implantação (Nextcloud 33–35)
+
+> **Aviso:** projeto pessoal, **sem auditoria externa**. A criptografia acontece no navegador, mas quem controla o Nextcloud controla o JavaScript que a executa (ver "Modelo de ameaças"). Use por sua conta e risco e mantenha um export cifrado do cofre.
+
+## Requisitos
+- Nextcloud 33–35, PHP 8.3+.
+- Um Vaultwarden alcançável **por HTTPS** a partir do servidor Nextcloud (conta pessoal V1, KDF PBKDF2 ou Argon2id; 2FA só por app autenticador).
+- Navegador com WebCrypto e Web Workers; o Nextcloud precisa ser servido em HTTPS (ou `localhost`) para o WebCrypto existir.
+
+## Instalar
+```bash
+bash scripts/package.sh                    # gera build/cofre-<versão>.tar.gz
+tar -xzf build/cofre-*.tar.gz -C /caminho/do/nextcloud/custom_apps/
+docker compose exec -u www-data nextcloud php occ app:enable cofre
+```
+O pacote **precisa** incluir `assets/argon2.worker-*.js` (o script confere isso).
+
+## Configurar
+1. *Administração → Cofre*: informe a URL HTTPS do Vaultwarden (ex.: `https://vault.tailcfeeb7.ts.net`). A URL só é aceita se for HTTPS (HTTP só com `debug` ligado, para dev).
+2. Não é preciso ligar `allow_local_remote_servers` globalmente: o proxy do app usa uma exceção só no próprio cliente HTTP, e só para a URL definida pelo admin.
+
+## MagicDNS / Tailscale dentro do container
+O container do Nextcloud muitas vezes não resolve `*.ts.net`. Teste e corrija:
+```bash
+docker compose exec nextcloud getent hosts vault.tailcfeeb7.ts.net
+```
+Sem resposta, adicione ao serviço do Nextcloud no Compose: `dns: [100.100.100.100]` ou `extra_hosts: ["vault.tailcfeeb7.ts.net:100.x.y.z"]`. O Vaultwarden precisa de certificado confiável para o container (o `tailscale serve` já fornece).
+
+## Cabeçalhos do Vaultwarden
+O Vaultwarden não precisa de CORS: o navegador só fala com o Nextcloud (mesma origem); o proxy do app fala com o Vaultwarden. O app envia `Bitwarden-Client-Version`; para contas V2 o servidor exige ≥ 2026.10.1 (contas V2 não são suportadas ainda: o app recusa com mensagem).
+
+## Backup antes de escrever (Fase 2)
+O app passa a **criar e editar** itens. Antes do primeiro uso de escrita, faça um export cifrado no web vault (*Ferramentas → Exportar → .json (cifrado)*) e **teste a restauração** numa instância de teste. O export "restrito à conta" depende da chave original; use a versão protegida por senha se quiser independência.
+
+## Modelo de ameaças (resumo)
+- Nextcloud/admin comprometido serve JS malicioso → vê a senha mestra. Sem mitigação técnica completa (vale para qualquer cliente web). Reduza: poucos apps, Nextcloud atualizado, acesso só pela VPN.
+- XSS em **qualquer** app do mesmo domínio compartilha a mesma fronteira de confiança (o CSP do Cofre não protege contra isso).
+- O proxy PHP vê o hash de autenticação, os tokens e dados cifrados, nunca a senha mestra nem a chave. Não há log de corpo/cabeçalhos; tokens ficam só na memória do navegador.
+- Chaves em memória não podem ser zeradas com garantia em JavaScript; mitigação: bloqueio automático (15 min), botão Bloquear e prazo de abandono no 2FA.
+
+## Não afiliação
+Compatível com o protocolo Bitwarden/Vaultwarden. **Não é afiliado à Bitwarden Inc.** e não usa sua marca.

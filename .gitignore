@@ -5,3 +5,4 @@ coverage/
 css/
 assets/*.js
 assets/*.map
+build/
