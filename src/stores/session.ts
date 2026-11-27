@@ -7,9 +7,12 @@ import { parseEncString } from '../crypto/encString'
 import { decrypt, symKeyFromBytes } from '../crypto/symmetric'
 import { pick } from '../api/endpoints'
 import * as api from '../api/proxyTransport'
-import { TwoFactorRequiredError } from '../api/errors'
+import { LoginCancelledError, TwoFactorRequiredError } from '../api/errors'
 import { decryptCipher, decryptFolderName } from '../crypto/cipher'
 import { useVault } from './vault'
+
+/** `expires_in` válido (número finito > 0) em ms; qualquer outra coisa (string, true, NaN) cai em 1 h. */
+const expiresInMs = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 3600) * 1000
 
 /** Tokens e chaves só em memória (D11). */
 export const useSession = defineStore('session', () => {
@@ -25,6 +28,7 @@ export const useSession = defineStore('session', () => {
 	/** `twoFactorCode`: código do app autenticador, quando o servidor já pediu o segundo fator. */
 	async function login(email: string, password: string, twoFactorCode?: string): Promise<void> {
 		const e = normalizeEmail(email)
+		const gen = generation // lock() durante o login (bloqueio/abandono) o cancela
 		const pre = await api.prelogin(e) // o piso/teto do KDF é validado em masterKey()
 
 		// Material de chave temporário: zerado SEMPRE (sucesso ou falha) no finally.
@@ -59,24 +63,24 @@ export const useSession = defineStore('session', () => {
 			const key2 = uk
 			const token = String(pick(res, 'access_token'))
 			const refresh = String(pick(res, 'refresh_token') ?? '')
-			const expiresIn = Number(pick(res, 'expires_in') ?? 3600)
 
 			const data = await api.sync(token)
 			const raws = (pick<Record<string, unknown>[]>(data, 'ciphers') ?? []).filter((c) => !pick(c, 'deletedDate'))
 			const items = await Promise.all(raws.map((c) => decryptCipher(c, key2)))
 			const folders = await Promise.all((pick<Record<string, unknown>[]>(data, 'folders') ?? []).map((f) => decryptFolderName(f, key2)))
 
+			if (gen !== generation) throw new LoginCancelledError() // cancelado no meio: não publica nada
 			// Só publica chave/token na store depois que TUDO deu certo.
 			userKey = uk
 			published = true
 			accessToken = token
 			refreshToken = refresh
-			accessExpiresAt = Date.now() + expiresIn * 1000
+			accessExpiresAt = Date.now() + expiresInMs(pick(res, 'expires_in'))
 			useVault().load(items, folders)
 			itemCount.value = items.length
 			unlocked.value = true
 		} catch (err) {
-			lock() // falha no meio: não deixa chave, token nem itens para trás
+			if (gen === generation) lock() // falha no meio: não deixa chave, token nem itens (e não derruba uma sessão mais nova)
 			if (!published) { uk?.enc.fill(0); uk?.mac.fill(0) } // a cópia local nunca chegou à store
 			throw err
 		} finally {
@@ -113,10 +117,9 @@ export const useSession = defineStore('session', () => {
 				const next = pick<string>(r, 'access_token')
 				if (typeof next !== 'string' || !next) throw new Error('Resposta de renovação sem access token')
 				const rt = pick<string>(r, 'refresh_token')
-				const exp = Number(pick(r, 'expires_in'))
 				accessToken = next
 				refreshToken = typeof rt === 'string' && rt ? rt : refreshToken
-				accessExpiresAt = Date.now() + (Number.isFinite(exp) && exp > 0 ? exp : 3600) * 1000
+				accessExpiresAt = Date.now() + expiresInMs(pick(r, 'expires_in'))
 				return accessToken
 			} catch (err) {
 				if (gen === generation) lock() // sem como renovar: bloqueia (só a sessão que iniciou a renovação)

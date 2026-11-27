@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import axios from '@nextcloud/axios'
 import { generateUrl } from '@nextcloud/router'
+import { pick } from './endpoints'
 import { TwoFactorInvalidError, TwoFactorRequiredError } from './errors'
 import { CLIENT_NAME, CLIENT_VERSION, DEVICE_TYPE, authEmailHeader, deviceIdentifier } from './endpoints'
 
@@ -26,9 +27,11 @@ function twoFactorProviders(data: unknown): number[] | null {
 
 /** O 400 do servidor é a recusa do código (e não, por ex., uma senha trocada entre os passos). */
 function isTotpRejection(data: unknown): boolean {
-	const d = (data ?? {}) as { message?: unknown; errorModel?: { message?: unknown } }
-	const msg = String(d.errorModel?.message ?? d.message ?? '')
-	return /totp|two.?factor|verification code/i.test(msg)
+	const d = (data ?? {}) as Record<string, unknown>
+	const model = (pick(d, 'errorModel') ?? {}) as Record<string, unknown>
+	const msg = String(pick(model, 'message') ?? pick(d, 'message') ?? '')
+	// Vaultwarden: "Invalid TOTP code!"; Bitwarden oficial: "Two-step token is invalid".
+	return /totp|two.?(factor|step)|verification code/i.test(msg)
 }
 
 export async function token(normalizedEmail: string, passwordHash: string, twoFactor?: TwoFactor): Promise<Record<string, unknown>> {

@@ -18,7 +18,7 @@ const stretched = Buffer.concat([expand('enc'), expand('mac')])
 
 const api = vi.hoisted(() => ({ prelogin: vi.fn(), token: vi.fn(), sync: vi.fn(), refresh: vi.fn() }))
 vi.mock('../../src/api/proxyTransport', () => api)
-import { TwoFactorInvalidError, TwoFactorRequiredError } from '../../src/api/errors'
+import { LoginCancelledError, TwoFactorInvalidError, TwoFactorRequiredError } from '../../src/api/errors'
 import { useSession } from '../../src/stores/session'
 import { useVault } from '../../src/stores/vault'
 
@@ -81,6 +81,45 @@ describe('session.login', () => {
 			api.token.mockRejectedValue(new TwoFactorRequiredError([1]))
 			const s = useSession()
 			await expect(s.login(EMAIL, PW)).rejects.toThrow(/segundo fator.*não é suportado/i)
+		})
+	})
+
+	describe('cancelamento do login em andamento', () => {
+		it('lock() durante o login (abandono/bloqueio) impede a publicação de chave e tokens', async () => {
+			let release!: (v: unknown) => void
+			api.sync.mockImplementation(() => new Promise((r) => { release = r }))
+			const s = useSession()
+			const p = s.login(EMAIL, PW)
+			const rejected = expect(p).rejects.toBeInstanceOf(LoginCancelledError)
+			await vi.waitFor(() => expect(api.sync).toHaveBeenCalled())
+			s.lock() // cancela
+			release({ ciphers: [], folders: [] })
+			await rejected
+			expect(s.unlocked).toBe(false); expect(s.hasKey()).toBe(false); expect(useVault().items).toHaveLength(0)
+		})
+		it('um login antigo que falha tarde não derruba a sessão mais nova', async () => {
+			let fail!: (e: Error) => void
+			api.sync.mockImplementationOnce(() => new Promise((_r, rej) => { fail = rej }))
+			const s = useSession()
+			const old = s.login(EMAIL, PW).catch((e) => e)
+			await vi.waitFor(() => expect(api.sync).toHaveBeenCalled())
+			s.lock() // cancela o antigo
+			api.sync.mockResolvedValue({ ciphers: [], folders: [] })
+			await s.login(EMAIL, PW) // sessão nova
+			fail(new Error('rede tardia')); await old
+			expect(s.unlocked).toBe(true); expect(s.hasKey()).toBe(true)
+		})
+	})
+
+	describe('expires_in', () => {
+		beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-01-01T00:00:00Z')) })
+		afterEach(() => { vi.useRealTimers() })
+		it.each([[true], ['3600'], [NaN], [-5], [0], [null]])('valor %s cai no padrão de 1 h (não vira 1 segundo)', async (bad) => {
+			api.token.mockResolvedValue({ Key: encType2(userKey, stretched), access_token: 'a1', refresh_token: 'r1', expires_in: bad })
+			api.sync.mockResolvedValue({ ciphers: [], folders: [] })
+			const s = useSession(); await s.login(EMAIL, PW)
+			vi.setSystemTime(Date.now() + 30 * 60_000) // 30 min depois: ainda válido, sem renovar
+			expect(await s.freshAccessToken()).toBe('a1'); expect(api.refresh).not.toHaveBeenCalled()
 		})
 	})
 

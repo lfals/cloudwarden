@@ -75,7 +75,7 @@ import NcPasswordField from '@nextcloud/vue/components/NcPasswordField'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import VaultView from './components/VaultView.vue'
-import { TwoFactorInvalidError, TwoFactorRequiredError } from './api/errors'
+import { LoginCancelledError, TwoFactorInvalidError, TwoFactorRequiredError } from './api/errors'
 import { useSession } from './stores/session'
 import { startInactivityLock } from './stores/autolock'
 
@@ -100,6 +100,7 @@ watch(() => session.unlocked, (unlocked) => {
 }, { immediate: true })
 onBeforeUnmount(() => stopIdle?.())
 
+let formGen = 0 // sobe a cada reinício do formulário: respostas de tentativas antigas são descartadas
 const CODE_ABANDON_MS = 5 * 60_000
 let abandonTimer: ReturnType<typeof setTimeout> | undefined
 // Quem abandona o passo do código não deixa a senha mestra na memória indefinidamente.
@@ -107,7 +108,11 @@ watch(needsCode, (on) => {
 	clearTimeout(abandonTimer)
 	if (on) abandonTimer = setTimeout(() => { void cancelCode() }, CODE_ABANDON_MS)
 })
-onBeforeUnmount(() => { clearTimeout(abandonTimer); resetForm() })
+onBeforeUnmount(() => {
+	clearTimeout(abandonTimer)
+	if (busy.value) session.lock() // cancela um login em andamento
+	resetForm()
+})
 
 async function submit() {
 	let normalized: string | undefined
@@ -120,11 +125,14 @@ async function submit() {
 	}
 	busy.value = true
 	error.value = ''
+	const attempt = formGen
 	try {
 		await session.login(email.value, password.value, normalized)
 		resetForm()
 	} catch (e) {
-		if (e instanceof TwoFactorRequiredError && !needsCode.value) {
+		if (e instanceof LoginCancelledError || attempt !== formGen) {
+			return // o formulário foi reiniciado (abandono) durante a tentativa: nada a mostrar
+		} else if (e instanceof TwoFactorRequiredError && !needsCode.value) {
 			needsCode.value = true // mantém e-mail e senha em memória só para reenviar com o código
 		} else if (e instanceof TwoFactorInvalidError) {
 			error.value = t('cofre', 'Código inválido ou expirado. Tente o próximo código do app.')
@@ -132,6 +140,7 @@ async function submit() {
 		} else {
 			const ax = e as { isAxiosError?: boolean; response?: { status?: number } }
 			const status = ax?.response?.status
+			if (status === 400 && needsCode.value) needsCode.value = false // senha deixou de valer entre os passos: volta ao início
 			error.value = status === 400 ? t('cofre', 'E-mail ou senha mestra incorretos.')
 				: status === 429 ? t('cofre', 'Muitas tentativas. Aguarde um instante.')
 				// Mensagens do próprio app já são traduzidas; erros de rede do axios vêm em inglês.
@@ -148,6 +157,7 @@ async function submit() {
 }
 
 function resetForm() {
+	formGen++
 	password.value = ''
 	code.value = ''
 	needsCode.value = false
@@ -155,6 +165,7 @@ function resetForm() {
 }
 
 async function cancelCode() {
+	if (busy.value) session.lock() // cancela o login em andamento: ele não pode publicar chave/tokens depois
 	resetForm() // descarta a senha digitada ao desistir do segundo fator
 	await nextTick()
 	emailField.value?.focus?.()

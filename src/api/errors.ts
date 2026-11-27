@@ -10,3 +10,8 @@ export class TwoFactorRequiredError extends Error {
 export class TwoFactorInvalidError extends Error {
 	constructor() { super('Código de verificação inválido') }
 }
+
+/** O login foi cancelado (bloqueio ou abandono do formulário) enquanto estava em andamento. */
+export class LoginCancelledError extends Error {
+	constructor() { super('Login cancelado') }
+}

@@ -88,16 +88,22 @@ export function validateKdf(k: KdfParams): void {
 /** Salt do Argon2id no Bitwarden: SHA-256 (32 bytes binários) do e-mail normalizado. */
 export const argon2Salt = (email: string): Uint8Array => sha256(enc.encode(normalizeEmail(email)))
 
-const ARGON2_TIMEOUT_MS = 60_000
+/** 60 s no mínimo; cresce com o custo (MiB × passes) para que contas legítimas de custo alto não estourem em celulares. */
+export const argon2TimeoutMs = (p: Argon2Params): number => Math.max(60_000, 30_000 + (p.m / 1024) * p.t * 50)
+
+/** Zera sem falhar: depois de transferido, o buffer está desanexado e `fill` lançaria TypeError. */
+function wipe(b: Uint8Array): void {
+	try { if (b.byteLength > 0) b.fill(0) } catch { /* já desanexado */ }
+}
 
 function runArgon2InWorker(password: Uint8Array, salt: Uint8Array, params: Argon2Params): Promise<Uint8Array> {
 	return new Promise((resolve, reject) => {
 		let w: Worker | undefined
 		let timer: ReturnType<typeof setTimeout> | undefined
-		const fail = (msg: string) => { clearTimeout(timer); w?.terminate(); password.fill(0); reject(new Error(msg)) }
+		const fail = (msg: string) => { clearTimeout(timer); try { w?.terminate() } catch { /* ignora */ } wipe(password); reject(new Error(msg)) }
 		try {
 			w = new Worker(new URL('./argon2.worker.ts', import.meta.url), { type: 'module' })
-			timer = setTimeout(() => fail('A derivação da chave demorou demais.'), ARGON2_TIMEOUT_MS)
+			timer = setTimeout(() => fail('A derivação da chave demorou demais.'), argon2TimeoutMs(params))
 			w.onmessage = (ev: MessageEvent<{ key?: Uint8Array; error?: string }>) => {
 				clearTimeout(timer); w?.terminate()
 				ev.data.key ? resolve(ev.data.key) : reject(new Error(ev.data.error ?? 'Falha no Argon2id'))

@@ -26,6 +26,10 @@ describe('token()', () => {
 		const err = await token('a@b.c', 'h', { provider: 0, token: '000000' }).catch((e) => e)
 		expect(err).toBeInstanceOf(TwoFactorInvalidError); expect(err.message).not.toMatch(/IP|Server time/)
 	})
+	it('reconhece também a mensagem do Bitwarden oficial (PascalCase)', async () => {
+		post.mockRejectedValue(httpError(400, { ErrorModel: { Message: 'Two-step token is invalid. Try again.' } }))
+		expect(await token('a@b.c', 'h', { provider: 0, token: '1' }).catch((e) => e)).toBeInstanceOf(TwoFactorInvalidError)
+	})
 	it('senha trocada entre os passos (400 que não é de TOTP) NÃO vira "código inválido"', async () => {
 		post.mockRejectedValue(httpError(400, BAD_PASSWORD))
 		const err = await token('a@b.c', 'h', { provider: 0, token: '123456' }).catch((e) => e)
