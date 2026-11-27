@@ -25,10 +25,16 @@ describe('totp', () => {
 		if (!u.ok) throw new Error(u.reason)
 		expect(totpState(u.totp, 59_000).code).toBe('94287082')
 	})
+	it('aceita hífens no base32', () => {
+		expect(parseTotp('JBSW-Y3DP-EHPK-3PXP').ok).toBe(true)
+	})
 	it('Steam, HOTP, lixo e vazio não geram código', () => {
-		expect(parseTotp('steam://ABC')).toMatchObject({ ok: false, reason: expect.stringMatching(/Steam/) })
-		expect(parseTotp('otpauth://hotp/x?secret=' + RFC_SECRET + '&counter=1').ok).toBe(false)
+		expect(parseTotp('steam://ABC')).toEqual({ ok: false, reason: 'steam' })
+		expect(parseTotp('otpauth://hotp/x?secret=' + RFC_SECRET + '&counter=1')).toEqual({ ok: false, reason: 'hotp' })
 		expect(parseTotp('###').ok).toBe(false)
+		expect(parseTotp('A').ok).toBe(false)
+		expect(parseTotp('====').ok).toBe(false)
+		expect(parseTotp('otpauth://totp/x?secret=AAAA').ok).toBe(false)
 		expect(parseTotp('').ok).toBe(false)
 	})
 })

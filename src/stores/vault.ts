@@ -32,6 +32,8 @@ export const useVault = defineStore('vault', () => {
 	}
 	function clear() {
 		items.value = []; folders.value = []; search.value = ''; typeFilter.value = 'all'; folderFilter.value = null; selectedId.value = null
+		// Os computed guardam o último valor até serem lidos de novo; reavaliar solta os itens decifrados.
+		void filtered.value; void selected.value
 	}
 	return { items, folders, search, typeFilter, folderFilter, selectedId, filtered, selected, load, clear }
 })

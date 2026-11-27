@@ -76,7 +76,7 @@ let stopIdle: (() => void) | undefined
 watch(() => session.unlocked, (unlocked) => {
 	stopIdle?.()
 	stopIdle = unlocked ? startInactivityLock(() => { void lock() }) : undefined
-})
+}, { immediate: true })
 onBeforeUnmount(() => stopIdle?.())
 
 async function submit() {

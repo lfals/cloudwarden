@@ -6,23 +6,36 @@ import { startInactivityLock } from '../../src/stores/autolock'
 describe('startInactivityLock', () => {
 	beforeEach(() => { vi.useFakeTimers() })
 	afterEach(() => { vi.useRealTimers() })
+	const make = (ms = 1000) => {
+		const lock = vi.fn(); const t = new EventTarget(); const d = new EventTarget()
+		const stop = startInactivityLock(lock, ms, t, d)
+		return { lock, t, d, stop }
+	}
 
 	it('bloqueia depois do tempo sem atividade', () => {
-		const lock = vi.fn(); const t = new EventTarget()
-		startInactivityLock(lock, 1000, t)
-		vi.advanceTimersByTime(999); expect(lock).not.toHaveBeenCalled()
-		vi.advanceTimersByTime(1); expect(lock).toHaveBeenCalledTimes(1)
+		const { lock } = make()
+		vi.advanceTimersByTime(900); expect(lock).not.toHaveBeenCalled()
+		vi.advanceTimersByTime(200); expect(lock).toHaveBeenCalledTimes(1)
 	})
-	it('atividade reinicia o relógio', () => {
-		const lock = vi.fn(); const t = new EventTarget()
-		startInactivityLock(lock, 1000, t)
+	it('atividade reinicia o prazo', () => {
+		const { lock, t } = make()
 		vi.advanceTimersByTime(900); t.dispatchEvent(new Event('keydown'))
 		vi.advanceTimersByTime(900); expect(lock).not.toHaveBeenCalled()
-		vi.advanceTimersByTime(100); expect(lock).toHaveBeenCalledTimes(1)
+		vi.advanceTimersByTime(200); expect(lock).toHaveBeenCalledTimes(1)
+	})
+	it('bloqueia ao voltar do sleep mesmo sem os timers terem disparado', () => {
+		const { lock, d } = make(60_000)
+		// relógio salta 2 h (suspensão) sem rodar timers
+		vi.setSystemTime(Date.now() + 2 * 3600_000)
+		d.dispatchEvent(new Event('visibilitychange'))
+		expect(lock).toHaveBeenCalledTimes(1)
+	})
+	it('só bloqueia uma vez', () => {
+		const { lock } = make()
+		vi.advanceTimersByTime(5000); expect(lock).toHaveBeenCalledTimes(1)
 	})
 	it('parar cancela o bloqueio e remove os ouvintes', () => {
-		const lock = vi.fn(); const t = new EventTarget()
-		const stop = startInactivityLock(lock, 1000, t)
+		const { lock, t, stop } = make()
 		stop(); vi.advanceTimersByTime(5000); expect(lock).not.toHaveBeenCalled()
 		t.dispatchEvent(new Event('pointerdown')); vi.advanceTimersByTime(5000); expect(lock).not.toHaveBeenCalled()
 	})

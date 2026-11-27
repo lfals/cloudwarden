@@ -33,6 +33,7 @@ export const useSession = defineStore('session', () => {
 		const stretched = await stretchMasterKey(mk)
 		const raw = await decrypt(parseEncString(key), stretched)
 		userKey = symKeyFromBytes(raw) // rejeita ≠ 64 B (D26)
+		raw.fill(0); mk.fill(0); stretched.enc.fill(0); stretched.mac.fill(0)
 		accessToken = String(pick(res, 'access_token'))
 
 		const data = await api.sync(accessToken)
@@ -46,6 +47,8 @@ export const useSession = defineStore('session', () => {
 
 	function lock(): void {
 		accessToken = ''
+		userKey?.enc.fill(0)
+		userKey?.mac.fill(0)
 		userKey = null
 		unlocked.value = false
 		itemCount.value = 0
