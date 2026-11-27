@@ -141,3 +141,12 @@ async function lock() {
 .hint { color: var(--color-text-maxcontrast); }
 .cofre form .hint { margin-bottom: 4px; }
 </style>
+
+<style>
+/* Deixa o papel de parede do Nextcloud visível atrás do cartão (sem véu escuro nem blur). */
+#content-vue.app-cofre,
+.app-cofre #app-content-vue {
+	background: transparent;
+	backdrop-filter: none;
+}
+</style>
