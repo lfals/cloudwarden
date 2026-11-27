@@ -6,3 +6,4 @@ css/
 assets/*.js
 assets/*.map
 build/
+.phpunit.result.cache

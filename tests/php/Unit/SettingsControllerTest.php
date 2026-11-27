@@ -11,19 +11,30 @@ use OCA\Cofre\Service\ProxyPolicy;
 use OCP\IAppConfig;
 use OCP\IConfig;
 use OCP\IRequest;
+use OCP\IUser;
+use OCP\IUserSession;
+use Psr\Log\LoggerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
 final class SettingsControllerTest extends TestCase {
 	private IAppConfig&MockObject $appConfig;
+	private LoggerInterface&MockObject $logger;
+	private string $current = '';
 	private bool $debug = false;
 
 	private function controller(): SettingsController {
 		$this->appConfig = $this->createMock(IAppConfig::class);
+		$this->appConfig->method('getValueString')->willReturnCallback(fn () => $this->current);
+		$this->logger = $this->createMock(LoggerInterface::class);
+		$user = $this->createMock(IUser::class);
+		$user->method('getUID')->willReturn('admin');
+		$session = $this->createMock(IUserSession::class);
+		$session->method('getUser')->willReturn($user);
 		$config = $this->createMock(IConfig::class);
 		$config->method('getSystemValueBool')->willReturnCallback(fn () => $this->debug);
-		return new SettingsController($this->createMock(IRequest::class), $this->appConfig, $config, new ProxyPolicy());
+		return new SettingsController($this->createMock(IRequest::class), $this->appConfig, $config, new ProxyPolicy(), $this->logger, $session);
 	}
 
 	public function testSavesNormalizedHttpsUrl(): void {
@@ -60,11 +71,35 @@ final class SettingsControllerTest extends TestCase {
 		$this->assertSame(['serverUrl' => ''], $c->setServerUrl('   ')->getData());
 	}
 
+	public function testChangeIsAuditedWithOldAndNewUrl(): void {
+		$this->current = 'https://antigo.ts.net';
+		$c = $this->controller();
+		$this->logger->expects($this->once())->method('warning')->with(
+			$this->stringContains('URL do servidor'),
+			$this->callback(fn (array $ctx) => $ctx['user'] === 'admin' && $ctx['old'] === 'https://antigo.ts.net' && $ctx['new'] === 'https://novo.ts.net'),
+		);
+		$c->setServerUrl('https://novo.ts.net');
+	}
+
+	public function testRejectedChangeIsNotAudited(): void {
+		$c = $this->controller();
+		$this->logger->expects($this->never())->method('warning');
+		$c->setServerUrl('ftp://x');
+	}
+
+	public function testRequiresPasswordConfirmation(): void {
+		// Uma sessão de admin sequestrada não pode redirecionar o hash de autenticação sem a senha.
+		$m = new \ReflectionMethod(SettingsController::class, 'setServerUrl');
+		$names = array_map(fn ($a) => $a->getName(), $m->getAttributes());
+		$this->assertContains('OCP\\AppFramework\\Http\\Attribute\\PasswordConfirmationRequired', $names);
+	}
+
 	public function testActionIsAdminOnly(): void {
 		// Sem #[NoAdminRequired]: o AppFramework recusa quem não é administrador.
 		$m = new \ReflectionMethod(SettingsController::class, 'setServerUrl');
 		$names = array_map(fn ($a) => $a->getName(), $m->getAttributes());
 		$this->assertNotContains('OCP\\AppFramework\\Http\\Attribute\\NoAdminRequired', $names);
 		$this->assertNotContains('OCP\\AppFramework\\Http\\Attribute\\PublicPage', $names);
+		$this->assertNotContains('OCP\\AppFramework\\Http\\Attribute\\NoCSRFRequired', $names); // CSRF sempre ativo
 	}
 }

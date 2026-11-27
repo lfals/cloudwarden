@@ -27,7 +27,7 @@ describe('decryptCipher', () => {
 		const card = await decryptCipher({ id: 'd', type: 3, name: await enc('Cartão'), card: { number: await enc('4111'), code: await enc('123') } }, userKey)
 		expect(card.card?.number).toBe('4111')
 		const idt = await decryptCipher({ id: 'e', type: 4, name: await enc('Eu'), identity: { firstName: await enc('Luis') }, fields: [{ type: 1, name: await enc('pin'), value: await enc('9') }] }, userKey)
-		expect(idt.identity?.firstName).toBe('Luis'); expect(idt.fields[0]).toEqual({ name: 'pin', value: '9', hidden: true })
+		expect(idt.identity?.firstName).toBe('Luis'); expect(idt.fields[0]).toEqual({ name: 'pin', value: '9', hidden: true, type: 1, rawIndex: 0 })
 	})
 	it('organização, tipo desconhecido e tipo 7 ficam indisponíveis sem quebrar', async () => {
 		expect((await decryptCipher({ id: 'f', type: 1, organizationId: 'o', name: 'x' }, userKey)).unavailable).toMatch(/organiza/i)

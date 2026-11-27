@@ -15,6 +15,7 @@ use OCP\Http\Client\IResponse;
 use OCP\IAppConfig;
 use OCP\IConfig;
 use OCP\IRequest;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -79,12 +80,15 @@ final class ProxyControllerTest extends TestCase {
 		$this->assertSame(403, $this->controller()->forward('identity/connect/token')->getStatus());
 	}
 
-	public function testMissingOrInvalidServerUrlIs503(): void {
-		foreach (['', 'http://vw-dev', 'https://u:p@x.com', 'ftp://x.com'] as $url) {
-			$this->serverUrl = $url;
-			$this->clients->expects($this->never())->method('newClient');
-			$this->assertSame(503, $this->controller()->forward('identity/accounts/prelogin')->getStatus(), $url);
-		}
+	#[DataProvider('badServerUrls')]
+	public function testMissingOrInvalidServerUrlIs503(string $url): void {
+		$this->serverUrl = $url;
+		$this->clients->expects($this->never())->method('newClient');
+		$this->assertSame(503, $this->controller()->forward('identity/accounts/prelogin')->getStatus());
+	}
+
+	public static function badServerUrls(): array {
+		return [[''], ['http://vw-dev'], ['https://u:p@x.com'], ['ftp://x.com'], ['https://x.com:0'], ['https://x.com/a b']];
 	}
 
 	public function testHttpIsAcceptedOnlyInDebug(): void {
@@ -151,6 +155,58 @@ final class ProxyControllerTest extends TestCase {
 		$c = $this->controller();
 		$c->body = false;
 		$this->assertSame(413, $c->forward('identity/accounts/prelogin')->getStatus());
+	}
+
+	public function testSecurityAttributesOnEveryAction(): void {
+		// CSRF e login sempre ativos: nenhuma ação do proxy é pública nem dispensa o requesttoken.
+		foreach (['forward', 'forwardGet'] as $action) {
+			$m = new \ReflectionMethod(ProxyController::class, $action);
+			$names = array_map(fn ($a) => $a->getName(), $m->getAttributes());
+			$this->assertNotContains('OCP\\AppFramework\\Http\\Attribute\\NoCSRFRequired', $names, $action);
+			$this->assertNotContains('OCP\\AppFramework\\Http\\Attribute\\PublicPage', $names, $action);
+			$this->assertContains('OCP\\AppFramework\\Http\\Attribute\\UserRateLimit', $names, $action);
+		}
+	}
+
+	public function testBodyExactlyAtTheLimitIsAccepted(): void {
+		$this->client->expects($this->once())->method('post')->willReturn($this->upstream());
+		$this->assertSame(200, $this->controller(str_repeat('a', 1024 * 1024))->forward('identity/accounts/prelogin')->getStatus());
+	}
+
+	public function testGetNeverSendsABodyAndSyncWithoutParamHasNoQuery(): void {
+		$this->method = 'GET';
+		$captured = null;
+		$this->client->expects($this->once())->method('get')->willReturnCallback(function (string $url, array $opts) use (&$captured) {
+			$captured = [$url, $opts];
+			return $this->upstream();
+		});
+		$this->controller('corpo-que-nao-deve-ir')->forwardGet('api/sync');
+		$this->assertSame('https://vault.example.ts.net/api/sync', $captured[0]);
+		$this->assertArrayNotHasKey('body', $captured[1]);
+	}
+
+	public function testEmptyTokenHeaderDoesNotCreateAuthorization(): void {
+		$this->headers = ['X-Cofre-Authorization' => '', 'Authorization' => 'Bearer do-nextcloud'];
+		$captured = null;
+		$this->client->method('post')->willReturnCallback(function (string $u, array $o) use (&$captured) {
+			$captured = $o;
+			return $this->upstream();
+		});
+		$this->controller('{}')->forward('identity/accounts/prelogin');
+		$this->assertArrayNotHasKey('Authorization', $captured['headers']);
+	}
+
+	public function testUpstreamErrorResponsesAlsoGetTheHardenedHeaders(): void {
+		$resp = $this->upstream(400, '{"m":1}');
+		$this->client->method('post')->willThrowException(new class($resp) extends \Exception {
+			public function __construct(private IResponse $r) { parent::__construct('400'); }
+			public function getResponse(): IResponse { return $this->r; }
+		});
+		$res = $this->controller('{}')->forward('identity/connect/token');
+		$h = (new \ReflectionProperty(\OCP\AppFramework\Http\Response::class, 'headers'))->getValue($res);
+		$this->assertSame('nosniff', $h['X-Content-Type-Options']);
+		$this->assertSame('no-store', $h['Cache-Control']);
+		$this->assertSame('application/json', $h['Content-Type']);
 	}
 
 	public function testGetSyncForwardsOnlyTheKnownQuery(): void {

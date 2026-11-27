@@ -7,6 +7,7 @@ declare(strict_types=1);
 namespace OCA\Cofre\Settings;
 
 use OCA\Cofre\AppInfo\Application;
+use OCA\Cofre\Service\ProxyPolicy;
 use OCP\AppFramework\Http\TemplateResponse;
 use OCP\AppFramework\Services\IInitialState;
 use OCP\IAppConfig;
@@ -19,14 +20,22 @@ class Admin implements ISettings {
 		private IAppConfig $appConfig,
 		private IConfig $config,
 		private IInitialState $initialState,
+		private ProxyPolicy $policy,
 	) {
 	}
 
 	public function getForm(): TemplateResponse {
-		$this->initialState->provideInitialState('admin', [
-			'serverUrl' => $this->appConfig->getValueString(Application::APP_ID, 'server_url', ''),
-			'debug' => $this->config->getSystemValueBool('debug', false),
-		]);
+		$debug = $this->config->getSystemValueBool('debug', false);
+		$url = $this->appConfig->getValueString(Application::APP_ID, 'server_url', '');
+		$valid = true;
+		if ($url !== '') {
+			try {
+				$this->policy->validateBaseUrl($url, $debug);
+			} catch (\InvalidArgumentException) {
+				$valid = false; // ex.: http:// salvo com debug ligado e depois desligado: o proxy responde 503
+			}
+		}
+		$this->initialState->provideInitialState('admin', ['serverUrl' => $url, 'debug' => $debug, 'valid' => $valid]);
 		Util::addScript(Application::APP_ID, 'cofre-admin');
 		Util::addStyle(Application::APP_ID, 'cofre-admin');
 		return new TemplateResponse(Application::APP_ID, 'admin', [], '');

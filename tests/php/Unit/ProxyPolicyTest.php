@@ -56,6 +56,12 @@ final class ProxyPolicyTest extends TestCase {
 		$this->assertCount(2, $out);
 	}
 
+	public function testBaseUrlAcceptsIpsPortsAndPaths(): void {
+		$this->assertSame('https://100.64.0.5:8443', $this->p->validateBaseUrl('https://100.64.0.5:8443/', false));
+		$this->assertSame('https://vault.ts.net/sub', $this->p->validateBaseUrl('https://vault.ts.net/sub/', false));
+		$this->assertSame('https://[::1]:8443', $this->p->validateBaseUrl('https://[::1]:8443', false));
+	}
+
 	public function testBaseUrl(): void {
 		$this->assertSame('https://vault.ts.net', $this->p->validateBaseUrl('https://vault.ts.net/', false));
 		$this->assertSame('http://vw-dev:80', $this->p->validateBaseUrl('http://vw-dev:80', true));
@@ -74,6 +80,17 @@ final class ProxyPolicyTest extends TestCase {
 			'query' => ['https://x.com/?a=1', false],
 			'sem host' => ['https://', false],
 			'esquema ftp' => ['ftp://x.com', true],
+			'porta zero' => ['https://x.com:0', false],
+			'porta alta' => ['https://x.com:70000', false],
+			'espaço no caminho' => ['https://x.com/a b', false],
+			'espaço no host' => ['https://x .com', false],
+			'traversal' => ['https://x.com/a/../admin', false],
+			'percent' => ['https://x.com/%2e%2e', false],
+			'barra invertida' => ['https://x.com\\@evil.com', false],
+			'caractere de controle' => ["https://x.com/\r\nHost: evil", false],
+			'só senha' => ['https://:p@x.com', false],
+			'host inválido' => ['https://-x-.com', false],
+			'vazio' => ['', false],
 		];
 	}
 }
