@@ -3,8 +3,8 @@
   SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 <template>
-	<section class="detail" :aria-label="cipher.name">
-		<h2>{{ cipher.name }}</h2>
+	<div class="detail">
+		<h2 ref="heading" tabindex="-1">{{ cipher.name }}</h2>
 		<NcNoteCard v-if="cipher.unavailable" type="warning">{{ cipher.unavailable }}</NcNoteCard>
 		<template v-else>
 			<template v-if="cipher.login">
@@ -25,11 +25,11 @@
 			<CopyRow v-for="(f, i) in cipher.fields" :key="'f' + i" :label="f.name" :value="f.value" :secret="f.hidden" />
 			<CopyRow :label="t('cofre', 'Notas')" :value="cipher.notes" />
 		</template>
-	</section>
+	</div>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { t } from '@nextcloud/l10n'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import CopyRow from './CopyRow.vue'
@@ -37,12 +37,18 @@ import type { DecryptedCipher } from '../crypto/cipher'
 
 const props = defineProps<{ cipher: DecryptedCipher }>()
 const identityLabels: Record<string, string> = {
-	title: 'Tratamento', firstName: 'Nome', middleName: 'Nome do meio', lastName: 'Sobrenome', email: 'E-mail', phone: 'Telefone', company: 'Empresa',
-	username: 'Usuário', address1: 'Endereço', address2: 'Complemento', city: 'Cidade', state: 'Estado', postalCode: 'CEP', country: 'País',
+	title: t('cofre', 'Tratamento'), firstName: t('cofre', 'Nome'), middleName: t('cofre', 'Nome do meio'), lastName: t('cofre', 'Sobrenome'),
+	email: t('cofre', 'E-mail'), phone: t('cofre', 'Telefone'), company: t('cofre', 'Empresa'), username: t('cofre', 'Usuário'),
+	address1: t('cofre', 'Endereço'), address2: t('cofre', 'Complemento'), city: t('cofre', 'Cidade'), state: t('cofre', 'Estado'),
+	postalCode: t('cofre', 'CEP'), country: t('cofre', 'País'),
 }
+const heading = ref<HTMLElement | null>(null)
+defineExpose({ focus: () => heading.value?.focus() })
 const identityRows = computed(() => Object.entries(props.cipher.identity ?? {}).filter(([, v]) => v))
 </script>
 
 <style scoped>
+.detail { max-width: 720px; }
 .detail h2 { margin: 0 0 8px; font-size: 22px; overflow-wrap: anywhere; }
+.detail h2:focus { outline: none; }
 </style>
