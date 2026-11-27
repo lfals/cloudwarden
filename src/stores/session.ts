@@ -21,28 +21,45 @@ export const useSession = defineStore('session', () => {
 		const e = normalizeEmail(email)
 		const pre = await api.prelogin(e)
 		if (pre.kdf !== 0) throw new Error('Argon2id ainda não suportado (issue 8)')
-		const mk = await masterKeyPbkdf2(password, e, pre.kdfIterations)
-		const res = await api.token(e, await masterPasswordHash(mk, password))
 
-		const key = pick<string>(res, 'Key')
-		const priv = pick<string>(res, 'PrivateKey')
-		if (!key) throw new Error('Resposta sem chave de usuário')
-		// V2 (tipo 7) recusado já aqui, antes de qualquer decifragem (D5).
-		for (const s of [key, priv]) if (typeof s === 'string') parseEncString(s)
+		// Material de chave temporário: zerado SEMPRE (sucesso ou falha) no finally.
+		let mk: Uint8Array | undefined
+		let stretched: { enc: Uint8Array; mac: Uint8Array } | undefined
+		let raw: Uint8Array | undefined
+		try {
+			mk = await masterKeyPbkdf2(password, e, pre.kdfIterations)
+			const res = await api.token(e, await masterPasswordHash(mk, password))
 
-		const stretched = await stretchMasterKey(mk)
-		const raw = await decrypt(parseEncString(key), stretched)
-		userKey = symKeyFromBytes(raw) // rejeita ≠ 64 B (D26)
-		raw.fill(0); mk.fill(0); stretched.enc.fill(0); stretched.mac.fill(0)
-		accessToken = String(pick(res, 'access_token'))
+			const key = pick<string>(res, 'Key')
+			const priv = pick<string>(res, 'PrivateKey')
+			if (!key) throw new Error('Resposta sem chave de usuário')
+			// V2 (tipo 7) recusado já aqui, antes de qualquer decifragem (D5).
+			for (const s of [key, priv]) if (typeof s === 'string') parseEncString(s)
 
-		const data = await api.sync(accessToken)
-		const raws = (pick<Record<string, unknown>[]>(data, 'ciphers') ?? []).filter((c) => !pick(c, 'deletedDate'))
-		const items = await Promise.all(raws.map((c) => decryptCipher(c, userKey!)))
-		const folders = await Promise.all((pick<Record<string, unknown>[]>(data, 'folders') ?? []).map((f) => decryptFolderName(f, userKey!)))
-		useVault().load(items, folders)
-		itemCount.value = items.length
-		unlocked.value = true
+			stretched = await stretchMasterKey(mk)
+			raw = await decrypt(parseEncString(key), stretched)
+			const uk = symKeyFromBytes(raw) // rejeita ≠ 64 B (D26)
+			const token = String(pick(res, 'access_token'))
+
+			const data = await api.sync(token)
+			const raws = (pick<Record<string, unknown>[]>(data, 'ciphers') ?? []).filter((c) => !pick(c, 'deletedDate'))
+			const items = await Promise.all(raws.map((c) => decryptCipher(c, uk)))
+			const folders = await Promise.all((pick<Record<string, unknown>[]>(data, 'folders') ?? []).map((f) => decryptFolderName(f, uk)))
+
+			// Só publica chave/token na store depois que TUDO deu certo.
+			userKey = uk
+			accessToken = token
+			useVault().load(items, folders)
+			itemCount.value = items.length
+			unlocked.value = true
+		} catch (err) {
+			lock() // falha no meio: não deixa chave, token nem itens para trás
+			throw err
+		} finally {
+			mk?.fill(0)
+			stretched?.enc.fill(0); stretched?.mac.fill(0)
+			raw?.fill(0)
+		}
 	}
 
 	function lock(): void {

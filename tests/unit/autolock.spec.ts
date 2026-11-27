@@ -30,6 +30,12 @@ describe('startInactivityLock', () => {
 		d.dispatchEvent(new Event('visibilitychange'))
 		expect(lock).toHaveBeenCalledTimes(1)
 	})
+	it('atividade depois do prazo vencido bloqueia em vez de renovar', () => {
+		const { lock, t } = make(60_000)
+		vi.setSystemTime(Date.now() + 2 * 3600_000) // suspensão sem timers nem visibilitychange
+		t.dispatchEvent(new Event('pointerdown'))
+		expect(lock).toHaveBeenCalledTimes(1)
+	})
 	it('só bloqueia uma vez', () => {
 		const { lock } = make()
 		vi.advanceTimersByTime(5000); expect(lock).toHaveBeenCalledTimes(1)

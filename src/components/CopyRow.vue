@@ -28,7 +28,7 @@ import { ref, watch } from 'vue'
 import { t } from '@nextcloud/l10n'
 import NcButton from '@nextcloud/vue/components/NcButton'
 
-const props = defineProps<{ label: string; value: string; secret?: boolean }>()
+const props = defineProps<{ label: string; value: string; secret?: boolean; valueGetter?: () => string }>()
 const shown = ref(false)
 const copied = ref(false)
 const status = ref('')
@@ -42,7 +42,8 @@ watch(() => props.value, () => {
 
 async function copy() {
 	try {
-		await navigator.clipboard.writeText(props.value)
+		// Valores que mudam com o tempo (TOTP) são recalculados no instante da cópia.
+		await navigator.clipboard.writeText(props.valueGetter ? props.valueGetter() : props.value)
 		copied.value = true
 		status.value = t('cofre', '{label} copiado', { label: props.label })
 		setTimeout(() => { copied.value = false; status.value = '' }, 2000)

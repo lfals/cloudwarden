@@ -4,7 +4,7 @@
 -->
 <template>
 	<div v-if="parsed.ok" class="totp">
-		<CopyRow :label="t('cofre', 'Código de verificação')" :value="state.code" />
+		<CopyRow :label="t('cofre', 'Código de verificação')" :value="state.code" :value-getter="currentCode" />
 		<div class="totp__timer">
 			<div class="totp__bar" aria-hidden="true"><div class="totp__fill" :style="{ width: (state.remaining / state.period) * 100 + '%', transition: state.remaining === state.period ? 'none' : undefined }" /></div>
 			<span class="totp__text">{{ n('cofre', 'Expira em %n segundo', 'Expira em %n segundos', state.remaining) }}</span>
@@ -30,8 +30,24 @@ function tick() {
 	now.value = Date.now()
 	timer = setTimeout(tick, 1000 - (now.value % 1000) + 5)
 }
-onMounted(() => { if (parsed.value.ok) tick() })
-onBeforeUnmount(() => { if (timer !== undefined) clearTimeout(timer) })
+function resync() {
+	if (!parsed.value.ok) return
+	if (timer !== undefined) clearTimeout(timer)
+	tick()
+}
+onMounted(() => {
+	if (parsed.value.ok) tick()
+	document.addEventListener('visibilitychange', resync)
+})
+onBeforeUnmount(() => {
+	if (timer !== undefined) clearTimeout(timer)
+	document.removeEventListener('visibilitychange', resync)
+})
+/** Código no instante exato da cópia, independente do último tique renderizado. */
+function currentCode(): string {
+	const p = parsed.value
+	return p.ok ? totpState(p.totp, Date.now()).code : ''
+}
 
 const state = computed(() => {
 	const p = parsed.value

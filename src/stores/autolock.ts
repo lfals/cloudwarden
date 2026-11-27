@@ -15,7 +15,11 @@ type Target = Pick<EventTarget, 'addEventListener' | 'removeEventListener'>
 export function startInactivityLock(onLock: () => void, ms: number = DEFAULT_IDLE_MS, target: Target = window, doc: Target = document): () => void {
 	let deadline = Date.now() + ms
 	let done = false
-	const touch = () => { deadline = Date.now() + ms }
+	const touch = () => {
+		// Atividade depois do prazo vencido não o renova: bloqueia.
+		if (Date.now() >= deadline) check()
+		else deadline = Date.now() + ms
+	}
 	const check = () => {
 		if (!done && Date.now() >= deadline) {
 			done = true
