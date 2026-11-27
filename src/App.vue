@@ -6,31 +6,60 @@
 	<NcContent app-name="cofre">
 		<NcAppContent>
 			<div class="cofre-page">
-			<div class="cofre">
-				<h2>Cofre</h2>
-				<form v-if="!session.unlocked" @submit.prevent="submit">
-					<NcTextField v-model="email" label="E-mail" type="email" autocomplete="username" />
-					<NcPasswordField v-model="password" label="Senha mestra" autocomplete="current-password" />
-					<NcButton type="submit" variant="primary" wide :disabled="busy">Desbloquear</NcButton>
-					<p v-if="error" class="error" role="alert">{{ error }}</p>
-				</form>
-				<div v-else class="unlocked">
-					<p>{{ session.itemCount }} itens sincronizados.</p>
-					<NcButton wide @click="session.lock()">Bloquear</NcButton>
+				<div class="cofre">
+					<h1>{{ t('cofre', 'Cofre') }}</h1>
+
+					<form v-if="!session.unlocked" :aria-busy="busy" @submit.prevent="submit">
+						<p class="hint">{{ t('cofre', 'Informe sua senha mestra para desbloquear.') }}</p>
+						<NcTextField
+							ref="emailField"
+							v-model="email"
+							:label="t('cofre', 'E-mail')"
+							type="email"
+							autocomplete="username"
+							autocapitalize="off"
+							spellcheck="false"
+							required
+							:disabled="busy"
+							:error="hasError"
+							@update:model-value="error = ''" />
+						<NcPasswordField
+							v-model="password"
+							:label="t('cofre', 'Senha mestra')"
+							autocomplete="current-password"
+							required
+							:disabled="busy"
+							:error="hasError"
+							@update:model-value="error = ''" />
+						<NcNoteCard v-if="error" type="error" show-alert>{{ error }}</NcNoteCard>
+						<NcButton type="submit" variant="primary" wide :disabled="busy">
+							<template v-if="busy" #icon>
+								<NcLoadingIcon :size="20" />
+							</template>
+							{{ busy ? t('cofre', 'Desbloqueando…') : t('cofre', 'Desbloquear') }}
+						</NcButton>
+					</form>
+
+					<div v-else class="unlocked">
+						<p class="hint">{{ n('cofre', '%n item sincronizado.', '%n itens sincronizados.', session.itemCount) }}</p>
+						<NcButton ref="lockButton" wide @click="lock">{{ t('cofre', 'Bloquear') }}</NcButton>
+					</div>
 				</div>
-			</div>
 			</div>
 		</NcAppContent>
 	</NcContent>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
+import { n, t } from '@nextcloud/l10n'
 import NcContent from '@nextcloud/vue/components/NcContent'
 import NcAppContent from '@nextcloud/vue/components/NcAppContent'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import NcPasswordField from '@nextcloud/vue/components/NcPasswordField'
+import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
+import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import { useSession } from './stores/session'
 
 const session = useSession()
@@ -38,6 +67,11 @@ const email = ref('')
 const password = ref('')
 const busy = ref(false)
 const error = ref('')
+const hasError = computed(() => error.value !== '')
+const emailField = ref<{ focus?: () => void } | null>(null)
+const lockButton = ref<{ $el?: HTMLElement } | null>(null)
+
+onMounted(() => emailField.value?.focus?.())
 
 async function submit() {
 	busy.value = true
@@ -45,22 +79,65 @@ async function submit() {
 	try {
 		await session.login(email.value, password.value)
 		password.value = ''
+		await nextTick()
+		lockButton.value?.$el?.focus()
 	} catch (e) {
 		const status = (e as { response?: { status?: number } })?.response?.status
-		error.value = status === 400 ? 'E-mail ou senha mestra incorretos.'
-			: status === 429 ? 'Muitas tentativas. Aguarde um instante.'
-			: e instanceof Error && !status ? e.message : 'Não foi possível entrar. Tente novamente.'
+		error.value = status === 400 ? t('cofre', 'E-mail ou senha mestra incorretos.')
+			: status === 429 ? t('cofre', 'Muitas tentativas. Aguarde um instante.')
+			: e instanceof Error && !status ? e.message : t('cofre', 'Não foi possível entrar. Tente novamente.')
 	} finally {
 		busy.value = false
 	}
 }
+
+async function lock() {
+	session.lock()
+	await nextTick()
+	emailField.value?.focus?.()
+}
 </script>
 
 <style scoped>
-.cofre-page { display: flex; justify-content: center; align-items: flex-start; box-sizing: border-box; width: 100%; min-height: 100%; padding: 10vh 16px 16px; }
-.cofre { box-sizing: border-box; width: 100%; max-width: 400px; display: flex; flex-direction: column; gap: 12px; padding: 24px; background: var(--color-main-background); color: var(--color-main-text); border-radius: var(--border-radius-large); box-shadow: 0 2px 12px var(--color-box-shadow); }
-.cofre h2 { margin: 0 0 4px; }
-.cofre form, .cofre .unlocked { display: flex; flex-direction: column; gap: 12px; }
+.cofre-page {
+	display: flex;
+	justify-content: center;
+	align-items: flex-start;
+	box-sizing: border-box;
+	width: 100%;
+	min-height: 100%;
+	padding: clamp(24px, 10vh, 96px) 16px 24px;
+}
+
+.cofre {
+	box-sizing: border-box;
+	width: 100%;
+	max-width: 400px;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 28px 24px;
+	background: var(--color-main-background);
+	color: var(--color-main-text);
+	border: 1px solid var(--color-border);
+	border-radius: var(--border-radius-large);
+	box-shadow: 0 2px 12px var(--color-box-shadow);
+}
+
+.cofre h1 {
+	margin: 0;
+	font-size: 28px;
+	font-weight: 600;
+}
+
+.cofre form,
+.cofre .unlocked {
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+}
+
 .cofre p { margin: 0; }
-.error { color: var(--color-error-text); margin: 0; }
+.hint { color: var(--color-text-maxcontrast); }
+.cofre form .hint { margin-bottom: 4px; }
 </style>
