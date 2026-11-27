@@ -1,0 +1,94 @@
+<?php
+
+declare(strict_types=1);
+// SPDX-FileCopyrightText: 2026 Luis Amorim
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+namespace OCA\Cofre\Controller;
+
+use OCA\Cofre\AppInfo\Application;
+use OCA\Cofre\Service\ProxyPolicy;
+use OCP\AppFramework\Controller;
+use OCP\AppFramework\Http;
+use OCP\AppFramework\Http\Attribute\NoAdminRequired;
+use OCP\AppFramework\Http\Attribute\UserRateLimit;
+use OCP\AppFramework\Http\DataDisplayResponse;
+use OCP\Http\Client\IClientService;
+use OCP\IAppConfig;
+use OCP\IConfig;
+use OCP\IRequest;
+
+class ProxyController extends Controller {
+	private const MAX_BODY = 1024 * 1024;
+
+	public function __construct(
+		IRequest $request,
+		private IClientService $clients,
+		private IAppConfig $appConfig,
+		private IConfig $config,
+		private ProxyPolicy $policy,
+	) {
+		parent::__construct(Application::APP_ID, $request);
+	}
+
+	/** CSRF do Nextcloud continua ativo (requesttoken); sem log de corpo/cabeçalhos. */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 60, period: 60)]
+	public function forward(string $path): DataDisplayResponse {
+		$method = $this->request->getMethod();
+		$upstreamPath = $this->policy->resolve($method, $path);
+		if ($upstreamPath === null) {
+			return new DataDisplayResponse('', Http::STATUS_FORBIDDEN);
+		}
+		try {
+			$base = $this->policy->validateBaseUrl(
+				$this->appConfig->getValueString(Application::APP_ID, 'server_url', ''),
+				$this->config->getSystemValueBool('debug', false),
+			);
+		} catch (\InvalidArgumentException) {
+			return new DataDisplayResponse('', Http::STATUS_SERVICE_UNAVAILABLE);
+		}
+
+		$headers = [];
+		foreach (['Content-Type', 'Bitwarden-Client-Version', 'Bitwarden-Client-Name', 'Device-Type', 'Auth-Email', ProxyPolicy::TOKEN_HEADER] as $h) {
+			$v = $this->request->getHeader($h);
+			if ($v !== '') {
+				$headers[$h] = $v;
+			}
+		}
+		$options = [
+			'headers' => $this->policy->upstreamHeaders($headers),
+			'allow_redirects' => false,
+			'timeout' => 15,
+			'nextcloud' => ['allow_local_address' => true], // só neste cliente, URL definida pelo admin (D8)
+		];
+		if ($method === 'POST') {
+			$body = file_get_contents('php://input', false, null, 0, self::MAX_BODY + 1);
+			if ($body === false || strlen($body) > self::MAX_BODY) {
+				return new DataDisplayResponse('', Http::STATUS_REQUEST_ENTITY_TOO_LARGE);
+			}
+			$options['body'] = $body;
+		}
+		$query = $this->request->getParam('excludeDomains') !== null ? '?excludeDomains=true' : '';
+		try {
+			$client = $this->clients->newClient();
+			$res = $method === 'POST'
+				? $client->post($base . '/' . $upstreamPath, $options)
+				: $client->get($base . '/' . $upstreamPath . $query, $options);
+			$status = $res->getStatusCode();
+			$content = (string)$res->getBody();
+		} catch (\OCP\Http\Client\LocalServerException|\Throwable $e) {
+			if (method_exists($e, 'getResponse') && $e->getResponse() !== null) {
+				$status = $e->getResponse()->getStatusCode();
+				$content = (string)$e->getResponse()->getBody();
+			} else {
+				return new DataDisplayResponse('', Http::STATUS_BAD_GATEWAY);
+			}
+		}
+		$response = new DataDisplayResponse($content, $status);
+		$response->addHeader('Content-Type', 'application/json');
+		$response->addHeader('X-Content-Type-Options', 'nosniff');
+		$response->addHeader('Cache-Control', 'no-store');
+		return $response;
+	}
+}

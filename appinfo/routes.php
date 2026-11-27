@@ -7,5 +7,7 @@ declare(strict_types=1);
 return [
 	'routes' => [
 		['name' => 'page#index', 'url' => '/', 'verb' => 'GET'],
+		['name' => 'proxy#forward', 'url' => '/proxy/{path}', 'verb' => 'GET', 'requirements' => ['path' => '.+']],
+		['name' => 'proxy#forward', 'url' => '/proxy/{path}', 'verb' => 'POST', 'requirements' => ['path' => '.+']],
 	],
 ];
