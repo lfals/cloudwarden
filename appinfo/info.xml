@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<!--
+  SPDX-FileCopyrightText: 2026 Luis Amorim
+  SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+<info xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/info.xsd">
+	<id>cofre</id>
+	<name>Cofre</name>
+	<summary>Cliente de cofre compatível com Vaultwarden</summary>
+	<description>Cofre de senhas com criptografia no navegador, compatível com o protocolo Bitwarden/Vaultwarden. Não afiliado à Bitwarden Inc.</description>
+	<version>0.0.1</version>
+	<licence>AGPL-3.0-or-later</licence>
+	<author>Luis Amorim</author>
+	<namespace>Cofre</namespace>
+	<category>tools</category>
+	<dependencies>
+		<php min-version="8.3"/>
+		<nextcloud min-version="33" max-version="35"/>
+	</dependencies>
+	<navigations>
+		<navigation>
+			<name>Cofre</name>
+			<route>cofre.page.index</route>
+		</navigation>
+	</navigations>
+</info>
