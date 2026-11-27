@@ -26,6 +26,8 @@ export const useSession = defineStore('session', () => {
 		let mk: Uint8Array | undefined
 		let stretched: { enc: Uint8Array; mac: Uint8Array } | undefined
 		let raw: Uint8Array | undefined
+		let uk: ReturnType<typeof symKeyFromBytes> | undefined
+		let published = false
 		try {
 			mk = await masterKeyPbkdf2(password, e, pre.kdfIterations)
 			const res = await api.token(e, await masterPasswordHash(mk, password))
@@ -38,22 +40,25 @@ export const useSession = defineStore('session', () => {
 
 			stretched = await stretchMasterKey(mk)
 			raw = await decrypt(parseEncString(key), stretched)
-			const uk = symKeyFromBytes(raw) // rejeita ≠ 64 B (D26)
+			uk = symKeyFromBytes(raw) // rejeita ≠ 64 B (D26)
+			const key2 = uk
 			const token = String(pick(res, 'access_token'))
 
 			const data = await api.sync(token)
 			const raws = (pick<Record<string, unknown>[]>(data, 'ciphers') ?? []).filter((c) => !pick(c, 'deletedDate'))
-			const items = await Promise.all(raws.map((c) => decryptCipher(c, uk)))
-			const folders = await Promise.all((pick<Record<string, unknown>[]>(data, 'folders') ?? []).map((f) => decryptFolderName(f, uk)))
+			const items = await Promise.all(raws.map((c) => decryptCipher(c, key2)))
+			const folders = await Promise.all((pick<Record<string, unknown>[]>(data, 'folders') ?? []).map((f) => decryptFolderName(f, key2)))
 
 			// Só publica chave/token na store depois que TUDO deu certo.
 			userKey = uk
+			published = true
 			accessToken = token
 			useVault().load(items, folders)
 			itemCount.value = items.length
 			unlocked.value = true
 		} catch (err) {
 			lock() // falha no meio: não deixa chave, token nem itens para trás
+			if (!published) { uk?.enc.fill(0); uk?.mac.fill(0) } // a cópia local nunca chegou à store
 			throw err
 		} finally {
 			mk?.fill(0)
