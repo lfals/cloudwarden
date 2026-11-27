@@ -24,6 +24,7 @@ class PageController extends Controller {
 	#[NoCSRFRequired]
 	public function index(): TemplateResponse {
 		Util::addScript(Application::APP_ID, 'cofre-main');
+		Util::addStyle(Application::APP_ID, 'cofre-main');
 		$response = new TemplateResponse(Application::APP_ID, 'main');
 
 		// CSP estrito: sem unsafe-eval; worker do KDF só em 'self' (D7/D23).
