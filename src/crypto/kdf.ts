@@ -96,16 +96,20 @@ function wipe(b: Uint8Array): void {
 	try { if (b.byteLength > 0) b.fill(0) } catch { /* já desanexado */ }
 }
 
-function runArgon2InWorker(password: Uint8Array, salt: Uint8Array, params: Argon2Params): Promise<Uint8Array> {
+function runArgon2InWorker(password: Uint8Array, salt: Uint8Array, params: Argon2Params, signal?: AbortSignal): Promise<Uint8Array> {
 	return new Promise((resolve, reject) => {
 		let w: Worker | undefined
 		let timer: ReturnType<typeof setTimeout> | undefined
-		const fail = (msg: string) => { clearTimeout(timer); try { w?.terminate() } catch { /* ignora */ } wipe(password); reject(new Error(msg)) }
+		const onAbort = () => fail('Derivação cancelada')
+		const cleanup = () => { clearTimeout(timer); signal?.removeEventListener('abort', onAbort) }
+		function fail(msg: string) { cleanup(); try { w?.terminate() } catch { /* ignora */ } wipe(password); reject(new Error(msg)) }
+		if (signal?.aborted) return fail('Derivação cancelada') // nem cria o worker
+		signal?.addEventListener('abort', onAbort, { once: true })
 		try {
 			w = new Worker(new URL('./argon2.worker.ts', import.meta.url), { type: 'module' })
 			timer = setTimeout(() => fail('A derivação da chave demorou demais.'), argon2TimeoutMs(params))
 			w.onmessage = (ev: MessageEvent<{ key?: Uint8Array; error?: string }>) => {
-				clearTimeout(timer); w?.terminate()
+				cleanup(); w?.terminate()
 				ev.data.key ? resolve(ev.data.key) : reject(new Error(ev.data.error ?? 'Falha no Argon2id'))
 			}
 			w.onerror = (e) => fail(e.message || 'Falha no Argon2id')
@@ -119,7 +123,7 @@ function runArgon2InWorker(password: Uint8Array, salt: Uint8Array, params: Argon
 }
 
 /** Master key via Argon2id. Usa Web Worker no navegador; fora dele (testes) roda direto. */
-export async function masterKeyArgon2(password: string, email: string, k: KdfParams): Promise<Uint8Array> {
+export async function masterKeyArgon2(password: string, email: string, k: KdfParams, signal?: AbortSignal): Promise<Uint8Array> {
 	validateKdf(k)
 	const params: Argon2Params = { t: k.kdfIterations, m: (k.kdfMemory as number) * 1024, p: k.kdfParallelism as number }
 	const pw = enc.encode(password)
@@ -127,11 +131,11 @@ export async function masterKeyArgon2(password: string, email: string, k: KdfPar
 	if (typeof Worker === 'undefined') {
 		try { return argon2idKey(pw, salt, params) } finally { pw.fill(0) }
 	}
-	return runArgon2InWorker(pw, salt, params) // buffers transferidos: o worker zera a senha antes de responder
+	return runArgon2InWorker(pw, salt, params, signal) // buffers transferidos: o worker zera a senha antes de responder
 }
 
 /** Master key conforme o KDF da conta. */
-export async function masterKey(password: string, email: string, k: KdfParams): Promise<Uint8Array> {
+export async function masterKey(password: string, email: string, k: KdfParams, signal?: AbortSignal): Promise<Uint8Array> {
 	validateKdf(k)
-	return k.kdf === 1 ? masterKeyArgon2(password, email, k) : masterKeyPbkdf2(password, email, k.kdfIterations)
+	return k.kdf === 1 ? masterKeyArgon2(password, email, k, signal) : masterKeyPbkdf2(password, email, k.kdfIterations)
 }

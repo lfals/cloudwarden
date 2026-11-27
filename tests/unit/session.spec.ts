@@ -84,6 +84,65 @@ describe('session.login', () => {
 		})
 	})
 
+	describe('cancelamento real do login (Argon2id e etapas)', () => {
+		class FakeWorker {
+			static last: FakeWorker
+			onmessage: ((ev: { data: unknown }) => void) | null = null
+			onerror: ((e: { message: string }) => void) | null = null
+			onmessageerror: (() => void) | null = null
+			terminated = false
+			constructor() { FakeWorker.last = this }
+			postMessage(msg: unknown, transfer: Transferable[]) { structuredClone(msg, { transfer }) }
+			terminate() { this.terminated = true }
+		}
+		beforeEach(() => {
+			vi.stubGlobal('Worker', FakeWorker)
+			api.prelogin.mockResolvedValue({ kdf: 1, kdfIterations: 3, kdfMemory: 64, kdfParallelism: 4 })
+		})
+		afterEach(() => { vi.unstubAllGlobals() })
+
+		it('lock() no meio da derivação do Argon2id encerra o worker e cancela sem chamar o servidor', async () => {
+			const s = useSession()
+			const p = s.login(EMAIL, PW)
+			const rejected = expect(p).rejects.toBeInstanceOf(LoginCancelledError)
+			await vi.waitFor(() => expect(FakeWorker.last).toBeDefined())
+			s.lock()
+			await rejected
+			expect(FakeWorker.last.terminated).toBe(true)
+			expect(api.token).not.toHaveBeenCalled(); expect(api.sync).not.toHaveBeenCalled()
+			expect(s.hasKey()).toBe(false)
+		})
+		it('cancelado depois do token: não chama o sync', async () => {
+			api.prelogin.mockResolvedValue({ kdf: 0, kdfIterations: 100_000 })
+			let release!: (v: unknown) => void
+			api.token.mockImplementation(() => new Promise((r) => { release = r }))
+			const s = useSession()
+			const p = s.login(EMAIL, PW)
+			const rejected = expect(p).rejects.toBeInstanceOf(LoginCancelledError)
+			await vi.waitFor(() => expect(api.token).toHaveBeenCalled())
+			s.lock()
+			release({ Key: encType2(userKey, stretched), access_token: 'a', refresh_token: 'r', expires_in: 3600 })
+			await rejected
+			expect(api.sync).not.toHaveBeenCalled(); expect(s.hasKey()).toBe(false)
+		})
+		it('um login novo substitui o anterior e não é derrubado pelo cancelamento dele', async () => {
+			api.prelogin.mockResolvedValue({ kdf: 0, kdfIterations: 100_000 })
+			let releaseFirst!: (v: unknown) => void
+			api.token.mockImplementationOnce(() => new Promise((r) => { releaseFirst = r }))
+			const s = useSession()
+			const first = s.login(EMAIL, PW)
+			const firstRejected = expect(first).rejects.toBeInstanceOf(LoginCancelledError)
+			await vi.waitFor(() => expect(api.token).toHaveBeenCalledTimes(1))
+			api.token.mockResolvedValue({ Key: encType2(userKey, stretched), access_token: 'novo', refresh_token: 'r', expires_in: 3600 })
+			api.sync.mockResolvedValue({ ciphers: [], folders: [] })
+			await s.login(EMAIL, PW) // segundo login substitui o primeiro
+			releaseFirst({ Key: encType2(userKey, stretched), access_token: 'velho', refresh_token: 'r', expires_in: 3600 })
+			await firstRejected
+			expect(s.unlocked).toBe(true); expect(s.hasKey()).toBe(true) // a sessão nova sobrevive
+			expect(await s.freshAccessToken()).toBe('novo')
+		})
+	})
+
 	describe('cancelamento do login em andamento', () => {
 		it('lock() durante o login (abandono/bloqueio) impede a publicação de chave e tokens', async () => {
 			let release!: (v: unknown) => void

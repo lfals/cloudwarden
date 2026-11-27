@@ -23,13 +23,19 @@ export const useSession = defineStore('session', () => {
 	let accessExpiresAt = 0
 	let generation = 0 // sobe a cada lock(): invalida refreshes em andamento
 	let inflight: Promise<string> | null = null
+	let loginAbort: AbortController | null = null // lock() o aborta: derivação do Argon2id e etapas seguintes
 	let userKey: ReturnType<typeof symKeyFromBytes> | null = null
 
 	/** `twoFactorCode`: código do app autenticador, quando o servidor já pediu o segundo fator. */
 	async function login(email: string, password: string, twoFactorCode?: string): Promise<void> {
 		const e = normalizeEmail(email)
 		const gen = generation // lock() durante o login (bloqueio/abandono) o cancela
+		loginAbort?.abort() // um login novo substitui o anterior
+		const ctrl = new AbortController()
+		loginAbort = ctrl
+		const guard = () => { if (ctrl.signal.aborted || gen !== generation) throw new LoginCancelledError() }
 		const pre = await api.prelogin(e) // o piso/teto do KDF é validado em masterKey()
+		guard()
 
 		// Material de chave temporário: zerado SEMPRE (sucesso ou falha) no finally.
 		let mk: Uint8Array | undefined
@@ -38,7 +44,8 @@ export const useSession = defineStore('session', () => {
 		let uk: ReturnType<typeof symKeyFromBytes> | undefined
 		let published = false
 		try {
-			mk = await masterKey(password, e, pre)
+			mk = await masterKey(password, e, pre, ctrl.signal)
+			guard()
 			const tf = twoFactorCode?.trim() ? { provider: 0, token: twoFactorCode.trim() } : undefined
 			let res: Record<string, unknown>
 			try {
@@ -51,6 +58,7 @@ export const useSession = defineStore('session', () => {
 				throw err
 			}
 
+			guard()
 			const key = pick<string>(res, 'Key')
 			const priv = pick<string>(res, 'PrivateKey')
 			if (!key) throw new Error('Resposta sem chave de usuário')
@@ -64,12 +72,14 @@ export const useSession = defineStore('session', () => {
 			const token = String(pick(res, 'access_token'))
 			const refresh = String(pick(res, 'refresh_token') ?? '')
 
+			guard()
 			const data = await api.sync(token)
+			guard()
 			const raws = (pick<Record<string, unknown>[]>(data, 'ciphers') ?? []).filter((c) => !pick(c, 'deletedDate'))
 			const items = await Promise.all(raws.map((c) => decryptCipher(c, key2)))
 			const folders = await Promise.all((pick<Record<string, unknown>[]>(data, 'folders') ?? []).map((f) => decryptFolderName(f, key2)))
 
-			if (gen !== generation) throw new LoginCancelledError() // cancelado no meio: não publica nada
+			guard() // cancelado no meio: não publica nada
 			// Só publica chave/token na store depois que TUDO deu certo.
 			userKey = uk
 			published = true
@@ -79,11 +89,15 @@ export const useSession = defineStore('session', () => {
 			useVault().load(items, folders)
 			itemCount.value = items.length
 			unlocked.value = true
-		} catch (err) {
-			if (gen === generation) lock() // falha no meio: não deixa chave, token nem itens (e não derruba uma sessão mais nova)
+		} catch (raw_) {
+			// Abortar o Argon2id rejeita com outro erro: se foi cancelado, o erro de verdade é o cancelamento.
+			const err = ctrl.signal.aborted ? new LoginCancelledError() : raw_
+			// Cancelamento: quem cancelou (lock()/login novo) já cuida do estado; não derrubar a sessão mais nova.
+			if (!(err instanceof LoginCancelledError) && gen === generation) lock()
 			if (!published) { uk?.enc.fill(0); uk?.mac.fill(0) } // a cópia local nunca chegou à store
 			throw err
 		} finally {
+			if (loginAbort === ctrl) loginAbort = null
 			mk?.fill(0)
 			stretched?.enc.fill(0); stretched?.mac.fill(0)
 			raw?.fill(0)
@@ -91,6 +105,8 @@ export const useSession = defineStore('session', () => {
 	}
 
 	function lock(): void {
+		loginAbort?.abort()
+		loginAbort = null
 		generation++
 		inflight = null
 		accessToken = ''

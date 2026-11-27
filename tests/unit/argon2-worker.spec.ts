@@ -60,4 +60,24 @@ describe('masterKeyArgon2 com Web Worker', () => {
 		FakeWorker.last.onmessage!({ data: { key: new Uint8Array(32) } })
 		await p
 	})
+
+	it('AbortSignal aborta a derivação: encerra o worker, zera a senha e rejeita', async () => {
+		const ctrl = new AbortController()
+		const p = masterKeyArgon2('senha', 'a@b.c', K, ctrl.signal)
+		const rejected = expect(p).rejects.toThrow(/cancelada/)
+		ctrl.abort()
+		await rejected; expect(FakeWorker.last.terminated).toBe(true)
+	})
+	it('signal já abortado: nem cria o worker', async () => {
+		const before = FakeWorker.last
+		const ctrl = new AbortController(); ctrl.abort()
+		await expect(masterKeyArgon2('senha', 'a@b.c', K, ctrl.signal)).rejects.toThrow(/cancelada/)
+		expect(FakeWorker.last).toBe(before)
+	})
+	it('depois de concluir, abortar não faz mais nada (ouvinte removido)', async () => {
+		const ctrl = new AbortController()
+		const p = masterKeyArgon2('senha', 'a@b.c', K, ctrl.signal)
+		FakeWorker.last.onmessage!({ data: { key: new Uint8Array(32) } })
+		await p; expect(() => ctrl.abort()).not.toThrow()
+	})
 })

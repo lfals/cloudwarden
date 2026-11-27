@@ -100,7 +100,8 @@ watch(() => session.unlocked, (unlocked) => {
 }, { immediate: true })
 onBeforeUnmount(() => stopIdle?.())
 
-let formGen = 0 // sobe a cada reinício do formulário: respostas de tentativas antigas são descartadas
+let attemptSeq = 0
+let activeAttempt = 0 // só a tentativa ativa mexe no formulário; as canceladas são descartadas em silêncio
 const CODE_ABANDON_MS = 5 * 60_000
 let abandonTimer: ReturnType<typeof setTimeout> | undefined
 // Quem abandona o passo do código não deixa a senha mestra na memória indefinidamente.
@@ -110,6 +111,7 @@ watch(needsCode, (on) => {
 })
 onBeforeUnmount(() => {
 	clearTimeout(abandonTimer)
+	activeAttempt = 0
 	if (busy.value) session.lock() // cancela um login em andamento
 	resetForm()
 })
@@ -125,12 +127,13 @@ async function submit() {
 	}
 	busy.value = true
 	error.value = ''
-	const attempt = formGen
+	const my = ++attemptSeq
+	activeAttempt = my
 	try {
 		await session.login(email.value, password.value, normalized)
 		resetForm()
 	} catch (e) {
-		if (e instanceof LoginCancelledError || attempt !== formGen) {
+		if (e instanceof LoginCancelledError || my !== activeAttempt) {
 			return // o formulário foi reiniciado (abandono) durante a tentativa: nada a mostrar
 		} else if (e instanceof TwoFactorRequiredError && !needsCode.value) {
 			needsCode.value = true // mantém e-mail e senha em memória só para reenviar com o código
@@ -140,24 +143,24 @@ async function submit() {
 		} else {
 			const ax = e as { isAxiosError?: boolean; response?: { status?: number } }
 			const status = ax?.response?.status
-			if (status === 400 && needsCode.value) needsCode.value = false // senha deixou de valer entre os passos: volta ao início
+			const resetStep = status === 400 && needsCode.value // senha deixou de valer entre os passos
+			if (resetStep) resetForm() // volta ao início SEM reter senha nem código anteriores
 			error.value = status === 400 ? t('cofre', 'E-mail ou senha mestra incorretos.')
 				: status === 429 ? t('cofre', 'Muitas tentativas. Aguarde um instante.')
 				// Mensagens do próprio app já são traduzidas; erros de rede do axios vêm em inglês.
 				: e instanceof Error && !ax?.isAxiosError ? e.message : t('cofre', 'Não foi possível entrar. Tente novamente.')
 		}
 	} finally {
-		busy.value = false
+		if (activeAttempt === my) busy.value = false // uma tentativa cancelada não mexe no estado de uma nova
 	}
 	// Com o campo já habilitado (busy=false) o foco funciona; antes, o input desabilitado o ignorava.
-	if (!session.unlocked) {
+	if (!session.unlocked && activeAttempt === my) {
 		await nextTick()
 		;(needsCode.value ? codeField : emailField).value?.focus?.()
 	}
 }
 
 function resetForm() {
-	formGen++
 	password.value = ''
 	code.value = ''
 	needsCode.value = false
@@ -165,7 +168,8 @@ function resetForm() {
 }
 
 async function cancelCode() {
-	if (busy.value) session.lock() // cancela o login em andamento: ele não pode publicar chave/tokens depois
+	activeAttempt = 0 // descarta o resultado da tentativa em andamento
+	if (busy.value) { session.lock(); busy.value = false } // cancela o login e libera o formulário já
 	resetForm() // descarta a senha digitada ao desistir do segundo fator
 	await nextTick()
 	emailField.value?.focus?.()
