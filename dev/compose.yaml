@@ -5,7 +5,7 @@
 services:
   nextcloud:
     image: nextcloud:apache
-    ports: ["8080:80"]
+    ports: ["8180:80"]
     volumes:
       - nc-data:/var/www/html
       - ..:/var/www/html/custom_apps/cofre:ro
