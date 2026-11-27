@@ -112,6 +112,37 @@ describe('session.login', () => {
 			expect(api.token).not.toHaveBeenCalled(); expect(api.sync).not.toHaveBeenCalled()
 			expect(s.hasKey()).toBe(false)
 		})
+		it('prelogin que REJEITA depois do cancelamento vira LoginCancelledError (não o erro bruto)', async () => {
+			let fail!: (e: Error) => void
+			api.prelogin.mockImplementation(() => new Promise((_r, rej) => { fail = rej }))
+			const s = useSession()
+			const p = s.login(EMAIL, PW)
+			const rejected = expect(p).rejects.toBeInstanceOf(LoginCancelledError)
+			await vi.waitFor(() => expect(api.prelogin).toHaveBeenCalled())
+			s.lock()
+			fail(new Error('rede caiu'))
+			await rejected
+			expect(api.token).not.toHaveBeenCalled(); expect(s.hasKey()).toBe(false)
+		})
+		it('prelogin que falha SEM cancelamento continua sendo o erro real (e não deixa abort pendente)', async () => {
+			api.prelogin.mockRejectedValue(new Error('rede caiu'))
+			const s = useSession()
+			await expect(s.login(EMAIL, PW)).rejects.toThrow('rede caiu')
+			api.prelogin.mockResolvedValue({ kdf: 0, kdfIterations: 100_000 })
+			api.sync.mockResolvedValue({ ciphers: [], folders: [] })
+			await s.login(EMAIL, PW) // um login seguinte funciona normalmente
+			expect(s.unlocked).toBe(true)
+		})
+		it('cancelado durante a derivação (PBKDF2): não envia o token ao servidor', async () => {
+			api.prelogin.mockResolvedValue({ kdf: 0, kdfIterations: 100_000 })
+			const s = useSession()
+			const p = s.login(EMAIL, PW, '123456')
+			const rejected = expect(p).rejects.toBeInstanceOf(LoginCancelledError)
+			await vi.waitFor(() => expect(api.prelogin).toHaveBeenCalled())
+			s.lock() // cai durante masterKey/hash
+			await rejected
+			expect(api.token).not.toHaveBeenCalled()
+		})
 		it('cancelado depois do token: não chama o sync', async () => {
 			api.prelogin.mockResolvedValue({ kdf: 0, kdfIterations: 100_000 })
 			let release!: (v: unknown) => void

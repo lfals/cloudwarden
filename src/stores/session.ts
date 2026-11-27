@@ -34,8 +34,6 @@ export const useSession = defineStore('session', () => {
 		const ctrl = new AbortController()
 		loginAbort = ctrl
 		const guard = () => { if (ctrl.signal.aborted || gen !== generation) throw new LoginCancelledError() }
-		const pre = await api.prelogin(e) // o piso/teto do KDF é validado em masterKey()
-		guard()
 
 		// Material de chave temporário: zerado SEMPRE (sucesso ou falha) no finally.
 		let mk: Uint8Array | undefined
@@ -44,12 +42,17 @@ export const useSession = defineStore('session', () => {
 		let uk: ReturnType<typeof symKeyFromBytes> | undefined
 		let published = false
 		try {
+			// Dentro do try: se o prelogin falhar DEPOIS de um cancelamento, o erro vira LoginCancelledError.
+			const pre = await api.prelogin(e) // o piso/teto do KDF é validado em masterKey()
+			guard()
 			mk = await masterKey(password, e, pre, ctrl.signal)
 			guard()
 			const tf = twoFactorCode?.trim() ? { provider: 0, token: twoFactorCode.trim() } : undefined
 			let res: Record<string, unknown>
 			try {
-				res = await api.token(e, await masterPasswordHash(mk, password), tf)
+				const authHash = await masterPasswordHash(mk, password)
+				guard() // abandono durante o hash: não envia o token (nem o código 2FA) ao servidor
+				res = await api.token(e, authHash, tf)
 			} catch (err) {
 				// Só o app autenticador (provedor 0) é suportado nesta fase.
 				if (err instanceof TwoFactorRequiredError && !err.providers.includes(0)) {
