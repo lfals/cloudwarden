@@ -48,7 +48,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { t } from '@nextcloud/l10n'
 import NcContent from '@nextcloud/vue/components/NcContent'
 import NcAppContent from '@nextcloud/vue/components/NcAppContent'
@@ -59,6 +59,7 @@ import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import VaultView from './components/VaultView.vue'
 import { useSession } from './stores/session'
+import { startInactivityLock } from './stores/autolock'
 
 const session = useSession()
 const email = ref('')
@@ -69,6 +70,14 @@ const hasError = computed(() => error.value !== '')
 const emailField = ref<{ focus?: () => void } | null>(null)
 
 onMounted(() => emailField.value?.focus?.())
+
+// Auto-lock por inatividade (15 min) enquanto o cofre estiver desbloqueado.
+let stopIdle: (() => void) | undefined
+watch(() => session.unlocked, (unlocked) => {
+	stopIdle?.()
+	stopIdle = unlocked ? startInactivityLock(() => { void lock() }) : undefined
+})
+onBeforeUnmount(() => stopIdle?.())
 
 async function submit() {
 	busy.value = true

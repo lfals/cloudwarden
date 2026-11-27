@@ -10,6 +10,7 @@
 			<template v-if="cipher.login">
 				<CopyRow :label="t('cofre', 'Usuário')" :value="cipher.login.username" />
 				<CopyRow :label="t('cofre', 'Senha')" :value="cipher.login.password" secret />
+				<TotpRow v-if="cipher.login.totp" :secret="cipher.login.totp" />
 				<CopyRow v-for="(u, i) in cipher.login.uris" :key="i" :label="t('cofre', 'Endereço')" :value="u" />
 			</template>
 			<template v-if="cipher.card">
@@ -33,6 +34,7 @@ import { computed, ref } from 'vue'
 import { t } from '@nextcloud/l10n'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import CopyRow from './CopyRow.vue'
+import TotpRow from './TotpRow.vue'
 import type { DecryptedCipher } from '../crypto/cipher'
 
 const props = defineProps<{ cipher: DecryptedCipher }>()
