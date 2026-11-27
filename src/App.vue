@@ -11,34 +11,51 @@
 					<h1>{{ t('cofre', 'Cofre') }}</h1>
 
 					<form :aria-busy="busy" @submit.prevent="submit">
-						<p class="hint">{{ t('cofre', 'Informe sua senha mestra para desbloquear.') }}</p>
-						<NcTextField
-							ref="emailField"
-							v-model="email"
-							:label="t('cofre', 'E-mail')"
-							type="email"
-							autocomplete="username"
-							autocapitalize="off"
-							spellcheck="false"
-							required
-							:disabled="busy"
-							:error="hasError"
-							@update:model-value="error = ''" />
-						<NcPasswordField
-							v-model="password"
-							:label="t('cofre', 'Senha mestra')"
-							autocomplete="current-password"
-							required
-							:disabled="busy"
-							:error="hasError"
-							@update:model-value="error = ''" />
+						<template v-if="!needsCode">
+							<p class="hint">{{ t('cofre', 'Informe sua senha mestra para desbloquear.') }}</p>
+							<NcTextField
+								ref="emailField"
+								v-model="email"
+								:label="t('cofre', 'E-mail')"
+								type="email"
+								autocomplete="username"
+								autocapitalize="off"
+								spellcheck="false"
+								required
+								:disabled="busy"
+								:error="hasError"
+								@update:model-value="error = ''" />
+							<NcPasswordField
+								v-model="password"
+								:label="t('cofre', 'Senha mestra')"
+								autocomplete="current-password"
+								required
+								:disabled="busy"
+								:error="hasError"
+								@update:model-value="error = ''" />
+						</template>
+						<template v-else>
+							<p class="hint">{{ t('cofre', 'Informe o código de 6 dígitos do seu app autenticador.') }}</p>
+							<NcTextField
+								ref="codeField"
+								v-model="code"
+								:label="t('cofre', 'Código de verificação')"
+								inputmode="numeric"
+								autocomplete="one-time-code"
+								spellcheck="false"
+								required
+								:disabled="busy"
+								:error="hasError"
+								@update:model-value="error = ''" />
+						</template>
 						<NcNoteCard v-if="error" type="error" show-alert>{{ error }}</NcNoteCard>
 						<NcButton type="submit" variant="primary" wide :disabled="busy">
 							<template v-if="busy" #icon>
 								<NcLoadingIcon :size="20" />
 							</template>
-							{{ busy ? t('cofre', 'Desbloqueando…') : t('cofre', 'Desbloquear') }}
+							{{ busy ? t('cofre', 'Desbloqueando…') : needsCode ? t('cofre', 'Verificar') : t('cofre', 'Desbloquear') }}
 						</NcButton>
+						<NcButton v-if="needsCode" wide variant="tertiary" :disabled="busy" @click="cancelCode">{{ t('cofre', 'Voltar') }}</NcButton>
 					</form>
 
 				</div>
@@ -58,6 +75,7 @@ import NcPasswordField from '@nextcloud/vue/components/NcPasswordField'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import VaultView from './components/VaultView.vue'
+import { TwoFactorInvalidError, TwoFactorRequiredError } from './api/errors'
 import { useSession } from './stores/session'
 import { startInactivityLock } from './stores/autolock'
 
@@ -67,7 +85,10 @@ const password = ref('')
 const busy = ref(false)
 const error = ref('')
 const hasError = computed(() => error.value !== '')
+const code = ref('')
+const needsCode = ref(false)
 const emailField = ref<{ focus?: () => void } | null>(null)
+const codeField = ref<{ focus?: () => void } | null>(null)
 
 onMounted(() => emailField.value?.focus?.())
 
@@ -83,16 +104,38 @@ async function submit() {
 	busy.value = true
 	error.value = ''
 	try {
-		await session.login(email.value, password.value)
-		password.value = ''
+		await session.login(email.value, password.value, needsCode.value ? code.value : undefined)
+		resetForm()
 	} catch (e) {
-		const status = (e as { response?: { status?: number } })?.response?.status
-		error.value = status === 400 ? t('cofre', 'E-mail ou senha mestra incorretos.')
-			: status === 429 ? t('cofre', 'Muitas tentativas. Aguarde um instante.')
-			: e instanceof Error && !status ? e.message : t('cofre', 'Não foi possível entrar. Tente novamente.')
+		if (e instanceof TwoFactorRequiredError && !needsCode.value) {
+			needsCode.value = true // mantém e-mail e senha em memória só para reenviar com o código
+			await nextTick()
+			codeField.value?.focus?.()
+		} else if (e instanceof TwoFactorInvalidError) {
+			error.value = t('cofre', 'Código inválido ou expirado. Tente o próximo código do app.')
+			code.value = ''
+		} else {
+			const status = (e as { response?: { status?: number } })?.response?.status
+			error.value = status === 400 ? t('cofre', 'E-mail ou senha mestra incorretos.')
+				: status === 429 ? t('cofre', 'Muitas tentativas. Aguarde um instante.')
+				: e instanceof Error && !status ? e.message : t('cofre', 'Não foi possível entrar. Tente novamente.')
+		}
 	} finally {
 		busy.value = false
 	}
+}
+
+function resetForm() {
+	password.value = ''
+	code.value = ''
+	needsCode.value = false
+	error.value = ''
+}
+
+async function cancelCode() {
+	resetForm() // descarta a senha digitada ao desistir do segundo fator
+	await nextTick()
+	emailField.value?.focus?.()
 }
 
 async function lock() {

@@ -1,6 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Luis Amorim
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { sha256 } from '@noble/hashes/sha2.js'
+import { argon2idKey, type Argon2Params } from './argon2'
+
 const enc = new TextEncoder()
 const subtle = () => globalThis.crypto.subtle
 const bs = (b: Uint8Array): BufferSource => b as unknown as BufferSource
@@ -50,4 +53,62 @@ export async function hkdfExpand(prk: Uint8Array, info: string, length: number):
 /** Stretched master key: enc (32) ‖ mac (32). */
 export async function stretchMasterKey(masterKey: Uint8Array): Promise<{ enc: Uint8Array; mac: Uint8Array }> {
 	return { enc: await hkdfExpand(masterKey, 'enc', 32), mac: await hkdfExpand(masterKey, 'mac', 32) }
+}
+
+// ---------------------------------------------------------------------------
+// Parâmetros de KDF vindos do servidor: piso (D4) e teto (D26) para não aceitar
+// um KDF fraco nem travar o navegador com parâmetros abusivos.
+export const KDF_LIMITS = {
+	pbkdf2: { minIterations: PBKDF2_MIN_ITERATIONS, maxIterations: 10_000_000 },
+	argon2: { minMemMiB: 16, maxMemMiB: 1024, minIterations: 2, maxIterations: 20, minParallelism: 1, maxParallelism: 16 },
+} as const
+
+export interface KdfParams { kdf: number; kdfIterations: number; kdfMemory?: number | null; kdfParallelism?: number | null }
+
+export function validateKdf(k: KdfParams): void {
+	if (k.kdf === 0) {
+		const l = KDF_LIMITS.pbkdf2
+		if (!(k.kdfIterations >= l.minIterations && k.kdfIterations <= l.maxIterations)) throw new Error('Parâmetros de KDF fora dos limites de segurança')
+	} else if (k.kdf === 1) {
+		const l = KDF_LIMITS.argon2
+		const m = k.kdfMemory ?? 0; const p = k.kdfParallelism ?? 0
+		if (!(k.kdfIterations >= l.minIterations && k.kdfIterations <= l.maxIterations && m >= l.minMemMiB && m <= l.maxMemMiB && p >= l.minParallelism && p <= l.maxParallelism)) {
+			throw new Error('Parâmetros de KDF fora dos limites de segurança')
+		}
+	} else {
+		throw new Error('Tipo de KDF desconhecido')
+	}
+}
+
+/** Salt do Argon2id no Bitwarden: SHA-256 (32 bytes binários) do e-mail normalizado. */
+export const argon2Salt = (email: string): Uint8Array => sha256(enc.encode(normalizeEmail(email)))
+
+function runArgon2InWorker(password: Uint8Array, salt: Uint8Array, params: Argon2Params): Promise<Uint8Array> {
+	return new Promise((resolve, reject) => {
+		const w = new Worker(new URL('./argon2.worker.ts', import.meta.url), { type: 'module' })
+		w.onmessage = (ev: MessageEvent<{ key?: Uint8Array; error?: string }>) => {
+			w.terminate()
+			ev.data.key ? resolve(ev.data.key) : reject(new Error(ev.data.error ?? 'Falha no Argon2id'))
+		}
+		w.onerror = (e) => { w.terminate(); reject(new Error(e.message || 'Falha no Argon2id')) }
+		w.postMessage({ password, salt, params })
+	})
+}
+
+/** Master key via Argon2id. Usa Web Worker no navegador; fora dele (testes) roda direto. */
+export async function masterKeyArgon2(password: string, email: string, k: KdfParams): Promise<Uint8Array> {
+	validateKdf(k)
+	const params: Argon2Params = { t: k.kdfIterations, m: (k.kdfMemory as number) * 1024, p: k.kdfParallelism as number }
+	const pw = enc.encode(password)
+	const salt = argon2Salt(email)
+	if (typeof Worker === 'undefined') {
+		try { return argon2idKey(pw, salt, params) } finally { pw.fill(0) }
+	}
+	return runArgon2InWorker(pw, salt, params) // o worker zera a própria cópia da senha
+}
+
+/** Master key conforme o KDF da conta. */
+export async function masterKey(password: string, email: string, k: KdfParams): Promise<Uint8Array> {
+	validateKdf(k)
+	return k.kdf === 1 ? masterKeyArgon2(password, email, k) : masterKeyPbkdf2(password, email, k.kdfIterations)
 }

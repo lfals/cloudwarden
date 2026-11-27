@@ -3,7 +3,7 @@
 // Popula uma conta do Vaultwarden de DEV com itens variados (login+TOTP, nota, cartão, identidade, pasta).
 // Uso: COFRE_EMAIL=a@b.c COFRE_PASSWORD='senha' node scripts/dev-seed.mjs [http://localhost:8222]
 // Só para dev, com dados fictícios.
-import crypto from 'node:crypto'
+import crypto, { argon2Sync } from 'node:crypto'
 
 const base = process.argv[2] ?? 'http://localhost:8222'
 const email = (process.env.COFRE_EMAIL ?? '').trim().toLowerCase()
@@ -15,8 +15,9 @@ const jget = async (u, o) => { const r = await fetch(u, o); const t = await r.te
 const pick = (o, n) => o[Object.keys(o).find((k) => k.toLowerCase() === n.toLowerCase())]
 
 const pre = await jget(`${base}/identity/accounts/prelogin`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email }) })
-if (pre.kdf !== 0) throw new Error('Seed só suporta PBKDF2')
-const mk = crypto.pbkdf2Sync(pw, email, pre.kdfIterations, 32, 'sha256')
+const mk = pre.kdf === 1
+	? argon2Sync('argon2id', { message: Buffer.from(pw), nonce: crypto.createHash('sha256').update(email).digest(), parallelism: pre.kdfParallelism, tagLength: 32, memory: pre.kdfMemory * 1024, passes: pre.kdfIterations })
+	: crypto.pbkdf2Sync(pw, email, pre.kdfIterations, 32, 'sha256')
 const hash = crypto.pbkdf2Sync(mk, pw, 1, 32, 'sha256').toString('base64')
 const expand = (i) => crypto.createHmac('sha256', mk).update(Buffer.concat([Buffer.from(i), Buffer.from([1])])).digest()
 

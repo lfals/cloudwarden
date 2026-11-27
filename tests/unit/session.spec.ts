@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Luis Amorim
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { pbkdf2Sync, randomBytes, createCipheriv, createHmac } from 'node:crypto'
 
@@ -16,8 +16,9 @@ function encType2(buf: Buffer, key: Buffer) {
 }
 const stretched = Buffer.concat([expand('enc'), expand('mac')])
 
-const api = vi.hoisted(() => ({ prelogin: vi.fn(), token: vi.fn(), sync: vi.fn() }))
+const api = vi.hoisted(() => ({ prelogin: vi.fn(), token: vi.fn(), sync: vi.fn(), refresh: vi.fn() }))
 vi.mock('../../src/api/proxyTransport', () => api)
+import { TwoFactorInvalidError, TwoFactorRequiredError } from '../../src/api/errors'
 import { useSession } from '../../src/stores/session'
 import { useVault } from '../../src/stores/vault'
 
@@ -55,5 +56,65 @@ describe('session.login', () => {
 		api.sync.mockResolvedValue({ ciphers: [], folders: [] })
 		const s = useSession(); await s.login(EMAIL, PW); s.lock()
 		expect(s.unlocked).toBe(false); expect(s.hasKey()).toBe(false)
+	})
+
+	describe('2FA (app autenticador)', () => {
+		it('pede o código quando o servidor exige o segundo fator', async () => {
+			api.token.mockRejectedValue(new TwoFactorRequiredError([0, 1]))
+			const s = useSession()
+			await expect(s.login(EMAIL, PW)).rejects.toBeInstanceOf(TwoFactorRequiredError)
+			expect(s.hasKey()).toBe(false); expect(s.unlocked).toBe(false)
+		})
+		it('com o código, reenvia o token com provider 0 e desbloqueia', async () => {
+			api.sync.mockResolvedValue({ ciphers: [], folders: [] })
+			const s = useSession(); await s.login(EMAIL, PW, ' 123456 ')
+			expect(api.token).toHaveBeenCalledWith(EMAIL, expect.any(String), { provider: 0, token: '123456' })
+			expect(s.unlocked).toBe(true)
+		})
+		it('código recusado: erro e nada retido', async () => {
+			api.token.mockRejectedValue(new TwoFactorInvalidError())
+			const s = useSession()
+			await expect(s.login(EMAIL, PW, '000000')).rejects.toBeInstanceOf(TwoFactorInvalidError)
+			expect(s.hasKey()).toBe(false)
+		})
+		it('conta só com provedor não suportado (ex.: e-mail) dá erro claro', async () => {
+			api.token.mockRejectedValue(new TwoFactorRequiredError([1]))
+			const s = useSession()
+			await expect(s.login(EMAIL, PW)).rejects.toThrow(/segundo fator.*não é suportado/i)
+		})
+	})
+
+	describe('refresh token', () => {
+		beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-01-01T00:00:00Z')) })
+		afterEach(() => { vi.useRealTimers() })
+
+		it('não renova enquanto o token é válido', async () => {
+			api.token.mockResolvedValue({ Key: encType2(userKey, stretched), access_token: 'a1', refresh_token: 'r1', expires_in: 7200 })
+			api.sync.mockResolvedValue({ ciphers: [], folders: [] })
+			const s = useSession(); await s.login(EMAIL, PW)
+			expect(await s.freshAccessToken()).toBe('a1'); expect(api.refresh).not.toHaveBeenCalled()
+		})
+		it('renova perto de expirar e guarda o novo refresh token', async () => {
+			api.token.mockResolvedValue({ Key: encType2(userKey, stretched), access_token: 'a1', refresh_token: 'r1', expires_in: 3600 })
+			api.sync.mockResolvedValue({ ciphers: [], folders: [] })
+			api.refresh.mockResolvedValue({ access_token: 'a2', refresh_token: 'r2', expires_in: 3600 })
+			const s = useSession(); await s.login(EMAIL, PW)
+			vi.setSystemTime(Date.now() + 3600_000 - 30_000)
+			expect(await s.freshAccessToken()).toBe('a2'); expect(api.refresh).toHaveBeenCalledWith('r1')
+			vi.setSystemTime(Date.now() + 3600_000 - 30_000)
+			await s.freshAccessToken(); expect(api.refresh).toHaveBeenLastCalledWith('r2')
+		})
+		it('falha ao renovar bloqueia o cofre', async () => {
+			api.token.mockResolvedValue({ Key: encType2(userKey, stretched), access_token: 'a1', refresh_token: 'r1', expires_in: 3600 })
+			api.sync.mockResolvedValue({ ciphers: [], folders: [] })
+			api.refresh.mockRejectedValue(new Error('401'))
+			const s = useSession(); await s.login(EMAIL, PW)
+			vi.setSystemTime(Date.now() + 3600_000)
+			await expect(s.freshAccessToken()).rejects.toThrow('401')
+			expect(s.unlocked).toBe(false); expect(s.hasKey()).toBe(false)
+		})
+		it('bloqueado: não entrega token', async () => {
+			await expect(useSession().freshAccessToken()).rejects.toThrow(/bloqueado/i)
+		})
 	})
 })

@@ -2,11 +2,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { masterKeyPbkdf2, masterPasswordHash, normalizeEmail, stretchMasterKey } from '../crypto/kdf'
+import { masterKey, masterPasswordHash, normalizeEmail, stretchMasterKey } from '../crypto/kdf'
 import { parseEncString } from '../crypto/encString'
 import { decrypt, symKeyFromBytes } from '../crypto/symmetric'
 import { pick } from '../api/endpoints'
 import * as api from '../api/proxyTransport'
+import { TwoFactorRequiredError } from '../api/errors'
 import { decryptCipher, decryptFolderName } from '../crypto/cipher'
 import { useVault } from './vault'
 
@@ -15,12 +16,14 @@ export const useSession = defineStore('session', () => {
 	const unlocked = ref(false)
 	const itemCount = ref(0)
 	let accessToken = ''
+	let refreshToken = ''
+	let accessExpiresAt = 0
 	let userKey: ReturnType<typeof symKeyFromBytes> | null = null
 
-	async function login(email: string, password: string): Promise<void> {
+	/** `twoFactorCode`: código do app autenticador, quando o servidor já pediu o segundo fator. */
+	async function login(email: string, password: string, twoFactorCode?: string): Promise<void> {
 		const e = normalizeEmail(email)
-		const pre = await api.prelogin(e)
-		if (pre.kdf !== 0) throw new Error('Argon2id ainda não suportado (issue 8)')
+		const pre = await api.prelogin(e) // o piso/teto do KDF é validado em masterKey()
 
 		// Material de chave temporário: zerado SEMPRE (sucesso ou falha) no finally.
 		let mk: Uint8Array | undefined
@@ -29,8 +32,18 @@ export const useSession = defineStore('session', () => {
 		let uk: ReturnType<typeof symKeyFromBytes> | undefined
 		let published = false
 		try {
-			mk = await masterKeyPbkdf2(password, e, pre.kdfIterations)
-			const res = await api.token(e, await masterPasswordHash(mk, password))
+			mk = await masterKey(password, e, pre)
+			const tf = twoFactorCode?.trim() ? { provider: 0, token: twoFactorCode.trim() } : undefined
+			let res: Record<string, unknown>
+			try {
+				res = await api.token(e, await masterPasswordHash(mk, password), tf)
+			} catch (err) {
+				// Só o app autenticador (provedor 0) é suportado nesta fase.
+				if (err instanceof TwoFactorRequiredError && !err.providers.includes(0)) {
+					throw new Error('Esta conta exige um segundo fator que ainda não é suportado (apenas app autenticador).')
+				}
+				throw err
+			}
 
 			const key = pick<string>(res, 'Key')
 			const priv = pick<string>(res, 'PrivateKey')
@@ -43,6 +56,8 @@ export const useSession = defineStore('session', () => {
 			uk = symKeyFromBytes(raw) // rejeita ≠ 64 B (D26)
 			const key2 = uk
 			const token = String(pick(res, 'access_token'))
+			const refresh = String(pick(res, 'refresh_token') ?? '')
+			const expiresIn = Number(pick(res, 'expires_in') ?? 3600)
 
 			const data = await api.sync(token)
 			const raws = (pick<Record<string, unknown>[]>(data, 'ciphers') ?? []).filter((c) => !pick(c, 'deletedDate'))
@@ -53,6 +68,8 @@ export const useSession = defineStore('session', () => {
 			userKey = uk
 			published = true
 			accessToken = token
+			refreshToken = refresh
+			accessExpiresAt = Date.now() + expiresIn * 1000
 			useVault().load(items, folders)
 			itemCount.value = items.length
 			unlocked.value = true
@@ -69,6 +86,8 @@ export const useSession = defineStore('session', () => {
 
 	function lock(): void {
 		accessToken = ''
+		refreshToken = ''
+		accessExpiresAt = 0
 		userKey?.enc.fill(0)
 		userKey?.mac.fill(0)
 		userKey = null
@@ -77,5 +96,22 @@ export const useSession = defineStore('session', () => {
 		useVault().clear()
 	}
 
-	return { unlocked, itemCount, login, lock, hasKey: () => userKey !== null }
+	/** Access token válido: renova com o refresh token se faltar menos de 1 min para expirar. */
+	async function freshAccessToken(): Promise<string> {
+		if (!accessToken) throw new Error('Cofre bloqueado')
+		if (refreshToken && Date.now() > accessExpiresAt - 60_000) {
+			try {
+				const r = await api.refresh(refreshToken)
+				accessToken = String(pick(r, 'access_token'))
+				refreshToken = String(pick(r, 'refresh_token') ?? refreshToken)
+				accessExpiresAt = Date.now() + Number(pick(r, 'expires_in') ?? 3600) * 1000
+			} catch (err) {
+				lock() // sem como renovar: bloqueia em vez de seguir com um token vencido
+				throw err
+			}
+		}
+		return accessToken
+	}
+
+	return { unlocked, itemCount, login, lock, freshAccessToken, hasKey: () => userKey !== null }
 })

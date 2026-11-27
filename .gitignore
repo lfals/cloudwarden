@@ -3,3 +3,5 @@ js/
 vendor/
 coverage/
 css/
+assets/*.js
+assets/*.map
