@@ -43,6 +43,9 @@ describe('symmetric', () => {
 		const e = await encrypt(new TextEncoder().encode('olá'), key)
 		expect(new TextDecoder().decode(await decrypt(e, key))).toBe('olá')
 	})
+	it('chave de usuário que não tem 64 bytes é recusada (servidor hostil ou conta incompatível)', () => {
+		for (const n of [0, 16, 32, 63, 65, 128]) expect(() => symKeyFromBytes(new Uint8Array(n)), `${n} bytes`).toThrow(/64 bytes/)
+	})
 	it('MAC inválido falha antes de decifrar', async () => {
 		const e = await encrypt(new Uint8Array([1, 2, 3]), key)
 		e.mac![0] ^= 1

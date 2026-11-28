@@ -42,6 +42,11 @@ O app passa a **criar e editar** itens. Antes do primeiro uso de escrita, faça 
 COFRE_EMAIL=conta@de.teste COFRE_PASSWORD='senha' scripts/backup-restore-test.sh
 ```
 
+## IP dos usuários e limite de tentativas de login
+O proxy do Cofre envia o IP real do usuário ao Vaultwarden em `X-Real-IP` e `X-Forwarded-For` (vindo de `getRemoteAddress()` do Nextcloud). Sem isso o Vaultwarden só veria o IP do servidor Nextcloud e o limite de tentativas de login seria compartilhado por todos. Requisitos:
+- Vaultwarden: `IP_HEADER` deve nomear um dos dois (o padrão `X-Real-IP` já serve). Se o Vaultwarden estiver atrás do seu próprio proxy reverso, ele deve repassar o cabeçalho sem sobrescrevê-lo com o IP do Nextcloud.
+- Nextcloud: se estiver atrás de um proxy reverso, configure `trusted_proxies` (e `forwarded_for_headers`) para que `getRemoteAddress()` devolva o IP do usuário, não o do proxy.
+
 ## Modelo de ameaças (resumo)
 - Nextcloud/admin comprometido serve JS malicioso → vê a senha mestra. Sem mitigação técnica completa (vale para qualquer cliente web). Reduza: poucos apps, Nextcloud atualizado, acesso só pela VPN.
 - XSS em **qualquer** app do mesmo domínio compartilha a mesma fronteira de confiança (o CSP do Cofre não protege contra isso).

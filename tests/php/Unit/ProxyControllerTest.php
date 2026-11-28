@@ -37,6 +37,7 @@ final class ProxyControllerTest extends TestCase {
 	/** @var array<string, string> */
 	private array $headers = [];
 	private string $method = 'POST';
+	private string $remoteAddress = '';
 	private string $serverUrl = 'https://vault.example.ts.net';
 	private bool $debug = false;
 
@@ -44,6 +45,7 @@ final class ProxyControllerTest extends TestCase {
 		$this->headers = [];
 		$this->request = $this->createMock(IRequest::class);
 		$this->request->method('getMethod')->willReturnCallback(fn () => $this->method);
+		$this->request->method('getRemoteAddress')->willReturnCallback(fn () => $this->remoteAddress);
 		$this->request->method('getHeader')->willReturnCallback(fn (string $h) => $this->headers[$h] ?? '');
 		$this->client = $this->createMock(IClient::class);
 		$this->clients = $this->createMock(IClientService::class);
@@ -126,7 +128,7 @@ final class ProxyControllerTest extends TestCase {
 		$h = $opts['headers'];
 		$this->assertSame('Bearer tok', $h['Authorization'], 'token remontado a partir do X-Cofre-Authorization');
 		$this->assertSame('YUBiLmM', $h['Auth-Email']);
-		foreach (['Cookie', 'X-Forwarded-For', 'X-Cofre-Authorization'] as $leak) {
+		foreach (['Cookie', 'X-Cofre-Authorization'] as $leak) {
 			$this->assertArrayNotHasKey($leak, $h);
 		}
 		$this->assertStringNotContainsString('do-nextcloud', json_encode($h));
@@ -142,6 +144,47 @@ final class ProxyControllerTest extends TestCase {
 		$this->assertSame('nosniff', $h['X-Content-Type-Options']);
 		$this->assertSame('no-store', $h['Cache-Control']);
 		$this->assertSame('{"a":1}', $res->render());
+	}
+
+	#[DataProvider('outOfRangeStatuses')]
+	public function testStatusOutsideTheHttpRangeBecomes502(int $status): void {
+		$this->client->method('post')->willReturn($this->upstream($status, '{}'));
+		$res = $this->controller('{}')->forward('identity/accounts/prelogin');
+		$this->assertSame(502, $res->getStatus());
+	}
+
+	public static function outOfRangeStatuses(): array {
+		return [[0], [99], [600], [999], [-1]];
+	}
+
+	public function testValidUpstreamStatusIsPassedThrough(): void {
+		$this->client->method('post')->willReturn($this->upstream(429, '{}'));
+		$this->assertSame(429, $this->controller('{}')->forward('identity/accounts/prelogin')->getStatus());
+	}
+
+	public function testClientIpComesFromTheServerNotFromTheBrowserHeader(): void {
+		$this->remoteAddress = '203.0.113.7';
+		$this->headers = ['X-Forwarded-For' => '6.6.6.6', 'X-Real-IP' => '6.6.6.6'];
+		$captured = null;
+		$this->client->method('post')->willReturnCallback(function (string $u, array $o) use (&$captured) { $captured = $o; return $this->upstream(); });
+		$this->controller('{}')->forward('identity/accounts/prelogin');
+		$this->assertSame('203.0.113.7', $captured['headers']['X-Forwarded-For']);
+		$this->assertSame('203.0.113.7', $captured['headers']['X-Real-IP']);
+	}
+
+	#[DataProvider('unusableRemoteAddresses')]
+	public function testNoIpHeadersWhenTheRemoteAddressIsMissingOrInvalid(string $remote): void {
+		$this->remoteAddress = $remote;
+		$this->headers = ['X-Forwarded-For' => '6.6.6.6'];
+		$captured = null;
+		$this->client->method('post')->willReturnCallback(function (string $u, array $o) use (&$captured) { $captured = $o; return $this->upstream(); });
+		$this->controller('{}')->forward('identity/accounts/prelogin');
+		$this->assertArrayNotHasKey('X-Forwarded-For', $captured['headers']);
+		$this->assertArrayNotHasKey('X-Real-IP', $captured['headers']);
+	}
+
+	public static function unusableRemoteAddresses(): array {
+		return [[''], ['não-é-ip'], ['1.2.3.4, 5.6.7.8']];
 	}
 
 	public function testOversizedBodyIs413(): void {

@@ -75,7 +75,7 @@ class ProxyController extends Controller {
 			}
 		}
 		$options = [
-			'headers' => $this->policy->upstreamHeaders($headers),
+			'headers' => $this->policy->upstreamHeaders($headers) + $this->clientIpHeaders(),
 			'allow_redirects' => false,
 			'timeout' => 15,
 			'nextcloud' => ['allow_local_address' => true], // só neste cliente, URL definida pelo admin (D8)
@@ -107,11 +107,37 @@ class ProxyController extends Controller {
 				return new DataDisplayResponse('', Http::STATUS_BAD_GATEWAY);
 			}
 		}
-		$response = new DataDisplayResponse($content, $status);
+		$response = new DataDisplayResponse($content, $this->validStatus($status));
 		$response->addHeader('Content-Type', 'application/json');
 		$response->addHeader('X-Content-Type-Options', 'nosniff');
 		$response->addHeader('Cache-Control', 'no-store');
 		return $response;
+	}
+
+	/**
+	 * IP real do usuário para o Vaultwarden (D24). Sem isso ele só vê o IP do servidor Nextcloud e o limite de
+	 * tentativas de login vira um só para todos: quem erra senhas bloqueia o login dos demais. O valor vem de
+	 * getRemoteAddress() (que respeita `trusted_proxies`), nunca de um cabeçalho enviado pelo navegador.
+	 * O Vaultwarden só confia nesse cabeçalho se `IP_HEADER` o nomear (padrão `X-Real-IP`).
+	 *
+	 * @return array<string, string>
+	 */
+	private function clientIpHeaders(): array {
+		$ip = $this->request->getRemoteAddress();
+		if (filter_var($ip, FILTER_VALIDATE_IP) === false) {
+			return [];
+		}
+		return ['X-Real-IP' => $ip, 'X-Forwarded-For' => $ip];
+	}
+
+	/**
+	 * Um servidor hostil ou com defeito pode devolver um status fora do intervalo HTTP; nesse caso vira 502.
+	 *
+	 * @return Http::STATUS_*
+	 */
+	private function validStatus(int $status): int {
+		/** @var Http::STATUS_* $status */
+		return $status >= 100 && $status <= 599 ? $status : Http::STATUS_BAD_GATEWAY;
 	}
 
 	/** Corpo bruto da requisição (o form-urlencoded do /connect/token não pode passar pelos parâmetros do IRequest). */

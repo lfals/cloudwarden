@@ -17,7 +17,7 @@ final class ProxyPolicy {
 	 * Rotas permitidas por método (regex exata, sem curingas). Cada fase libera só o que usa:
 	 * Fase 1 leitura/login; Fase 2 itens (criar, editar, lixeira, restaurar, excluir); Fase 3 pastas.
 	 *
-	 * @return array<string, list<string>>
+	 * @return array<string, list<non-empty-string>>
 	 */
 	private static function routes(): array {
 		$id = self::UUID;

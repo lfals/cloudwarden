@@ -48,6 +48,8 @@ jobs:
       # Stubs da API pública do Nextcloud da versão testada.
       - run: composer require --dev --no-interaction --no-progress "nextcloud/ocp:dev-stable${{ matrix.nc }}" -W
       - run: vendor/bin/phpunit
+      - run: composer psalm
+      - run: composer psalm:taint
 
   reuse:
     name: REUSE (licenças)

@@ -27,10 +27,14 @@ class PageController extends Controller {
 		Util::addStyle(Application::APP_ID, 'cofre-main');
 		$response = new TemplateResponse(Application::APP_ID, 'main');
 
-		// CSP estrito: sem unsafe-eval; worker do KDF só em 'self' (D7/D23).
+		$response->setContentSecurityPolicy(self::contentSecurityPolicy());
+		return $response;
+	}
+
+	/** CSP estrito: sem unsafe-eval; worker do KDF só em 'self' (D7/D23). Separado para ser testado sem o servidor. */
+	public static function contentSecurityPolicy(): ContentSecurityPolicy {
 		$csp = new ContentSecurityPolicy();
 		$csp->addAllowedWorkerSrcDomain("'self'");
-		$response->setContentSecurityPolicy($csp);
-		return $response;
+		return $csp;
 	}
 }

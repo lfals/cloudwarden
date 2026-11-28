@@ -71,6 +71,14 @@ final class SettingsControllerTest extends TestCase {
 		$this->assertSame(['serverUrl' => ''], $c->setServerUrl('   ')->getData());
 	}
 
+	public function testSettingRequiresAdminAndPasswordConfirmation(): void {
+		$method = new \ReflectionMethod(SettingsController::class, 'setServerUrl');
+		$names = array_map(fn (\ReflectionAttribute $a) => $a->getName(), $method->getAttributes());
+		$this->assertContains(\OCP\AppFramework\Http\Attribute\PasswordConfirmationRequired::class, $names);
+		$this->assertNotContains(\OCP\AppFramework\Http\Attribute\NoAdminRequired::class, $names, 'sem NoAdminRequired o Nextcloud exige administrador');
+		$this->assertSame([], (new \ReflectionClass(SettingsController::class))->getAttributes(\OCP\AppFramework\Http\Attribute\NoAdminRequired::class));
+	}
+
 	public function testChangeIsAuditedWithOldAndNewUrl(): void {
 		$this->current = 'https://antigo.ts.net';
 		$c = $this->controller();

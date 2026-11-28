@@ -24,6 +24,7 @@ class Admin implements ISettings {
 	) {
 	}
 
+	#[\Override]
 	public function getForm(): TemplateResponse {
 		$debug = $this->config->getSystemValueBool('debug', false);
 		$url = $this->appConfig->getValueString(Application::APP_ID, 'server_url', '');
@@ -41,10 +42,12 @@ class Admin implements ISettings {
 		return new TemplateResponse(Application::APP_ID, 'admin', [], '');
 	}
 
+	#[\Override]
 	public function getSection(): string {
 		return 'cofre';
 	}
 
+	#[\Override]
 	public function getPriority(): int {
 		return 10;
 	}
