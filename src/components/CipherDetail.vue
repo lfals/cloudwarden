@@ -5,6 +5,18 @@
 <template>
 	<div class="detail">
 		<h2 ref="heading" tabindex="-1">{{ cipher.name }}</h2>
+		<div class="detail__actions" role="group" :aria-label="t('cofre', 'Ações do item')">
+			<template v-if="cipher.deletedDate === null">
+				<NcButton v-if="!cipher.unavailable" variant="secondary" :disabled="busy" @click="$emit('edit')">{{ t('cofre', 'Editar') }}</NcButton>
+				<NcButton v-if="!cipher.unavailable" variant="tertiary" :aria-pressed="cipher.favorite" :disabled="busy" @click="$emit('favorite')">{{ cipher.favorite ? t('cofre', '★ Favorito') : t('cofre', '☆ Favoritar') }}</NcButton>
+				<NcButton variant="tertiary" :disabled="busy" @click="$emit('trash')">{{ t('cofre', 'Mover para a lixeira') }}</NcButton>
+			</template>
+			<template v-else>
+				<NcButton variant="secondary" :disabled="busy" @click="$emit('restore')">{{ t('cofre', 'Restaurar') }}</NcButton>
+				<NcButton variant="error" :disabled="busy" @click="$emit('delete')">{{ t('cofre', 'Excluir definitivamente') }}</NcButton>
+			</template>
+		</div>
+		<NcNoteCard v-if="cipher.deletedDate !== null" type="info">{{ t('cofre', 'Este item está na lixeira.') }}</NcNoteCard>
 		<NcNoteCard v-if="cipher.unavailable" type="warning">{{ cipher.unavailable }}</NcNoteCard>
 		<template v-else>
 			<template v-if="cipher.login">
@@ -32,12 +44,14 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { t } from '@nextcloud/l10n'
+import NcButton from '@nextcloud/vue/components/NcButton'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import CopyRow from './CopyRow.vue'
 import TotpRow from './TotpRow.vue'
 import type { DecryptedCipher } from '../crypto/cipher'
 
-const props = defineProps<{ cipher: DecryptedCipher }>()
+const props = defineProps<{ cipher: DecryptedCipher; busy?: boolean }>()
+defineEmits<{ edit: []; favorite: []; trash: []; restore: []; delete: [] }>()
 const identityLabels: Record<string, string> = {
 	title: t('cofre', 'Tratamento'), firstName: t('cofre', 'Nome'), middleName: t('cofre', 'Nome do meio'), lastName: t('cofre', 'Sobrenome'),
 	email: t('cofre', 'E-mail'), phone: t('cofre', 'Telefone'), company: t('cofre', 'Empresa'), username: t('cofre', 'Usuário'),
@@ -53,4 +67,5 @@ const identityRows = computed(() => Object.entries(props.cipher.identity ?? {}).
 .detail { max-width: 720px; }
 .detail h2 { margin: 0 0 8px; font-size: 22px; overflow-wrap: anywhere; }
 .detail h2:focus { outline: none; }
+.detail__actions { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 8px -12px; }
 </style>
