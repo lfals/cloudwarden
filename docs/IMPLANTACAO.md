@@ -45,6 +45,7 @@ COFRE_EMAIL=conta@de.teste COFRE_PASSWORD='senha' scripts/backup-restore-test.sh
 ## IP dos usuários e limite de tentativas de login
 O proxy do Cofre envia o IP real do usuário ao Vaultwarden em `X-Real-IP` e `X-Forwarded-For` (vindo de `getRemoteAddress()` do Nextcloud). Sem isso o Vaultwarden só veria o IP do servidor Nextcloud e o limite de tentativas de login seria compartilhado por todos. Requisitos:
 - Vaultwarden: `IP_HEADER` deve nomear um dos dois (o padrão `X-Real-IP` já serve). Se o Vaultwarden estiver atrás do seu próprio proxy reverso, ele deve repassar o cabeçalho sem sobrescrevê-lo com o IP do Nextcloud.
+- Limites do Vaultwarden por IP: o `prelogin` conta no `UNAUTHENTICATED_RATELIMIT_*` (padrão: rajada de 50 e depois 1 por minuto) e o login no `LOGIN_RATELIMIT_*` (padrão: rajada de 10 e depois 1 a cada 60 s). Com o IP real repassado, cada usuário tem o seu limite; sem isso todos dividem o do servidor Nextcloud. Cada desbloqueio faz 1 `prelogin` e 1 login.
 - Nextcloud: se estiver atrás de um proxy reverso, configure `trusted_proxies` (e `forwarded_for_headers`) para que `getRemoteAddress()` devolva o IP do usuário, não o do proxy.
 
 ## 2FA por e-mail e dispositivo lembrado

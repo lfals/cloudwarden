@@ -10,7 +10,10 @@ export default defineConfig({
 	fullyParallel: false,
 	workers: 1,
 	retries: process.env.CI ? 1 : 0,
-	timeout: 90_000,
+	// No CI uma falha geral (ambiente fora do ar) não pode ocupar o runner por 40 minutos.
+	maxFailures: process.env.CI ? 3 : 0,
+	globalTimeout: process.env.CI ? 15 * 60_000 : 0,
+	timeout: 60_000,
 	expect: { timeout: 15_000 },
 	reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : 'list',
 	use: {

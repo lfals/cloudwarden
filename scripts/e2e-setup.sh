@@ -46,5 +46,10 @@ else
 	echo "2FA por e-mail já configurado"
 fi
 
+# Numa instalação nova o assistente de primeiro acesso cobre a tela e intercepta os cliques do E2E.
+docker exec -u www-data "$NC_CONTAINER" php occ app:disable firstrunwizard || true
+# O proxy do app limita 60 POSTs por minuto por usuário (UserRateLimit). A suíte E2E faz logins demais e o estouraria;
+# só no Nextcloud de teste a proteção de rate limit fica desligada (produção não é tocada).
+docker exec -u www-data "$NC_CONTAINER" php occ config:system:set ratelimit.protection.enabled --value=false --type=boolean
 docker exec -u www-data "$NC_CONTAINER" php occ user:setting admin core lang pt_BR
 echo "E2E pronto."
