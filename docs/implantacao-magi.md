@@ -89,3 +89,22 @@ app Arquivos). O Vaultwarden não foi tocado, e o backup de `~/backups/vaultward
 
 Para desfazer: `occ app:disable cloudwarden`, remover `custom_apps/cloudwarden` e `occ config:app:delete cloudwarden server_url`.
 
+## Atualização para 0.0.2 (2026-11-28): chaves SSH (tipo 5)
+
+Os 2 itens de chave SSH do cofre (de 331) apareciam como "Tipo de item 5 não suportado". A correção (#5) foi instalada junto com a subida da versão para 0.0.2
+(#6): o Nextcloud usa a versão do app para invalidar o cache do navegador, então sem a subida quem já tinha aberto o app continuaria recebendo o JavaScript antigo.
+
+```sh
+# no Mac: pacote a partir da main (conferir o sha256 nos dois lados)
+bash scripts/package.sh && scp build/cloudwarden-0.0.2.tar.gz magi:/tmp/
+# no Magi (a URL do Vaultwarden fica na configuração do Nextcloud e é preservada):
+docker cp /tmp/cloudwarden-0.0.2.tar.gz nextcloud-app:/tmp/cw.tgz
+docker exec nextcloud-app rm -rf /var/www/html/custom_apps/cloudwarden       # evita sobrar bundle antigo
+docker exec -u www-data nextcloud-app tar -xzf /tmp/cw.tgz -C /var/www/html/custom_apps/
+docker exec nextcloud-app rm /tmp/cw.tgz
+docker exec -u www-data nextcloud-app php occ upgrade                         # "Updated <cloudwarden> to 0.0.2"
+```
+
+Conferido: hash igual nos dois lados, `occ app:list` com `cloudwarden 0.0.2`, `server_url` preservada, arquivos e traduções novos servidos pela tailnet, sem erros do
+app no log, Nextcloud fora do modo de manutenção e o Vaultwarden intocado. As chaves SSH ficam **somente leitura** (ver, copiar e mostrar a chave privada).
+
