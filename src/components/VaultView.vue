@@ -18,8 +18,8 @@
 					{{ fo.name }}
 				</NcButton>
 				<NcActions :aria-label="t('cofre', 'Ações da pasta {nome}', { nome: fo.name })" :disabled="busy">
-					<NcActionButton @click="openRename(fo)">{{ t('cofre', 'Renomear') }}</NcActionButton>
-					<NcActionButton @click="askDeleteFolder(fo)">{{ t('cofre', 'Excluir') }}</NcActionButton>
+					<NcActionButton close-after-click @click="openRename(fo)">{{ t('cofre', 'Renomear') }}</NcActionButton>
+					<NcActionButton close-after-click @click="askDeleteFolder(fo)">{{ t('cofre', 'Excluir') }}</NcActionButton>
 				</NcActions>
 			</div>
 			<NcButton class="nav" variant="tertiary" :disabled="busy" @click="openNewFolder">{{ t('cofre', '+ Nova pasta') }}</NcButton>
@@ -29,7 +29,7 @@
 			<div class="vault__list-head">
 				<NcTextField v-model="vault.search" :label="t('cofre', 'Buscar')" type="search" autocomplete="off" />
 				<NcActions :aria-label="t('cofre', 'Novo item')" :menu-name="t('cofre', 'Novo')" variant="primary" :disabled="busy">
-					<NcActionButton v-for="o in newTypes" :key="o.type" @click="startNew(o.type)">{{ o.label }}</NcActionButton>
+					<NcActionButton v-for="o in newTypes" :key="o.type" close-after-click @click="startNew(o.type)">{{ o.label }}</NcActionButton>
 				</NcActions>
 			</div>
 			<p class="vault__count" aria-live="polite">{{ n('cofre', '%n item', '%n itens', vault.filtered.length) }}</p>

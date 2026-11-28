@@ -67,5 +67,5 @@ const identityRows = computed(() => Object.entries(props.cipher.identity ?? {}).
 .detail { max-width: 720px; }
 .detail h2 { margin: 0 0 8px; font-size: 22px; overflow-wrap: anywhere; }
 .detail h2:focus { outline: none; }
-.detail__actions { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 8px -12px; }
+.detail__actions { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 8px; }
 </style>
