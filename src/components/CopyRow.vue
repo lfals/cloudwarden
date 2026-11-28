@@ -26,6 +26,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { t } from '@nextcloud/l10n'
+import { copySecret } from '../clipboard'
 import NcButton from '@nextcloud/vue/components/NcButton'
 
 const props = defineProps<{ label: string; value: string; secret?: boolean; valueGetter?: () => string }>()
@@ -43,12 +44,10 @@ watch(() => props.value, () => {
 async function copy() {
 	try {
 		// Valores que mudam com o tempo (TOTP) são recalculados no instante da cópia.
-		await navigator.clipboard.writeText(props.valueGetter ? props.valueGetter() : props.value)
+		await copySecret(props.valueGetter ? props.valueGetter() : props.value)
 		copied.value = true
 		status.value = t('cofre', '{label} copiado', { label: props.label })
 		setTimeout(() => { copied.value = false; status.value = '' }, 2000)
-		// Limpeza best-effort após 30 s (pode falhar se a aba perder o foco).
-		setTimeout(() => { navigator.clipboard.writeText('').catch(() => {}) }, 30_000)
 	} catch {
 		copied.value = false
 		status.value = t('cofre', 'Não foi possível copiar')

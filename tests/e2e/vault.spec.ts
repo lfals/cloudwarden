@@ -26,6 +26,23 @@ test.describe('login e leitura', () => {
 		await expect(page.locator('button.item')).toHaveCount(0)
 	})
 
+	test('limpa a área de transferência após 30 s, mas não apaga o que o usuário copiou depois', async ({ page }) => {
+		await page.clock.install()
+		await unlock(page, ACCOUNTS.pbkdf2.email)
+		await itemButton(page, 'GitHub (teste)').click()
+		await page.getByRole('button', { name: 'Copiar Senha' }).click()
+		await expect(page.getByRole('button', { name: 'Copiar Senha' })).toContainText('Copiado')
+		await page.clock.fastForward('00:31')
+		await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('')
+
+		// De novo, agora com algo copiado pelo usuário (fora do app) antes dos 30 s.
+		await page.getByRole('button', { name: 'Copiar Senha' }).click()
+		await page.evaluate(() => navigator.clipboard.writeText('texto do usuário'))
+		await page.clock.fastForward('00:31')
+		await page.waitForTimeout(500)
+		expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('texto do usuário')
+	})
+
 	test('Argon2id: desbloqueia e lista os itens', async ({ page }) => {
 		await unlock(page, ACCOUNTS.argon2.email)
 		await expect(page.getByText('6 itens')).toBeVisible()

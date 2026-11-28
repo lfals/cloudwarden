@@ -61,8 +61,10 @@ Data: 2026-11-28. Revisão feita pelo próprio autor com ajuda de ferramentas au
 - **O proxy usa `allow_local_address`** para alcançar um Vaultwarden em rede privada. A URL só pode ser definida por um administrador, com
   confirmação de senha e auditoria. Um administrador malicioso poderia apontá-la para um serviço interno (SSRF), mas já controla o servidor.
 - **`style-src 'unsafe-inline'`** vem do padrão do Nextcloud e é necessário aos componentes do `@nextcloud/vue`; scripts continuam só com nonce.
-- **Limpeza da área de transferência é best-effort**: após 30 s o app grava uma string vazia, o que apaga também algo que o usuário tenha
-  copiado depois; pode falhar se a aba perder o foco. Só limpar se o conteúdo ainda for o copiado exigiria permissão de leitura.
+- **Limpeza da área de transferência é best-effort.** Um único timer de 30 s (copiar de novo reinicia a contagem) e a limpeza também ocorre ao
+  bloquear. Se o navegador já concedeu `clipboard-read`, o app só apaga quando o conteúdo ainda é o segredo copiado e deixa em paz o que o usuário
+  copiou depois. Sem essa permissão (o padrão em muitos navegadores; o app não a pede) não há como saber o conteúdo e o app limpa mesmo assim:
+  preferimos apagar algo alheio a deixar uma senha lá. Copiar ou recortar dentro da página cancela a limpeza. Pode falhar se a aba perder o foco.
 - **Chaves em memória não podem ser zeradas com garantia em JavaScript.** A mitigação é o bloqueio automático e o descarte das referências.
 - **Avisos do `npm audit` (minimatch/webdav, moderados):** vêm de dependências transitivas do `@nextcloud/vue` usadas pelo seletor de arquivos
   e pelo WebDAV, que o Cofre não importa. O "conserto" sugerido pelo npm é um downgrade absurdo (`@nextcloud/vue@4`), por isso não foi aplicado.

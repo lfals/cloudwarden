@@ -10,6 +10,7 @@ import { pick } from '../api/endpoints'
 import * as api from '../api/proxyTransport'
 import { LoginCancelledError, StaleItemError, TwoFactorRequiredError, VaultLockedError } from '../api/errors'
 import { decryptCipher, decryptFolderName, encryptCipherUpdate, encryptNewCipher, encryptText, type CipherDraft, type DecryptedCipher } from '../crypto/cipher'
+import { clearClipboardNow } from '../clipboard'
 import { useVault } from './vault'
 
 /** `expires_in` válido (número finito > 0) em ms; qualquer outra coisa (string, true, NaN) cai em 1 h. */
@@ -129,6 +130,7 @@ export const useSession = defineStore('session', () => {
 		unlocked.value = false
 		itemCount.value = 0
 		useVault().clear()
+		void clearClipboardNow() // não deixa um segredo copiado na área de transferência depois de bloquear
 	}
 
 	async function verifyPassword(password: string): Promise<boolean> {
