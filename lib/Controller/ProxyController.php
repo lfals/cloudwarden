@@ -37,6 +37,18 @@ class ProxyController extends Controller {
 		return $this->forward($path);
 	}
 
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 60, period: 60)]
+	public function forwardPut(string $path): DataDisplayResponse {
+		return $this->forward($path);
+	}
+
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 60, period: 60)]
+	public function forwardDelete(string $path): DataDisplayResponse {
+		return $this->forward($path);
+	}
+
 	/** CSRF do Nextcloud continua ativo (requesttoken); sem log de corpo/cabeçalhos. */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: 60, period: 60)]
@@ -68,7 +80,7 @@ class ProxyController extends Controller {
 			'timeout' => 15,
 			'nextcloud' => ['allow_local_address' => true], // só neste cliente, URL definida pelo admin (D8)
 		];
-		if ($method === 'POST') {
+		if ($method === 'POST' || $method === 'PUT') {
 			$body = $this->readBody();
 			if ($body === false || strlen($body) > self::MAX_BODY) {
 				return new DataDisplayResponse('', Http::STATUS_REQUEST_ENTITY_TOO_LARGE);
@@ -78,9 +90,13 @@ class ProxyController extends Controller {
 		$query = $this->request->getParam('excludeDomains') !== null ? '?excludeDomains=true' : '';
 		try {
 			$client = $this->clients->newClient();
-			$res = $method === 'POST'
-				? $client->post($base . '/' . $upstreamPath, $options)
-				: $client->get($base . '/' . $upstreamPath . $query, $options);
+			$target = $base . '/' . $upstreamPath;
+			$res = match ($method) {
+				'POST' => $client->post($target, $options),
+				'PUT' => $client->put($target, $options),
+				'DELETE' => $client->delete($target, $options),
+				default => $client->get($target . $query, $options),
+			};
 			$status = $res->getStatusCode();
 			$content = (string)$res->getBody();
 		} catch (\OCP\Http\Client\LocalServerException|\Throwable $e) {

@@ -11,16 +11,37 @@ namespace OCA\Cofre\Service;
  * definida só pelo admin (D9/D20) e cabeçalhos repassados em allowlist (D21).
  */
 final class ProxyPolicy {
-	/** @var array<string, list<string>> método => regex de rotas permitidas (Fase 1) */
-	private const ROUTES = [
-		'POST' => [
-			'#^identity/accounts/prelogin$#',
-			'#^identity/connect/token$#',
-		],
-		'GET' => [
-			'#^api/sync$#',
-		],
-	];
+	private const UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
+
+	/**
+	 * Rotas permitidas por método (regex exata, sem curingas). Cada fase libera só o que usa:
+	 * Fase 1 leitura/login; Fase 2 itens (criar, editar, lixeira, restaurar, excluir); Fase 3 pastas.
+	 *
+	 * @return array<string, list<string>>
+	 */
+	private static function routes(): array {
+		$id = self::UUID;
+		return [
+			'POST' => [
+				'#^identity/accounts/prelogin$#',
+				'#^identity/connect/token$#',
+				'#^api/ciphers$#',
+				'#^api/folders$#',
+			],
+			'GET' => [
+				'#^api/sync$#',
+			],
+			'PUT' => [
+				"#^api/ciphers/$id$#",
+				"#^api/ciphers/$id/(delete|restore)$#",
+				"#^api/folders/$id$#",
+			],
+			'DELETE' => [
+				"#^api/ciphers/$id$#",
+				"#^api/folders/$id$#",
+			],
+		];
+	}
 
 	/** Cabeçalhos do cliente repassados ao Vaultwarden. */
 	private const FORWARD_HEADERS = [
@@ -37,7 +58,7 @@ final class ProxyPolicy {
 			return null;
 		}
 		$path = ltrim($path, '/');
-		foreach (self::ROUTES[$method] ?? [] as $re) {
+		foreach (self::routes()[$method] ?? [] as $re) {
 			if (preg_match($re, $path) === 1) {
 				return $path;
 			}

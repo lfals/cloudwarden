@@ -17,6 +17,44 @@ final class ProxyPolicyTest extends TestCase {
 		$this->p = new ProxyPolicy();
 	}
 
+	private const ID = '5bb6c81e-e311-4e14-b508-d81f3f9701b7';
+
+	public function testAllowsWriteRoutesWithStrictUuid(): void {
+		$id = self::ID;
+		foreach ([['POST', 'api/ciphers'], ['POST', 'api/folders'], ['PUT', "api/ciphers/$id"], ['PUT', "api/ciphers/$id/delete"],
+			['PUT', "api/ciphers/$id/restore"], ['DELETE', "api/ciphers/$id"], ['PUT', "api/folders/$id"], ['DELETE', "api/folders/$id"]] as [$m, $p]) {
+			$this->assertSame($p, $this->p->resolve($m, $p), "$m $p");
+		}
+	}
+
+	/** @dataProvider writeDenied */
+	#[DataProvider('writeDenied')]
+	public function testDeniesDangerousWriteRoutes(string $method, string $path): void {
+		$this->assertNull($this->p->resolve($method, $path), "$method $path");
+	}
+
+	public static function writeDenied(): array {
+		$id = self::ID;
+		return [
+			'PUT sem id' => ['PUT', 'api/ciphers'],
+			'id inválido' => ['PUT', 'api/ciphers/not-a-uuid'],
+			'id com sufixo' => ['PUT', "api/ciphers/{$id}x"],
+			'curinga' => ['PUT', 'api/ciphers/*'],
+			'purge' => ['POST', 'api/ciphers/purge'],
+			'share' => ['PUT', "api/ciphers/$id/share"],
+			'delete admin' => ['PUT', "api/ciphers/$id/delete-admin"],
+			'import' => ['POST', 'api/ciphers/import'],
+			'apagar conta' => ['DELETE', 'api/accounts'],
+			'trocar senha' => ['POST', 'api/accounts/password'],
+			'delete no sync' => ['DELETE', 'api/sync'],
+			'put no sync' => ['PUT', 'api/sync'],
+			'delete em pasta sem id' => ['DELETE', 'api/folders'],
+			'POST com id' => ['POST', "api/ciphers/$id"],
+			'GET de cipher (use o sync)' => ['GET', "api/ciphers/$id"],
+			'PATCH' => ['PATCH', "api/ciphers/$id"],
+		];
+	}
+
 	public function testAllowsPhase1Routes(): void {
 		$this->assertSame('identity/accounts/prelogin', $this->p->resolve('POST', 'identity/accounts/prelogin'));
 		$this->assertSame('identity/connect/token', $this->p->resolve('POST', '/identity/connect/token'));
@@ -31,7 +69,6 @@ final class ProxyPolicyTest extends TestCase {
 	public static function denied(): array {
 		return [
 			'método errado' => ['GET', 'identity/connect/token'],
-			'escrita fora da fase' => ['POST', 'api/ciphers'],
 			'delete' => ['DELETE', 'api/sync'],
 			'traversal' => ['GET', 'api/../admin'],
 			'traversal codificado' => ['GET', 'api/%2e%2e/sync'],

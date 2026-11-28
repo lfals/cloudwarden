@@ -3,7 +3,7 @@
 import axios from '@nextcloud/axios'
 import { generateUrl } from '@nextcloud/router'
 import { pick } from './endpoints'
-import { TwoFactorInvalidError, TwoFactorRequiredError } from './errors'
+import { StaleItemError, TwoFactorInvalidError, TwoFactorRequiredError } from './errors'
 import { CLIENT_NAME, CLIENT_VERSION, DEVICE_TYPE, authEmailHeader, deviceIdentifier } from './endpoints'
 
 const url = (p: string) => generateUrl(`/apps/cofre/proxy/${p}`)
@@ -77,3 +77,35 @@ export async function sync(accessToken: string): Promise<Record<string, unknown>
 }
 
 export { TwoFactorInvalidError, TwoFactorRequiredError }
+
+// ---------------------------------------------------------------------------
+// Escrita (Fase 2). Cada chamada passa pela allowlist do proxy (método + UUID estritos).
+
+type Json = Record<string, unknown>
+
+async function write(method: 'POST' | 'PUT' | 'DELETE', path: string, accessToken: string, body?: Json): Promise<Json> {
+	try {
+		const res = await axios.request({
+			method, url: url(path), data: body,
+			headers: { ...base, 'X-Cofre-Authorization': `Bearer ${accessToken}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+		})
+		return (res.data && typeof res.data === 'object' ? res.data : {}) as Json
+	} catch (e) {
+		const res = (e as { response?: { status?: number; data?: unknown } })?.response
+		// O Vaultwarden recusa a edição quando lastKnownRevisionDate não bate: "The client copy of this cipher is out of date".
+		const d = (res?.data ?? {}) as Record<string, unknown>
+		const model = (pick(d, 'errorModel') ?? {}) as Record<string, unknown>
+		const msg = String(pick(model, 'message') ?? pick(d, 'message') ?? '')
+		if (res?.status === 400 && /out of date|resync/i.test(msg)) throw new StaleItemError()
+		throw e
+	}
+}
+
+export const createCipher = (t: string, body: Json) => write('POST', 'api/ciphers', t, body)
+export const updateCipher = (t: string, id: string, body: Json) => write('PUT', `api/ciphers/${id}`, t, body)
+export const trashCipher = (t: string, id: string) => write('PUT', `api/ciphers/${id}/delete`, t)
+export const restoreCipher = (t: string, id: string) => write('PUT', `api/ciphers/${id}/restore`, t)
+export const deleteCipher = (t: string, id: string) => write('DELETE', `api/ciphers/${id}`, t)
+export const createFolder = (t: string, body: Json) => write('POST', 'api/folders', t, body)
+export const updateFolder = (t: string, id: string, body: Json) => write('PUT', `api/folders/${id}`, t, body)
+export const deleteFolder = (t: string, id: string) => write('DELETE', `api/folders/${id}`, t)

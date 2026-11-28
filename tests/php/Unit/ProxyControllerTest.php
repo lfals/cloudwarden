@@ -69,7 +69,7 @@ final class ProxyControllerTest extends TestCase {
 
 	public function testDeniedRouteIs403AndNeverCallsUpstream(): void {
 		$this->clients->expects($this->never())->method('newClient');
-		foreach (['api/ciphers', 'api/../admin', 'admin', 'identity//connect/token'] as $path) {
+		foreach (['api/accounts', 'api/../admin', 'admin', 'identity//connect/token', 'api/ciphers/purge'] as $path) {
 			$this->assertSame(Http::STATUS_FORBIDDEN, $this->controller()->forward($path)->getStatus(), $path);
 		}
 	}
@@ -159,12 +159,48 @@ final class ProxyControllerTest extends TestCase {
 
 	public function testSecurityAttributesOnEveryAction(): void {
 		// CSRF e login sempre ativos: nenhuma ação do proxy é pública nem dispensa o requesttoken.
-		foreach (['forward', 'forwardGet'] as $action) {
+		foreach (['forward', 'forwardGet', 'forwardPut', 'forwardDelete'] as $action) {
 			$m = new \ReflectionMethod(ProxyController::class, $action);
 			$names = array_map(fn ($a) => $a->getName(), $m->getAttributes());
 			$this->assertNotContains('OCP\\AppFramework\\Http\\Attribute\\NoCSRFRequired', $names, $action);
 			$this->assertNotContains('OCP\\AppFramework\\Http\\Attribute\\PublicPage', $names, $action);
 			$this->assertContains('OCP\\AppFramework\\Http\\Attribute\\UserRateLimit', $names, $action);
+		}
+	}
+
+	public function testPutForwardsBodyAndUsesThePutVerb(): void {
+		$this->method = 'PUT';
+		$id = '5bb6c81e-e311-4e14-b508-d81f3f9701b7';
+		$captured = null;
+		$this->client->expects($this->once())->method('put')->willReturnCallback(function (string $url, array $opts) use (&$captured) {
+			$captured = [$url, $opts];
+			return $this->upstream();
+		});
+		$this->client->expects($this->never())->method('post');
+		$this->controller('{"name":"2.x"}')->forwardPut("api/ciphers/$id");
+		$this->assertSame("https://vault.example.ts.net/api/ciphers/$id", $captured[0]);
+		$this->assertSame('{"name":"2.x"}', $captured[1]['body']);
+		$this->assertFalse($captured[1]['allow_redirects']);
+	}
+
+	public function testDeleteHasNoBodyAndUsesTheDeleteVerb(): void {
+		$this->method = 'DELETE';
+		$id = '5bb6c81e-e311-4e14-b508-d81f3f9701b7';
+		$captured = null;
+		$this->client->expects($this->once())->method('delete')->willReturnCallback(function (string $url, array $opts) use (&$captured) {
+			$captured = [$url, $opts];
+			return $this->upstream(200, '');
+		});
+		$this->controller('corpo-que-nao-deve-ir')->forwardDelete("api/ciphers/$id");
+		$this->assertSame("https://vault.example.ts.net/api/ciphers/$id", $captured[0]);
+		$this->assertArrayNotHasKey('body', $captured[1]);
+	}
+
+	public function testWriteVerbWithWrongRouteIs403(): void {
+		$this->method = 'DELETE';
+		$this->clients->expects($this->never())->method('newClient');
+		foreach (['api/sync', 'api/accounts', 'api/ciphers', 'api/ciphers/nao-e-uuid'] as $p) {
+			$this->assertSame(403, $this->controller()->forwardDelete($p)->getStatus(), $p);
 		}
 	}
 

@@ -15,6 +15,8 @@ export interface DecryptedCipher {
 	folderId: string | null
 	favorite: boolean
 	notes: string
+	/** Data de envio à lixeira (ISO) ou null. */
+	deletedDate: string | null
 	/** Item não decifrável nesta versão (organização, tipo desconhecido, erro). Nunca é regravado. */
 	unavailable?: string
 	login?: { username: string; password: string; totp: string; uris: string[] }
@@ -44,7 +46,7 @@ const IDENTITY = ['title', 'firstName', 'middleName', 'lastName', 'email', 'phon
 export async function decryptCipher(raw: Raw, userKey: SymKey): Promise<DecryptedCipher> {
 	const id = String(pick(raw, 'id') ?? '')
 	const type = Number(pick(raw, 'type'))
-	const base = { id, type, folderId: (pick<string | null>(raw, 'folderId') ?? null) as string | null, favorite: Boolean(pick(raw, 'favorite')), fields: [] as DecryptedField[] }
+	const base = { id, type, folderId: (pick<string | null>(raw, 'folderId') ?? null) as string | null, favorite: Boolean(pick(raw, 'favorite')), deletedDate: (pick<string | null>(raw, 'deletedDate') ?? null) as string | null, fields: [] as DecryptedField[] }
 	const unavailable = (why: string): DecryptedCipher => ({ ...base, name: '(indisponível)', notes: '', unavailable: why })
 
 	if (pick(raw, 'organizationId')) return unavailable('Item de organização (suporte na Fase 4)')
@@ -203,4 +205,9 @@ export function draftFromCipher(c: DecryptedCipher): CipherDraft {
 		identity: c.identity ? { ...c.identity } : undefined,
 		fields: c.fields.map((f) => ({ ...f })),
 	}
+}
+
+/** Cifra um texto com a chave do usuário (nomes de pasta). */
+export async function encryptText(v: string, key: SymKey): Promise<string> {
+	return serializeEncString(await encrypt(te.encode(v), key))
 }

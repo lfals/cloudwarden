@@ -7,8 +7,8 @@ import { parseEncString } from '../crypto/encString'
 import { decrypt, symKeyFromBytes } from '../crypto/symmetric'
 import { pick } from '../api/endpoints'
 import * as api from '../api/proxyTransport'
-import { LoginCancelledError, TwoFactorRequiredError } from '../api/errors'
-import { decryptCipher, decryptFolderName } from '../crypto/cipher'
+import { LoginCancelledError, StaleItemError, TwoFactorRequiredError } from '../api/errors'
+import { decryptCipher, decryptFolderName, encryptCipherUpdate, encryptNewCipher, encryptText, type CipherDraft, type DecryptedCipher } from '../crypto/cipher'
 import { useVault } from './vault'
 
 /** `expires_in` válido (número finito > 0) em ms; qualquer outra coisa (string, true, NaN) cai em 1 h. */
@@ -19,6 +19,7 @@ export const useSession = defineStore('session', () => {
 	const unlocked = ref(false)
 	const itemCount = ref(0)
 	let accessToken = ''
+	let userId = ''
 	let refreshToken = ''
 	let accessExpiresAt = 0
 	let generation = 0 // sobe a cada lock(): invalida refreshes em andamento
@@ -78,19 +79,21 @@ export const useSession = defineStore('session', () => {
 			guard()
 			const data = await api.sync(token)
 			guard()
-			const raws = (pick<Record<string, unknown>[]>(data, 'ciphers') ?? []).filter((c) => !pick(c, 'deletedDate'))
+			const raws = pick<Record<string, unknown>[]>(data, 'ciphers') ?? []
+			const profileId = pick<string>((pick<Record<string, unknown>>(data, 'profile') ?? {}), 'id')
 			const items = await Promise.all(raws.map((c) => decryptCipher(c, key2)))
 			const folders = await Promise.all((pick<Record<string, unknown>[]>(data, 'folders') ?? []).map((f) => decryptFolderName(f, key2)))
 
 			guard() // cancelado no meio: não publica nada
 			// Só publica chave/token na store depois que TUDO deu certo.
 			userKey = uk
+			userId = typeof profileId === 'string' ? profileId : ''
 			published = true
 			accessToken = token
 			refreshToken = refresh
 			accessExpiresAt = Date.now() + expiresInMs(pick(res, 'expires_in'))
-			useVault().load(items, folders)
-			itemCount.value = items.length
+			useVault().load(items, folders, raws)
+			itemCount.value = items.filter((i) => i.deletedDate === null).length
 			unlocked.value = true
 		} catch (raw_) {
 			// Abortar o Argon2id rejeita com outro erro: se foi cancelado, o erro de verdade é o cancelamento.
@@ -113,6 +116,7 @@ export const useSession = defineStore('session', () => {
 		generation++
 		inflight = null
 		accessToken = ''
+		userId = ''
 		refreshToken = ''
 		accessExpiresAt = 0
 		userKey?.enc.fill(0)
@@ -150,5 +154,97 @@ export const useSession = defineStore('session', () => {
 		return inflight
 	}
 
-	return { unlocked, itemCount, login, lock, freshAccessToken, hasKey: () => userKey !== null }
+	// -------------------------------------------------------------------
+	// Escrita (Fase 2)
+
+	/** Garante cofre desbloqueado e devolve chave, usuário e a geração atual (para detectar bloqueio no meio). */
+	function writeContext() {
+		if (!userKey || !userId) throw new Error('Cofre bloqueado')
+		return { key: userKey, uid: userId, gen: generation }
+	}
+	const ensureSame = (gen: number) => { if (gen !== generation) throw new Error('Cofre bloqueado') }
+
+	/** Ressincroniza o cofre (depois de conflito, lixeira/restauração ou exclusão de pasta). Mantém a seleção. */
+	async function refreshVault(): Promise<void> {
+		const { key, gen } = writeContext()
+		const data = await api.sync(await freshAccessToken())
+		ensureSame(gen)
+		const raws = pick<Record<string, unknown>[]>(data, 'ciphers') ?? []
+		const items = await Promise.all(raws.map((c) => decryptCipher(c, key)))
+		const folders = await Promise.all((pick<Record<string, unknown>[]>(data, 'folders') ?? []).map((f) => decryptFolderName(f, key)))
+		ensureSame(gen)
+		const vault = useVault()
+		const keep = vault.selectedId
+		vault.load(items, folders, raws)
+		if (keep && items.some((i) => i.id === keep)) vault.selectedId = keep
+		itemCount.value = items.filter((i) => i.deletedDate === null).length
+	}
+
+	/** Cria (sem `id`) ou edita um item. O servidor devolve o item com a nova revisão. */
+	async function saveCipher(draft: CipherDraft, id?: string): Promise<DecryptedCipher> {
+		const { key, uid, gen } = writeContext()
+		const vault = useVault()
+		const token = await freshAccessToken()
+		let res: Record<string, unknown>
+		if (id) {
+			const raw = vault.rawOf(id)
+			if (!raw) throw new Error('Item não encontrado')
+			const oldPassword = vault.items.find((i) => i.id === id)?.login?.password ?? ''
+			const body = await encryptCipherUpdate(draft, raw, key, uid, oldPassword, new Date().toISOString())
+			try {
+				res = await api.updateCipher(token, id, body)
+			} catch (e) {
+				if (e instanceof StaleItemError) await refreshVault() // outro cliente editou antes: traz a versão atual
+				throw e
+			}
+		} else {
+			res = await api.createCipher(token, await encryptNewCipher(draft, key, uid))
+		}
+		ensureSame(gen)
+		const dec = await decryptCipher(res, key)
+		vault.upsert(dec, res)
+		itemCount.value = vault.items.filter((i) => i.deletedDate === null).length
+		return dec
+	}
+
+	async function setTrashed(id: string, trashed: boolean): Promise<void> {
+		const { gen } = writeContext()
+		const token = await freshAccessToken()
+		await (trashed ? api.trashCipher(token, id) : api.restoreCipher(token, id))
+		ensureSame(gen)
+		await refreshVault() // o servidor muda a data de revisão: sem isso a próxima edição daria conflito
+	}
+	const trashCipher = (id: string) => setTrashed(id, true)
+	const restoreCipher = (id: string) => setTrashed(id, false)
+
+	async function deleteCipherForever(id: string): Promise<void> {
+		const { gen } = writeContext()
+		await api.deleteCipher(await freshAccessToken(), id)
+		ensureSame(gen)
+		const vault = useVault()
+		vault.remove(id)
+		itemCount.value = vault.items.filter((i) => i.deletedDate === null).length
+	}
+
+	/** Cria (sem `id`) ou renomeia uma pasta. */
+	async function saveFolder(name: string, id?: string): Promise<void> {
+		const { key, gen } = writeContext()
+		const token = await freshAccessToken()
+		const body = { name: await encryptText(name.trim(), key) }
+		if (id) await api.updateFolder(token, id, body)
+		else await api.createFolder(token, body)
+		ensureSame(gen)
+		await refreshVault()
+	}
+
+	async function deleteFolder(id: string): Promise<void> {
+		const { gen } = writeContext()
+		await api.deleteFolder(await freshAccessToken(), id)
+		ensureSame(gen)
+		const vault = useVault()
+		if (vault.folderFilter === id) vault.folderFilter = null
+		await refreshVault() // os itens da pasta passam a ficar sem pasta no servidor
+	}
+
+	return { unlocked, itemCount, login, lock, freshAccessToken, hasKey: () => userKey !== null, refreshVault, saveCipher, trashCipher, restoreCipher, deleteCipherForever, saveFolder, deleteFolder }
 })
