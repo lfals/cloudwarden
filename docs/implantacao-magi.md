@@ -64,3 +64,28 @@ O primeiro pacote trazia arquivos `._*` de metadados do macOS (apagados no servi
    tentativas de login seja por usuário e não do servidor inteiro.
 5. SMTP no Vaultwarden, se quiser 2FA por e-mail.
 6. Copiar `~/backups/vaultwarden/` para fora do Magi e repetir o backup antes de usos intensivos de escrita.
+
+## Renomeação para Cloudwarden (2026-11-28, mesmo dia)
+
+O app foi renomeado de `cofre` para `cloudwarden` (PR #3). Como o id do app mudou, a instalação do Magi foi trocada:
+
+```sh
+# no Mac: pacote a partir da main (conferir o sha256 nos dois lados)
+bash scripts/package.sh && scp build/cloudwarden-0.0.1.tar.gz magi:/tmp/
+# no Magi:
+docker exec -u www-data nextcloud-app php occ app:disable cofre
+docker cp /tmp/cloudwarden-0.0.1.tar.gz nextcloud-app:/tmp/cw.tgz
+docker exec -u www-data nextcloud-app tar -xzf /tmp/cw.tgz -C /var/www/html/custom_apps/
+docker exec nextcloud-app rm /tmp/cw.tgz
+docker exec -u www-data nextcloud-app php occ app:enable cloudwarden
+docker exec -u www-data nextcloud-app php occ config:app:set cloudwarden server_url --value=https://vw.tailcfeeb7.ts.net
+docker exec nextcloud-app rm -rf /var/www/html/custom_apps/cofre
+docker exec -u www-data nextcloud-app php occ config:app:delete cofre server_url
+```
+
+Conferido: hash igual nos dois lados, `occ app:list` só com `cloudwarden 0.0.1`, `custom_apps` só com `cloudwarden` e `integration_immich`, nada no log do
+Nextcloud, os arquivos do app servidos pela tailnet e a página em `https://cloud.tailcfeeb7.ts.net/index.php/apps/cloudwarden/` com 401 sem login (igual ao
+app Arquivos). O Vaultwarden não foi tocado, e o backup de `~/backups/vaultwarden/` continua válido.
+
+Para desfazer: `occ app:disable cloudwarden`, remover `custom_apps/cloudwarden` e `occ config:app:delete cloudwarden server_url`.
+
