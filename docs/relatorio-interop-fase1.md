@@ -5,7 +5,7 @@
 # Relatório de interoperabilidade (marco da Fase 1, issue 15)
 
 Data: 2026-11-28. Servidor: **Vaultwarden 1.37.5** (web vault 2026.10.1), em Docker (`dev/compose.yaml`).
-Cliente: o app Cofre rodando num Nextcloud real (imagem `nextcloud:apache`), em Chrome pelo Playwright.
+Cliente: o app Cloudwarden rodando num Nextcloud real (imagem `nextcloud:apache`), em Chrome pelo Playwright.
 Cliente oficial usado como referência de escrita: `bw` CLI (npm, versão mais recente na data).
 
 ## Resultado
@@ -33,9 +33,9 @@ interop de escrita com o `bw` CLI (`scripts/interop-bw.sh`) e restauração de b
 ```sh
 docker compose -f dev/compose.yaml up -d
 npm run e2e:setup                                   # contas e seed
-COFRE_E2E_CHANNEL=chrome npm run e2e                # 18 testes
+CLOUDWARDEN_E2E_CHANNEL=chrome npm run e2e                # 18 testes
 for conta in teste@exemplo.com e2e-pbkdf2@exemplo.com e2e-argon@exemplo.com; do
-  COFRE_INTEGRATION=1 COFRE_EMAIL=$conta COFRE_PASSWORD=... npx vitest run tests/integration/vaultwarden.spec.ts
+  CLOUDWARDEN_INTEGRATION=1 CLOUDWARDEN_EMAIL=$conta CLOUDWARDEN_PASSWORD=... npx vitest run tests/integration/vaultwarden.spec.ts
 done
 ```
 

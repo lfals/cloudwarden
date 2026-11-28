@@ -106,7 +106,7 @@ export const useSession = defineStore('session', () => {
 				const hasEmail = err.providers.includes(1)
 				// Só app autenticador (0) e e-mail (1) são suportados.
 				if (!hasAuthenticator && !hasEmail) {
-					throw new Error(t('cofre', 'Esta conta exige um segundo fator que ainda não é suportado (app autenticador ou e-mail).'), { cause: err })
+					throw new Error(t('cloudwarden', 'Esta conta exige um segundo fator que ainda não é suportado (app autenticador ou e-mail).'), { cause: err })
 				}
 				// O Vaultwarden só envia o e-mail quando o cliente pede. Envia sozinho se o e-mail é o único método;
 				// com os dois, só quando o usuário escolheu o e-mail.
@@ -124,7 +124,7 @@ export const useSession = defineStore('session', () => {
 			if (sf?.remember && typeof rememberToken === 'string' && rememberToken) setRememberedToken(e, rememberToken)
 			const key = pick<string>(res, 'Key')
 			const priv = pick<string>(res, 'PrivateKey')
-			if (!key) throw new Error(t('cofre', 'Resposta sem chave de usuário'))
+			if (!key) throw new Error(t('cloudwarden', 'Resposta sem chave de usuário'))
 			// V2 (tipo 7) recusado já aqui, antes de qualquer decifragem (D5).
 			for (const s of [key, priv]) if (typeof s === 'string') parseEncString(s)
 
@@ -230,7 +230,7 @@ export const useSession = defineStore('session', () => {
 				const r = await api.refresh(refreshToken)
 				if (gen !== generation) throw new VaultLockedError() // bloqueou durante a renovação: não ressuscita tokens
 				const next = pick<string>(r, 'access_token')
-				if (typeof next !== 'string' || !next) throw new Error(t('cofre', 'Resposta de renovação sem access token'))
+				if (typeof next !== 'string' || !next) throw new Error(t('cloudwarden', 'Resposta de renovação sem access token'))
 				const rt = pick<string>(r, 'refresh_token')
 				accessToken = next
 				refreshToken = typeof rt === 'string' && rt ? rt : refreshToken
@@ -284,7 +284,7 @@ export const useSession = defineStore('session', () => {
 			let res: Record<string, unknown>
 			if (id) {
 				const raw = vault.rawOf(id)
-				if (!raw) throw new Error(t('cofre', 'Item não encontrado'))
+				if (!raw) throw new Error(t('cloudwarden', 'Item não encontrado'))
 				const current = mutableItem(id)
 				if (draft.revisionDate !== undefined && draft.revisionDate !== current.revisionDate) throw new StaleItemError()
 				const oldPassword = current.login?.password ?? ''
@@ -315,9 +315,9 @@ export const useSession = defineStore('session', () => {
 
 	function mutableItem(id: string) {
 		const item = useVault().items.find((candidate) => candidate.id === id)
-		if (!item || item.unavailable) throw new Error(t('cofre', 'Item indisponível'))
+		if (!item || item.unavailable) throw new Error(t('cloudwarden', 'Item indisponível'))
 		// Itens de organização foram lidos com a chave da organização: regravá-los com a do usuário os corromperia.
-		if (item.readOnly) throw new Error(t('cofre', 'Itens de organização são somente leitura nesta versão'))
+		if (item.readOnly) throw new Error(t('cloudwarden', 'Itens de organização são somente leitura nesta versão'))
 		return item
 	}
 
@@ -340,7 +340,7 @@ export const useSession = defineStore('session', () => {
 		const raw = vault.rawOf(cipherId)
 		const rawAtt = (pick<Record<string, unknown>[] | null>(raw ?? {}, 'attachments') ?? []).find((a) => String(pick(a, 'id')) === attachmentId)
 		const meta = vault.items.find((i) => i.id === cipherId)?.attachments?.find((a) => a.id === attachmentId)
-		if (!raw || !rawAtt || !meta) throw new Error(t('cofre', 'Anexo não encontrado'))
+		if (!raw || !rawAtt || !meta) throw new Error(t('cloudwarden', 'Anexo não encontrado'))
 		const cipherKey = await cipherKeyOf(raw, key, orgs)
 		const token = await freshAccessToken()
 		ensureSame(gen)
@@ -355,10 +355,10 @@ export const useSession = defineStore('session', () => {
 	async function addAttachment(cipherId: string, name: string, plain: Uint8Array): Promise<void> {
 		const { key, gen } = writeContext()
 		const item = mutableItem(cipherId)
-		if (item.deletedDate) throw new Error(t('cofre', 'Restaure o item da lixeira antes de anexar arquivos'))
-		if (plain.length > MAX_ATTACHMENT_BYTES) throw new Error(t('cofre', 'O arquivo é grande demais (máximo de 25 MB)'))
+		if (item.deletedDate) throw new Error(t('cloudwarden', 'Restaure o item da lixeira antes de anexar arquivos'))
+		if (plain.length > MAX_ATTACHMENT_BYTES) throw new Error(t('cloudwarden', 'O arquivo é grande demais (máximo de 25 MB)'))
 		const raw = useVault().rawOf(cipherId)
-		if (!raw) throw new Error(t('cofre', 'Item não encontrado'))
+		if (!raw) throw new Error(t('cloudwarden', 'Item não encontrado'))
 		const cipherKey = await cipherKeyOf(raw, key, orgs)
 		const prepared = await prepareAttachment(plain, name, cipherKey)
 		const token = await freshAccessToken()
@@ -373,7 +373,7 @@ export const useSession = defineStore('session', () => {
 	async function removeAttachment(cipherId: string, attachmentId: string): Promise<void> {
 		const { gen } = writeContext()
 		const item = mutableItem(cipherId)
-		if (!item.attachments?.some((a) => a.id === attachmentId)) throw new Error(t('cofre', 'Anexo não encontrado'))
+		if (!item.attachments?.some((a) => a.id === attachmentId)) throw new Error(t('cloudwarden', 'Anexo não encontrado'))
 		const token = await freshAccessToken()
 		ensureSame(gen)
 		await api.deleteAttachment(token, cipherId, attachmentId)
@@ -389,7 +389,7 @@ export const useSession = defineStore('session', () => {
 		await refreshVault()
 		const token = await freshAccessToken()
 		ensureSame(gen)
-		if (!mutableItem(id).deletedDate) throw new Error(t('cofre', 'O item precisa estar na lixeira'))
+		if (!mutableItem(id).deletedDate) throw new Error(t('cloudwarden', 'O item precisa estar na lixeira'))
 		await api.deleteCipher(token, id)
 		ensureSame(gen)
 		const vault = useVault()

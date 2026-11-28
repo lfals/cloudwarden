@@ -6,7 +6,7 @@ import { pick } from './endpoints'
 import { StaleItemError, TwoFactorInvalidError, TwoFactorRequiredError } from './errors'
 import { CLIENT_NAME, CLIENT_VERSION, DEVICE_TYPE, authEmailHeader, deviceIdentifier } from './endpoints'
 
-const url = (p: string) => generateUrl(`/apps/cofre/proxy/${p}`)
+const url = (p: string) => generateUrl(`/apps/cloudwarden/proxy/${p}`)
 const base = { 'Bitwarden-Client-Version': CLIENT_VERSION, 'Bitwarden-Client-Name': CLIENT_NAME, 'Device-Type': String(DEVICE_TYPE) }
 
 export interface Prelogin { kdf: number; kdfIterations: number; kdfMemory?: number | null; kdfParallelism?: number | null }
@@ -52,7 +52,7 @@ export async function token(normalizedEmail: string, passwordHash: string, twoFa
 	const form = new URLSearchParams({
 		grant_type: 'password', username: normalizedEmail, password: passwordHash,
 		scope: 'api offline_access', client_id: CLIENT_NAME,
-		deviceType: String(DEVICE_TYPE), deviceIdentifier: deviceIdentifier(), deviceName: 'cofre',
+		deviceType: String(DEVICE_TYPE), deviceIdentifier: deviceIdentifier(), deviceName: 'cloudwarden',
 	})
 	if (twoFactor) {
 		form.set('twoFactorToken', twoFactor.token)
@@ -93,7 +93,7 @@ export async function refresh(refreshToken: string): Promise<Record<string, unkn
 
 export async function sync(accessToken: string): Promise<Record<string, unknown>> {
 	return (await axios.get(url('api/sync') + '?excludeDomains=true', {
-		headers: { ...base, 'X-Cofre-Authorization': `Bearer ${accessToken}` },
+		headers: { ...base, 'X-Cloudwarden-Authorization': `Bearer ${accessToken}` },
 	})).data
 }
 
@@ -108,7 +108,7 @@ async function write(method: 'POST' | 'PUT' | 'DELETE', path: string, accessToke
 	try {
 		const res = await axios.request({
 			method, url: url(path), data: body,
-			headers: { ...base, 'X-Cofre-Authorization': `Bearer ${accessToken}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+			headers: { ...base, 'X-Cloudwarden-Authorization': `Bearer ${accessToken}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
 		})
 		return (res.data && typeof res.data === 'object' ? res.data : {}) as Json
 	} catch (e) {
@@ -134,7 +134,7 @@ export const deleteFolder = (t: string, id: string) => write('DELETE', `api/fold
 // ---------------------------------------------------------------------------
 // Anexos. O arquivo viaja CIFRADO; o proxy converte o upload (corpo bruto) no multipart que o Vaultwarden espera.
 
-const authHeader = (accessToken: string) => ({ 'X-Cofre-Authorization': `Bearer ${accessToken}` })
+const authHeader = (accessToken: string) => ({ 'X-Cloudwarden-Authorization': `Bearer ${accessToken}` })
 
 /** Passo 1 do upload: registra o anexo (chave e nome cifrados, tamanho) e recebe o id. */
 export async function createAttachment(accessToken: string, cipherId: string, meta: Json): Promise<{ attachmentId: string }> {

@@ -1,5 +1,5 @@
 {
-	"name": "luis/cofre",
+	"name": "luis/cloudwarden",
 	"description": "Cliente de cofre compat\u00edvel com Vaultwarden para o Nextcloud",
 	"license": "AGPL-3.0-or-later",
 	"require": {
@@ -12,7 +12,7 @@
 	},
 	"autoload": {
 		"psr-4": {
-			"OCA\\Cofre\\": "lib/"
+			"OCA\\Cloudwarden\\": "lib/"
 		}
 	},
 	"scripts": {
@@ -22,7 +22,7 @@
 	},
 	"autoload-dev": {
 		"psr-4": {
-			"OCA\\Cofre\\Tests\\": "tests/php/",
+			"OCA\\Cloudwarden\\Tests\\": "tests/php/",
 			"OCP\\": "vendor/nextcloud/ocp/OCP/",
 			"NCU\\": "vendor/nextcloud/ocp/NCU/"
 		}

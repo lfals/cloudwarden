@@ -5,27 +5,27 @@
 -->
 <info xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
 	xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/info.xsd">
-	<id>cofre</id>
-	<name>Cofre</name>
-	<summary>Cliente de cofre compatível com Vaultwarden</summary>
+	<id>cloudwarden</id>
+	<name>Cloudwarden</name>
+	<summary>Cliente do Vaultwarden para o Nextcloud, com criptografia no navegador</summary>
 	<description>Cofre de senhas com criptografia no navegador, compatível com o protocolo Bitwarden/Vaultwarden. Não afiliado à Bitwarden Inc.</description>
 	<version>0.0.1</version>
 	<licence>AGPL-3.0-or-later</licence>
 	<author>Luis Amorim</author>
-	<namespace>Cofre</namespace>
+	<namespace>Cloudwarden</namespace>
 	<category>tools</category>
 	<dependencies>
 		<php min-version="8.3"/>
 		<nextcloud min-version="33" max-version="35"/>
 	</dependencies>
 	<settings>
-		<admin>OCA\Cofre\Settings\Admin</admin>
-		<admin-section>OCA\Cofre\Settings\AdminSection</admin-section>
+		<admin>OCA\Cloudwarden\Settings\Admin</admin>
+		<admin-section>OCA\Cloudwarden\Settings\AdminSection</admin-section>
 	</settings>
 	<navigations>
 		<navigation>
-			<name>Cofre</name>
-			<route>cofre.page.index</route>
+			<name>Cloudwarden</name>
+			<route>cloudwarden.page.index</route>
 		</navigation>
 	</navigations>
 </info>

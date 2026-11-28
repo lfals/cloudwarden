@@ -2,14 +2,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Cria uma ORGANIZAÇÃO de teste no Vaultwarden de DEV, com uma coleção e dois itens (um com anexo opcional).
 // A chave da organização é cifrada com a chave pública RSA do usuário (EncString tipo 4), como nos clientes oficiais.
-// Uso: COFRE_EMAIL=a@b.c COFRE_PASSWORD='senha' node scripts/dev-seed-org.mjs [http://localhost:8222]
+// Uso: CLOUDWARDEN_EMAIL=a@b.c CLOUDWARDEN_PASSWORD='senha' node scripts/dev-seed-org.mjs [http://localhost:8222]
 // Só para dev, com dados fictícios. Idempotente: se a organização "Equipe de teste" já existe, não cria outra.
 import crypto, { argon2Sync } from 'node:crypto'
 
 const base = process.argv[2] ?? 'http://localhost:8222'
-const email = (process.env.COFRE_EMAIL ?? '').trim().toLowerCase()
-const pw = process.env.COFRE_PASSWORD ?? ''
-if (!email || !pw) { console.error('Defina COFRE_EMAIL e COFRE_PASSWORD'); process.exit(1) }
+const email = (process.env.CLOUDWARDEN_EMAIL ?? '').trim().toLowerCase()
+const pw = process.env.CLOUDWARDEN_PASSWORD ?? ''
+if (!email || !pw) { console.error('Defina CLOUDWARDEN_EMAIL e CLOUDWARDEN_PASSWORD'); process.exit(1) }
 const ORG_NAME = 'Equipe de teste'
 
 const H = { 'Bitwarden-Client-Version': '2026.10.1', 'Bitwarden-Client-Name': 'web', 'Device-Type': '14' }

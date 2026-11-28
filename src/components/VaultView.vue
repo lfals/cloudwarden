@@ -4,31 +4,31 @@
 -->
 <template>
 	<div class="vault">
-		<h1 class="sr-only">{{ t('cofre', 'Cofre') }}</h1>
+		<h1 class="sr-only">{{ t('cloudwarden', 'Cloudwarden') }}</h1>
 		<div v-if="status || error" class="vault__feedback">
 			<p role="status">{{ status }}</p>
 			<NcNoteCard v-if="error" type="error" show-alert>{{ error }}</NcNoteCard>
 		</div>
-		<nav class="vault__nav" :aria-label="t('cofre', 'Filtros')">
-			<NcButton class="vault__lock" @click="$emit('lock')">{{ t('cofre', 'Bloquear') }}</NcButton>
+		<nav class="vault__nav" :aria-label="t('cloudwarden', 'Filtros')">
+			<NcButton class="vault__lock" @click="$emit('lock')">{{ t('cloudwarden', 'Bloquear') }}</NcButton>
 			<NcButton v-for="f in typeFilters" :key="String(f.id)" class="nav" :class="{ 'nav--active': isTypeActive(f.id) }" variant="tertiary"
 				:disabled="busy" :aria-pressed="isTypeActive(f.id)" @click="setType(f.id)">
 				{{ f.label }}
 			</NcButton>
-			<h2 class="vault__nav-title">{{ t('cofre', 'Pastas') }}</h2>
+			<h2 class="vault__nav-title">{{ t('cloudwarden', 'Pastas') }}</h2>
 			<div v-for="fo in vault.folders" :key="fo.id" class="vault__folder">
 				<NcButton class="nav vault__folder-btn" :class="{ 'nav--active': vault.folderFilter === fo.id }" variant="tertiary"
 					:disabled="busy" :aria-pressed="vault.folderFilter === fo.id" @click="setFolder(fo.id)">
 					{{ fo.name }}
 				</NcButton>
-				<NcActions :aria-label="t('cofre', 'Ações da pasta {nome}', { nome: fo.name })" :disabled="busy">
-					<NcActionButton close-after-click @click="openRename(fo)">{{ t('cofre', 'Renomear') }}</NcActionButton>
-					<NcActionButton close-after-click @click="askDeleteFolder(fo)">{{ t('cofre', 'Excluir') }}</NcActionButton>
+				<NcActions :aria-label="t('cloudwarden', 'Ações da pasta {nome}', { nome: fo.name })" :disabled="busy">
+					<NcActionButton close-after-click @click="openRename(fo)">{{ t('cloudwarden', 'Renomear') }}</NcActionButton>
+					<NcActionButton close-after-click @click="askDeleteFolder(fo)">{{ t('cloudwarden', 'Excluir') }}</NcActionButton>
 				</NcActions>
 			</div>
-			<NcButton class="nav" variant="tertiary" :disabled="busy" @click="openNewFolder">{{ t('cofre', '+ Nova pasta') }}</NcButton>
+			<NcButton class="nav" variant="tertiary" :disabled="busy" @click="openNewFolder">{{ t('cloudwarden', '+ Nova pasta') }}</NcButton>
 			<template v-if="vault.organizations.length">
-				<h2 class="vault__nav-title">{{ t('cofre', 'Organizações') }}</h2>
+				<h2 class="vault__nav-title">{{ t('cloudwarden', 'Organizações') }}</h2>
 				<NcButton v-for="o in vault.organizations" :key="o.id" class="nav" :class="{ 'nav--active': vault.orgFilter === o.id }" variant="tertiary"
 					:disabled="busy" :aria-pressed="vault.orgFilter === o.id" @click="setOrg(o.id)">
 					{{ o.name }}
@@ -36,56 +36,56 @@
 			</template>
 		</nav>
 
-		<section class="vault__list" :class="{ 'vault__list--hidden': vault.selected || editing }" :aria-label="t('cofre', 'Itens')">
+		<section class="vault__list" :class="{ 'vault__list--hidden': vault.selected || editing }" :aria-label="t('cloudwarden', 'Itens')">
 			<div class="vault__list-head">
-				<NcTextField v-model="vault.search" :label="t('cofre', 'Buscar')" type="search" autocomplete="off" />
-				<NcActions :aria-label="t('cofre', 'Novo item')" :menu-name="t('cofre', 'Novo')" variant="primary" :disabled="busy">
+				<NcTextField v-model="vault.search" :label="t('cloudwarden', 'Buscar')" type="search" autocomplete="off" />
+				<NcActions :aria-label="t('cloudwarden', 'Novo item')" :menu-name="t('cloudwarden', 'Novo')" variant="primary" :disabled="busy">
 					<NcActionButton v-for="o in newTypes" :key="o.type" close-after-click @click="startNew(o.type)">{{ o.label }}</NcActionButton>
 				</NcActions>
 			</div>
-			<p class="vault__count" aria-live="polite">{{ n('cofre', '%n item', '%n itens', vault.filtered.length) }}</p>
+			<p class="vault__count" aria-live="polite">{{ n('cloudwarden', '%n item', '%n itens', vault.filtered.length) }}</p>
 			<ul v-if="vault.filtered.length" class="vault__items">
 				<li v-for="i in vault.filtered" :key="i.id">
 					<button type="button" class="item" :disabled="busy" :class="{ 'item--active': i.id === vault.selectedId }" :data-id="i.id"
 						:aria-current="i.id === vault.selectedId ? 'true' : undefined" @click="open(i.id)">
 						<span class="item__name">
 							{{ i.name }}
-							<template v-if="i.favorite"><span aria-hidden="true" class="item__fav"> ★</span><span class="sr-only"> {{ t('cofre', 'Favorito') }}</span></template>
+							<template v-if="i.favorite"><span aria-hidden="true" class="item__fav"> ★</span><span class="sr-only"> {{ t('cloudwarden', 'Favorito') }}</span></template>
 						</span>
 						<span class="item__sub">{{ subtitle(i) }}</span>
 					</button>
 				</li>
 			</ul>
-			<NcEmptyContent v-else-if="vault.typeFilter === 'trash'" :name="t('cofre', 'Lixeira vazia')" :description="t('cofre', 'Itens movidos para a lixeira aparecem aqui.')" />
-			<NcEmptyContent v-else-if="vault.items.length === 0" :name="t('cofre', 'Cofre vazio')" :description="t('cofre', 'Use “Novo” para criar o primeiro item.')" />
-			<NcEmptyContent v-else :name="t('cofre', 'Nenhum item encontrado')" :description="t('cofre', 'Tente outro termo ou filtro.')" />
+			<NcEmptyContent v-else-if="vault.typeFilter === 'trash'" :name="t('cloudwarden', 'Lixeira vazia')" :description="t('cloudwarden', 'Itens movidos para a lixeira aparecem aqui.')" />
+			<NcEmptyContent v-else-if="vault.items.length === 0" :name="t('cloudwarden', 'Cofre vazio')" :description="t('cloudwarden', 'Use “Novo” para criar o primeiro item.')" />
+			<NcEmptyContent v-else :name="t('cloudwarden', 'Nenhum item encontrado')" :description="t('cloudwarden', 'Tente outro termo ou filtro.')" />
 		</section>
 
-		<section class="vault__detail" :class="{ 'vault__detail--visible': vault.selected || editing }" :aria-label="t('cofre', 'Detalhe do item')">
+		<section class="vault__detail" :class="{ 'vault__detail--visible': vault.selected || editing }" :aria-label="t('cloudwarden', 'Detalhe do item')">
 
 			<CipherForm v-if="editing" :key="editing.cipher?.id ?? 'novo-' + editing.newType" :cipher="editing.cipher" :new-type="editing.newType" @saved="onSaved" @cancel="cancelEditing" @saving="busy = $event" />
 			<template v-else>
 				<NcButton v-if="vault.selected" class="vault__back" variant="tertiary" :disabled="busy" @click="back">
 					<template #icon><span aria-hidden="true">←</span></template>
-					{{ t('cofre', 'Voltar') }}
+					{{ t('cloudwarden', 'Voltar') }}
 				</NcButton>
 				<CipherDetail v-if="vault.selected" ref="detail" :key="JSON.stringify([vault.selected.id, vault.selected.revisionDate, vault.selected.reprompt])" :cipher="vault.selected" :busy="busy"
 					@edit="editing = { cipher: vault.selected! }" @favorite="toggleFavorite" @trash="trash" @restore="restore" @delete="confirmDelete = true"
 					@download="downloadAttachment" @add-attachment="addAttachment" @remove-attachment="askRemoveAttachment" />
-				<NcEmptyContent v-else class="vault__placeholder" :name="t('cofre', 'Selecione um item')" />
+				<NcEmptyContent v-else class="vault__placeholder" :name="t('cloudwarden', 'Selecione um item')" />
 			</template>
 		</section>
 
-		<ConfirmDialog v-model:open="confirmDelete" :title="t('cofre', 'Excluir definitivamente?')"
-			:message="t('cofre', 'O item “{nome}” será apagado para sempre e não poderá ser recuperado.', { nome: vault.selected?.name ?? '' })"
-			:confirm-label="t('cofre', 'Excluir definitivamente')" @confirm="deleteForever" />
-		<ConfirmDialog v-model:open="confirmAttachment" :title="t('cofre', 'Remover o anexo?')"
-			:message="t('cofre', 'O anexo “{nome}” será apagado para sempre do servidor.', { nome: attachmentTarget?.name ?? '' })"
-			:confirm-label="t('cofre', 'Remover anexo')" @confirm="removeAttachment" />
-		<ConfirmDialog v-model:open="confirmFolder" :title="t('cofre', 'Excluir a pasta?')"
-			:message="t('cofre', 'A pasta “{nome}” será excluída. Os itens dentro dela não são apagados: ficam sem pasta.', { nome: folderTarget?.name ?? '' })"
-			:confirm-label="t('cofre', 'Excluir pasta')" @confirm="deleteFolder" />
-		<NameDialog v-model:open="nameOpen" :title="folderTarget ? t('cofre', 'Renomear pasta') : t('cofre', 'Nova pasta')" :initial="folderTarget?.name" @save="saveFolder" />
+		<ConfirmDialog v-model:open="confirmDelete" :title="t('cloudwarden', 'Excluir definitivamente?')"
+			:message="t('cloudwarden', 'O item “{nome}” será apagado para sempre e não poderá ser recuperado.', { nome: vault.selected?.name ?? '' })"
+			:confirm-label="t('cloudwarden', 'Excluir definitivamente')" @confirm="deleteForever" />
+		<ConfirmDialog v-model:open="confirmAttachment" :title="t('cloudwarden', 'Remover o anexo?')"
+			:message="t('cloudwarden', 'O anexo “{nome}” será apagado para sempre do servidor.', { nome: attachmentTarget?.name ?? '' })"
+			:confirm-label="t('cloudwarden', 'Remover anexo')" @confirm="removeAttachment" />
+		<ConfirmDialog v-model:open="confirmFolder" :title="t('cloudwarden', 'Excluir a pasta?')"
+			:message="t('cloudwarden', 'A pasta “{nome}” será excluída. Os itens dentro dela não são apagados: ficam sem pasta.', { nome: folderTarget?.name ?? '' })"
+			:confirm-label="t('cloudwarden', 'Excluir pasta')" @confirm="deleteFolder" />
+		<NameDialog v-model:open="nameOpen" :title="folderTarget ? t('cloudwarden', 'Renomear pasta') : t('cloudwarden', 'Nova pasta')" :initial="folderTarget?.name" @save="saveFolder" />
 	</div>
 </template>
 
@@ -127,13 +127,13 @@ const nameOpen = ref(false)
 const folderTarget = ref<{ id: string; name: string } | null>(null)
 
 const typeFilters: { id: TypeFilter; label: string }[] = [
-	{ id: 'all', label: t('cofre', 'Todos os itens') },
-	{ id: 'favorites', label: t('cofre', 'Favoritos') },
-	{ id: 1, label: t('cofre', 'Logins') },
-	{ id: 2, label: t('cofre', 'Notas') },
-	{ id: 3, label: t('cofre', 'Cartões') },
-	{ id: 4, label: t('cofre', 'Identidades') },
-	{ id: 'trash', label: t('cofre', 'Lixeira') },
+	{ id: 'all', label: t('cloudwarden', 'Todos os itens') },
+	{ id: 'favorites', label: t('cloudwarden', 'Favoritos') },
+	{ id: 1, label: t('cloudwarden', 'Logins') },
+	{ id: 2, label: t('cloudwarden', 'Notas') },
+	{ id: 3, label: t('cloudwarden', 'Cartões') },
+	{ id: 4, label: t('cloudwarden', 'Identidades') },
+	{ id: 'trash', label: t('cloudwarden', 'Lixeira') },
 ]
 const newTypes = [1, 2, 3, 4].map((type) => ({ type, label: typeName(type) }))
 const isTypeActive = (id: TypeFilter) => vault.typeFilter === id && vault.folderFilter === null
@@ -170,7 +170,7 @@ function subtitle(i: DecryptedCipher): string {
 	if (i.unavailable) return i.unavailable
 	const org = i.organizationName ? ` · ${i.organizationName}` : ''
 	if (i.reprompt) return typeName(i.type) + org
-	return (i.login?.username || i.login?.uris[0] || ({ 2: t('cofre', 'Nota'), 3: t('cofre', 'Cartão'), 4: t('cofre', 'Identidade') } as Record<number, string>)[i.type] || '') + org
+	return (i.login?.username || i.login?.uris[0] || ({ 2: t('cloudwarden', 'Nota'), 3: t('cloudwarden', 'Cartão'), 4: t('cloudwarden', 'Identidade') } as Record<number, string>)[i.type] || '') + org
 }
 
 /** Executa uma operação de escrita com feedback (aviso para leitor de tela e erro visível). */
@@ -184,7 +184,7 @@ async function run(fn: () => Promise<unknown>, ok: string): Promise<boolean> {
 		status.value = ok
 		return true
 	} catch (e) {
-		error.value = e instanceof VaultLockedError ? e.message : t('cofre', 'Não foi possível concluir a operação. Tente novamente.')
+		error.value = e instanceof VaultLockedError ? e.message : t('cloudwarden', 'Não foi possível concluir a operação. Tente novamente.')
 		return false
 	} finally {
 		busy.value = false
@@ -197,7 +197,7 @@ async function onSaved(c: DecryptedCipher) {
 	editing.value = null
 	vault.typeFilter = c.deletedDate === null && vault.typeFilter === 'trash' ? 'all' : vault.typeFilter
 	vault.selectedId = c.id
-	status.value = t('cofre', 'Item “{nome}” salvo.', { nome: c.name })
+	status.value = t('cloudwarden', 'Item “{nome}” salvo.', { nome: c.name })
 	await nextTick()
 	detail.value?.focus?.()
 }
@@ -206,22 +206,22 @@ async function toggleFavorite() {
 	const c = vault.selected
 	if (!c) return
 	const d = draftFromCipher(c); d.favorite = !c.favorite
-	await run(() => session.saveCipher(d, c.id), c.favorite ? t('cofre', 'Removido dos favoritos.') : t('cofre', 'Adicionado aos favoritos.'))
+	await run(() => session.saveCipher(d, c.id), c.favorite ? t('cloudwarden', 'Removido dos favoritos.') : t('cloudwarden', 'Adicionado aos favoritos.'))
 }
 async function trash() {
 	const c = vault.selected
 	if (!c) return
-	if (await run(() => session.trashCipher(c.id), t('cofre', 'Item movido para a lixeira.'))) await back()
+	if (await run(() => session.trashCipher(c.id), t('cloudwarden', 'Item movido para a lixeira.'))) await back()
 }
 async function restore() {
 	const c = vault.selected
 	if (!c) return
-	if (await run(() => session.restoreCipher(c.id), t('cofre', 'Item restaurado.'))) await back()
+	if (await run(() => session.restoreCipher(c.id), t('cloudwarden', 'Item restaurado.'))) await back()
 }
 async function deleteForever() {
 	const c = vault.selected
 	if (!c?.deletedDate || c.unavailable) return
-	if (await run(() => session.deleteCipherForever(c.id), t('cofre', 'Item excluído definitivamente.'))) await back()
+	if (await run(() => session.deleteCipherForever(c.id), t('cloudwarden', 'Item excluído definitivamente.'))) await back()
 }
 
 async function downloadAttachment(a: DecryptedAttachment) {
@@ -230,17 +230,17 @@ async function downloadAttachment(a: DecryptedAttachment) {
 	await run(async () => {
 		const f = await session.downloadAttachment(c.id, a.id)
 		try { saveFile(f.name, f.data) } finally { f.data.fill(0) }
-	}, t('cofre', 'Anexo “{nome}” baixado.', { nome: a.name }))
+	}, t('cloudwarden', 'Anexo “{nome}” baixado.', { nome: a.name }))
 }
 async function addAttachment(file: File) {
 	const c = vault.selected
 	if (!c) return
 	if (file.size > MAX_ATTACHMENT_BYTES) {
-		error.value = t('cofre', 'O arquivo é grande demais (máximo de 25 MB)')
+		error.value = t('cloudwarden', 'O arquivo é grande demais (máximo de 25 MB)')
 		return
 	}
 	// O Vaultwarden muda a revisão do item ao anexar: o detalhe é recriado, então o foco volta ao título.
-	if (await run(async () => session.addAttachment(c.id, file.name, new Uint8Array(await file.arrayBuffer())), t('cofre', 'Anexo “{nome}” adicionado.', { nome: file.name }))) {
+	if (await run(async () => session.addAttachment(c.id, file.name, new Uint8Array(await file.arrayBuffer())), t('cloudwarden', 'Anexo “{nome}” adicionado.', { nome: file.name }))) {
 		await nextTick()
 		detail.value?.focus?.()
 	}
@@ -250,7 +250,7 @@ async function removeAttachment() {
 	const c = vault.selected
 	const a = attachmentTarget.value
 	if (!c || !a) return
-	if (await run(() => session.removeAttachment(c.id, a.id), t('cofre', 'Anexo removido.'))) {
+	if (await run(() => session.removeAttachment(c.id, a.id), t('cloudwarden', 'Anexo removido.'))) {
 		await nextTick()
 		detail.value?.focus?.()
 	}
@@ -260,11 +260,11 @@ function openNewFolder() { folderTarget.value = null; nameOpen.value = true }
 function openRename(f: { id: string; name: string }) { folderTarget.value = f; nameOpen.value = true }
 function askDeleteFolder(f: { id: string; name: string }) { folderTarget.value = f; confirmFolder.value = true }
 async function saveFolder(name: string) {
-	await run(() => session.saveFolder(name, folderTarget.value?.id), folderTarget.value ? t('cofre', 'Pasta renomeada.') : t('cofre', 'Pasta criada.'))
+	await run(() => session.saveFolder(name, folderTarget.value?.id), folderTarget.value ? t('cloudwarden', 'Pasta renomeada.') : t('cloudwarden', 'Pasta criada.'))
 }
 async function deleteFolder() {
 	const f = folderTarget.value
-	if (f) await run(() => session.deleteFolder(f.id), t('cofre', 'Pasta excluída.'))
+	if (f) await run(() => session.deleteFolder(f.id), t('cloudwarden', 'Pasta excluída.'))
 }
 </script>
 

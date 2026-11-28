@@ -3,4 +3,4 @@
 import { createApp } from 'vue'
 import AdminSettings from './admin/AdminSettings.vue'
 
-createApp(AdminSettings).mount('#cofre-admin')
+createApp(AdminSettings).mount('#cloudwarden-admin')

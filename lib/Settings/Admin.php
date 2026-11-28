@@ -4,10 +4,10 @@ declare(strict_types=1);
 // SPDX-FileCopyrightText: 2026 Luis Amorim
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Cofre\Settings;
+namespace OCA\Cloudwarden\Settings;
 
-use OCA\Cofre\AppInfo\Application;
-use OCA\Cofre\Service\ProxyPolicy;
+use OCA\Cloudwarden\AppInfo\Application;
+use OCA\Cloudwarden\Service\ProxyPolicy;
 use OCP\AppFramework\Http\TemplateResponse;
 use OCP\AppFramework\Services\IInitialState;
 use OCP\IAppConfig;
@@ -37,14 +37,14 @@ class Admin implements ISettings {
 			}
 		}
 		$this->initialState->provideInitialState('admin', ['serverUrl' => $url, 'debug' => $debug, 'valid' => $valid]);
-		Util::addScript(Application::APP_ID, 'cofre-admin');
-		Util::addStyle(Application::APP_ID, 'cofre-admin');
+		Util::addScript(Application::APP_ID, 'cloudwarden-admin');
+		Util::addStyle(Application::APP_ID, 'cloudwarden-admin');
 		return new TemplateResponse(Application::APP_ID, 'admin', [], '');
 	}
 
 	#[\Override]
 	public function getSection(): string {
-		return 'cofre';
+		return 'cloudwarden';
 	}
 
 	#[\Override]

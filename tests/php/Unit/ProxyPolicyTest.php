@@ -4,9 +4,9 @@ declare(strict_types=1);
 // SPDX-FileCopyrightText: 2026 Luis Amorim
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Cofre\Tests\Unit;
+namespace OCA\Cloudwarden\Tests\Unit;
 
-use OCA\Cofre\Service\ProxyPolicy;
+use OCA\Cloudwarden\Service\ProxyPolicy;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -120,7 +120,7 @@ final class ProxyPolicyTest extends TestCase {
 	public function testHeadersAllowlistAndTokenRemap(): void {
 		$out = $this->p->upstreamHeaders([
 			'Content-Type' => 'application/json',
-			'X-Cofre-Authorization' => 'Bearer abc',
+			'X-Cloudwarden-Authorization' => 'Bearer abc',
 			'Cookie' => 'secret',
 			'Authorization' => 'Bearer nextcloud',
 			'X-Forwarded-For' => '1.2.3.4',
@@ -128,7 +128,7 @@ final class ProxyPolicyTest extends TestCase {
 		$this->assertSame('Bearer abc', $out['Authorization']);
 		$this->assertArrayNotHasKey('Cookie', $out);
 		$this->assertArrayNotHasKey('X-Forwarded-For', $out);
-		$this->assertArrayNotHasKey('X-Cofre-Authorization', $out);
+		$this->assertArrayNotHasKey('X-Cloudwarden-Authorization', $out);
 		$this->assertCount(2, $out);
 	}
 

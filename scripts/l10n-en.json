@@ -10,7 +10,6 @@
 		]
 	},
 	"strings": {
-		"Cofre": "Cofre",
 		"Informe sua senha mestra para desbloquear.": "Enter your master password to unlock.",
 		"E-mail": "Email",
 		"Senha mestra": "Master password",
@@ -215,6 +214,7 @@
 		"Remover anexo": "Remove attachment",
 		"Anexo “{nome}” baixado.": "Attachment “{nome}” downloaded.",
 		"Anexo “{nome}” adicionado.": "Attachment “{nome}” added.",
-		"Anexo removido.": "Attachment removed."
+		"Anexo removido.": "Attachment removed.",
+		"Cloudwarden": "Cloudwarden"
 	}
 }

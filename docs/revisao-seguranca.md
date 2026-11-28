@@ -27,7 +27,7 @@ Data: 2026-11-28. Revisão feita pelo próprio autor com ajuda de ferramentas au
 | Proxy PHP → Vaultwarden | Lista de rotas por método com regex estrita (UUID), sem curingas; caminhos com `%`, `..`, `//` ou NUL são recusados | `ProxyPolicyTest` |
 | | Só um destino: a URL do admin, HTTPS (HTTP só com `debug=true`), sem usuário, senha, query ou fragmento | `ProxyPolicyTest`, `SettingsControllerTest` |
 | | Sem redirecionamentos, timeout de 15 s, corpo de até 1 MiB (413 acima) | `ProxyControllerTest` |
-| | Cabeçalhos repassados por lista de permissão; `Cookie` e o `Authorization` do Nextcloud nunca saem; o token do Vaultwarden viaja em `X-Cofre-Authorization` e é remontado só no pedido upstream | `ProxyControllerTest` |
+| | Cabeçalhos repassados por lista de permissão; `Cookie` e o `Authorization` do Nextcloud nunca saem; o token do Vaultwarden viaja em `X-Cloudwarden-Authorization` e é remontado só no pedido upstream | `ProxyControllerTest` |
 | | Resposta sempre `application/json`, `nosniff`, `no-store`; status fora de 100–599 vira 502 | `ProxyControllerTest` |
 | | 60 pedidos por minuto por usuário (`UserRateLimit`); CSRF do Nextcloud ativo | `testSecurityAttributesOnEveryAction` |
 | Configuração do admin | Só administradores; exige a senha do admin de novo (`PasswordConfirmationRequired`); toda alteração gera log de auditoria com valor antigo e novo | `SettingsControllerTest` |
@@ -59,7 +59,7 @@ Data: 2026-11-28. Revisão feita pelo próprio autor com ajuda de ferramentas au
 
 - **Nextcloud ou administrador comprometido serve JavaScript malicioso e vê a senha mestra.** Vale para qualquer cliente web e não tem
   mitigação técnica completa (ver `docs/IMPLANTACAO.md`, modelo de ameaças). Um XSS em qualquer outro app do mesmo domínio compartilha a
-  mesma fronteira de confiança; o CSP do Cofre não protege disso.
+  mesma fronteira de confiança; o CSP do Cloudwarden não protege disso.
 - **O proxy usa `allow_local_address`** para alcançar um Vaultwarden em rede privada. A URL só pode ser definida por um administrador, com
   confirmação de senha e auditoria. Um administrador malicioso poderia apontá-la para um serviço interno (SSRF), mas já controla o servidor.
 - **`style-src 'unsafe-inline'`** vem do padrão do Nextcloud e é necessário aos componentes do `@nextcloud/vue`; scripts continuam só com nonce.
@@ -79,7 +79,7 @@ Data: 2026-11-28. Revisão feita pelo próprio autor com ajuda de ferramentas au
   O arquivo baixado vai para a pasta de downloads do usuário **em claro**, fora do controle do app.
 - **Chaves em memória não podem ser zeradas com garantia em JavaScript.** A mitigação é o bloqueio automático e o descarte das referências.
 - **Avisos do `npm audit` (minimatch/webdav, moderados):** vêm de dependências transitivas do `@nextcloud/vue` usadas pelo seletor de arquivos
-  e pelo WebDAV, que o Cofre não importa. O "conserto" sugerido pelo npm é um downgrade absurdo (`@nextcloud/vue@4`), por isso não foi aplicado.
+  e pelo WebDAV, que o Cloudwarden não importa. O "conserto" sugerido pelo npm é um downgrade absurdo (`@nextcloud/vue@4`), por isso não foi aplicado.
   Reavaliar a cada atualização do `@nextcloud/vue`.
 - **Sem auditoria externa, sem teste de penetração e sem verificação formal da criptografia.** Os vetores de teste e a interoperabilidade
   com o Vaultwarden e o `bw` CLI mostram compatibilidade, não ausência de falhas. Não use como único repositório das suas senhas sem um backup

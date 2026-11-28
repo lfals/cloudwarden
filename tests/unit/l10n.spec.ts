@@ -22,11 +22,11 @@ describe('l10n', () => {
 		}
 	})
 
-	it('en.js e pt_BR.js registram o app "cofre" com a regra de plural', () => {
+	it('en.js e pt_BR.js registram o app "cloudwarden" com a regra de plural', () => {
 		for (const lang of ['en', 'pt_BR']) {
 			const js = readFileSync(`l10n/${lang}.js`, 'utf8')
 			expect(js).toContain('OC.L10N.register(')
-			expect(js).toContain('"cofre"')
+			expect(js).toContain('"cloudwarden"')
 			expect(js).toContain(JSON.stringify(load(lang).pluralForm))
 		}
 	})

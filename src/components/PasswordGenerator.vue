@@ -3,42 +3,42 @@
   SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 <template>
-	<section class="gen" :aria-label="t('cofre', 'Gerador de senha')">
-		<div class="gen__modes" role="group" :aria-label="t('cofre', 'Tipo')">
-			<NcButton :variant="mode === 'password' ? 'secondary' : 'tertiary'" :aria-pressed="mode === 'password'" @click="setMode('password')">{{ t('cofre', 'Senha') }}</NcButton>
-			<NcButton :variant="mode === 'phrase' ? 'secondary' : 'tertiary'" :aria-pressed="mode === 'phrase'" @click="setMode('phrase')">{{ t('cofre', 'Frase') }}</NcButton>
+	<section class="gen" :aria-label="t('cloudwarden', 'Gerador de senha')">
+		<div class="gen__modes" role="group" :aria-label="t('cloudwarden', 'Tipo')">
+			<NcButton :variant="mode === 'password' ? 'secondary' : 'tertiary'" :aria-pressed="mode === 'password'" @click="setMode('password')">{{ t('cloudwarden', 'Senha') }}</NcButton>
+			<NcButton :variant="mode === 'phrase' ? 'secondary' : 'tertiary'" :aria-pressed="mode === 'phrase'" @click="setMode('phrase')">{{ t('cloudwarden', 'Frase') }}</NcButton>
 		</div>
 
 		<div v-if="mode === 'password'" class="gen__opts">
-			<label class="gen__num">{{ t('cofre', 'Tamanho') }}
+			<label class="gen__num">{{ t('cloudwarden', 'Tamanho') }}
 				<input v-model.number="pw.length" type="number" :min="PASSWORD_LENGTH.min" :max="PASSWORD_LENGTH.max">
 			</label>
-			<NcCheckboxRadioSwitch v-model="pw.lower">{{ t('cofre', 'Minúsculas (a-z)') }}</NcCheckboxRadioSwitch>
-			<NcCheckboxRadioSwitch v-model="pw.upper">{{ t('cofre', 'Maiúsculas (A-Z)') }}</NcCheckboxRadioSwitch>
-			<NcCheckboxRadioSwitch v-model="pw.digits">{{ t('cofre', 'Números (0-9)') }}</NcCheckboxRadioSwitch>
-			<NcCheckboxRadioSwitch v-model="pw.symbols">{{ t('cofre', 'Símbolos (!@#…)') }}</NcCheckboxRadioSwitch>
-			<NcCheckboxRadioSwitch v-model="pw.avoidAmbiguous">{{ t('cofre', 'Evitar caracteres ambíguos (O/0, l/1)') }}</NcCheckboxRadioSwitch>
+			<NcCheckboxRadioSwitch v-model="pw.lower">{{ t('cloudwarden', 'Minúsculas (a-z)') }}</NcCheckboxRadioSwitch>
+			<NcCheckboxRadioSwitch v-model="pw.upper">{{ t('cloudwarden', 'Maiúsculas (A-Z)') }}</NcCheckboxRadioSwitch>
+			<NcCheckboxRadioSwitch v-model="pw.digits">{{ t('cloudwarden', 'Números (0-9)') }}</NcCheckboxRadioSwitch>
+			<NcCheckboxRadioSwitch v-model="pw.symbols">{{ t('cloudwarden', 'Símbolos (!@#…)') }}</NcCheckboxRadioSwitch>
+			<NcCheckboxRadioSwitch v-model="pw.avoidAmbiguous">{{ t('cloudwarden', 'Evitar caracteres ambíguos (O/0, l/1)') }}</NcCheckboxRadioSwitch>
 		</div>
 		<div v-else class="gen__opts">
-			<label class="gen__num">{{ t('cofre', 'Palavras') }}
+			<label class="gen__num">{{ t('cloudwarden', 'Palavras') }}
 				<input v-model.number="ph.words" type="number" :min="PASSPHRASE_WORDS.min" :max="PASSPHRASE_WORDS.max">
 			</label>
-			<label class="gen__num">{{ t('cofre', 'Separador') }}
+			<label class="gen__num">{{ t('cloudwarden', 'Separador') }}
 				<input v-model="ph.separator" type="text" maxlength="3">
 			</label>
-			<NcCheckboxRadioSwitch v-model="ph.capitalize">{{ t('cofre', 'Primeira letra maiúscula') }}</NcCheckboxRadioSwitch>
-			<NcCheckboxRadioSwitch v-model="ph.includeNumber">{{ t('cofre', 'Incluir um número') }}</NcCheckboxRadioSwitch>
+			<NcCheckboxRadioSwitch v-model="ph.capitalize">{{ t('cloudwarden', 'Primeira letra maiúscula') }}</NcCheckboxRadioSwitch>
+			<NcCheckboxRadioSwitch v-model="ph.includeNumber">{{ t('cloudwarden', 'Incluir um número') }}</NcCheckboxRadioSwitch>
 		</div>
 
 		<NcNoteCard v-if="error" type="error" show-alert>{{ error }}</NcNoteCard>
 		<template v-else>
 			<output class="gen__preview" aria-live="off">{{ preview }}</output>
-			<p class="gen__bits">{{ t('cofre', 'Força aproximada: {bits} bits', { bits }) }}</p>
+			<p class="gen__bits">{{ t('cloudwarden', 'Força aproximada: {bits} bits', { bits }) }}</p>
 		</template>
 
 		<div class="gen__actions">
-			<NcButton variant="secondary" @click="regenerate">{{ t('cofre', 'Gerar outra') }}</NcButton>
-			<NcButton variant="primary" :disabled="!!error || !preview" @click="$emit('use', preview)">{{ t('cofre', 'Usar esta') }}</NcButton>
+			<NcButton variant="secondary" @click="regenerate">{{ t('cloudwarden', 'Gerar outra') }}</NcButton>
+			<NcButton variant="primary" :disabled="!!error || !preview" @click="$emit('use', preview)">{{ t('cloudwarden', 'Usar esta') }}</NcButton>
 		</div>
 	</section>
 </template>
@@ -75,7 +75,7 @@ function regenerate() {
 		}
 	} catch (e) {
 		preview.value = ''
-		error.value = e instanceof Error ? e.message : t('cofre', 'Não foi possível gerar.')
+		error.value = e instanceof Error ? e.message : t('cloudwarden', 'Não foi possível gerar.')
 	}
 }
 function setMode(m: 'password' | 'phrase') { mode.value = m }

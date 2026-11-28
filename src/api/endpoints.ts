@@ -14,7 +14,7 @@ export function authEmailHeader(normalizedEmail: string): string {
 
 export function deviceIdentifier(): string {
 	try {
-		const k = 'cofre.deviceIdentifier'
+		const k = 'cloudwarden.deviceIdentifier'
 		let id = localStorage.getItem(k)
 		if (!id) {
 			id = crypto.randomUUID()

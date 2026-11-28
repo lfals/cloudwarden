@@ -1,15 +1,15 @@
 // SPDX-FileCopyrightText: 2026 Luis Amorim
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Ativa o 2FA por e-mail numa conta de DEV. O código chega ao Mailpit (SMTP de teste do dev/compose.yaml).
-// Uso: COFRE_EMAIL=a@b.c COFRE_PASSWORD='senha' node scripts/dev-enable-2fa-email.mjs [http://localhost:8222] [http://localhost:8025]
+// Uso: CLOUDWARDEN_EMAIL=a@b.c CLOUDWARDEN_PASSWORD='senha' node scripts/dev-enable-2fa-email.mjs [http://localhost:8222] [http://localhost:8025]
 // Só para dev.
 import crypto, { argon2Sync } from 'node:crypto'
 
 const base = process.argv[2] ?? 'http://localhost:8222'
 const mailpit = process.argv[3] ?? 'http://localhost:8025'
-const email = (process.env.COFRE_EMAIL ?? '').trim().toLowerCase()
-const pw = process.env.COFRE_PASSWORD ?? ''
-if (!email || !pw) { console.error('Defina COFRE_EMAIL e COFRE_PASSWORD'); process.exit(1) }
+const email = (process.env.CLOUDWARDEN_EMAIL ?? '').trim().toLowerCase()
+const pw = process.env.CLOUDWARDEN_PASSWORD ?? ''
+if (!email || !pw) { console.error('Defina CLOUDWARDEN_EMAIL e CLOUDWARDEN_PASSWORD'); process.exit(1) }
 
 const H = { 'Bitwarden-Client-Version': '2026.10.1', 'Bitwarden-Client-Name': 'web', 'Device-Type': '14' }
 const call = async (u, o) => { const r = await fetch(u, o); const t = await r.text(); let j; try { j = JSON.parse(t) } catch { j = t } return { ok: r.ok, status: r.status, data: j } }

@@ -4,9 +4,9 @@ declare(strict_types=1);
 // SPDX-FileCopyrightText: 2026 Luis Amorim
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Cofre\Tests\Unit;
+namespace OCA\Cloudwarden\Tests\Unit;
 
-use OCA\Cofre\Controller\PageController;
+use OCA\Cloudwarden\Controller\PageController;
 use PHPUnit\Framework\TestCase;
 
 final class PageControllerTest extends TestCase {

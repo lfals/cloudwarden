@@ -8,7 +8,7 @@ import path from 'node:path'
 const root = path.resolve(import.meta.dirname, '..')
 const en = JSON.parse(fs.readFileSync(path.join(root, 'scripts/l10n-en.json'), 'utf8'))
 
-// Extrai as chaves usadas no código (t e n, com o app 'cofre').
+// Extrai as chaves usadas no código (t e n, com o app 'cloudwarden').
 const keys = new Set()
 const plurals = new Map()
 function walk(dir) {
@@ -17,8 +17,8 @@ function walk(dir) {
 		if (f.isDirectory()) walk(p)
 		else if (/\.(vue|ts)$/.test(f.name)) {
 			const src = fs.readFileSync(p, 'utf8')
-			for (const m of src.matchAll(/\bt\(\s*'cofre'\s*,\s*('(?:[^'\\]|\\.)*')/g)) keys.add(JSON.parse(`"${m[1].slice(1, -1).replace(/\\'/g, "'").replace(/"/g, '\\"')}"`))
-			for (const m of src.matchAll(/\bn\(\s*'cofre'\s*,\s*('(?:[^'\\]|\\.)*')\s*,\s*('(?:[^'\\]|\\.)*')/g)) {
+			for (const m of src.matchAll(/\bt\(\s*'cloudwarden'\s*,\s*('(?:[^'\\]|\\.)*')/g)) keys.add(JSON.parse(`"${m[1].slice(1, -1).replace(/\\'/g, "'").replace(/"/g, '\\"')}"`))
+			for (const m of src.matchAll(/\bn\(\s*'cloudwarden'\s*,\s*('(?:[^'\\]|\\.)*')\s*,\s*('(?:[^'\\]|\\.)*')/g)) {
 				plurals.set(JSON.parse(`"${m[1].slice(1, -1)}"`), JSON.parse(`"${m[2].slice(1, -1)}"`))
 			}
 		}
@@ -39,7 +39,7 @@ if (process.argv.includes('--check')) process.exit(0)
 function emit(lang, translations, pluralForm) {
 	const json = JSON.stringify({ translations, pluralForm }, null, '\t') + '\n'
 	fs.writeFileSync(path.join(root, `l10n/${lang}.json`), json)
-	const js = `OC.L10N.register(\n\t"cofre",\n\t${JSON.stringify(translations, null, '\t').replace(/\n/g, '\n\t')},\n\t${JSON.stringify(pluralForm)}\n);\n`
+	const js = `OC.L10N.register(\n\t"cloudwarden",\n\t${JSON.stringify(translations, null, '\t').replace(/\n/g, '\n\t')},\n\t${JSON.stringify(pluralForm)}\n);\n`
 	fs.writeFileSync(path.join(root, `l10n/${lang}.js`), js)
 }
 

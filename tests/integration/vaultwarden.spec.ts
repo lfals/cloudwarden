@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Luis Amorim
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Interoperabilidade contra um Vaultwarden REAL (dev). Só roda com COFRE_INTEGRATION=1:
-//   COFRE_INTEGRATION=1 COFRE_EMAIL=dev2@exemplo.com COFRE_PASSWORD='SenhaDeTeste-456' npx vitest run tests/integration
+// Interoperabilidade contra um Vaultwarden REAL (dev). Só roda com CLOUDWARDEN_INTEGRATION=1:
+//   CLOUDWARDEN_INTEGRATION=1 CLOUDWARDEN_EMAIL=dev2@exemplo.com CLOUDWARDEN_PASSWORD='SenhaDeTeste-456' npx vitest run tests/integration
 // Usa o próprio código de cifragem do app e a API de verdade; cria e apaga só os itens "interop-*".
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { decryptCipher, draftFromCipher, encryptCipherUpdate, encryptNewCipher, encryptText } from '../../src/crypto/cipher'
@@ -9,11 +9,11 @@ import { parseEncString } from '../../src/crypto/encString'
 import { decrypt, type SymKey } from '../../src/crypto/symmetric'
 import { connect, type Json, type Session } from './helpers'
 
-const BASE = process.env.COFRE_BASE ?? 'http://localhost:8222'
-const EMAIL = (process.env.COFRE_EMAIL ?? '').trim().toLowerCase()
-const PW = process.env.COFRE_PASSWORD ?? ''
+const BASE = process.env.CLOUDWARDEN_BASE ?? 'http://localhost:8222'
+const EMAIL = (process.env.CLOUDWARDEN_EMAIL ?? '').trim().toLowerCase()
+const PW = process.env.CLOUDWARDEN_PASSWORD ?? ''
 
-describe.skipIf(!process.env.COFRE_INTEGRATION)('interoperabilidade com o Vaultwarden real', () => {
+describe.skipIf(!process.env.CLOUDWARDEN_INTEGRATION)('interoperabilidade com o Vaultwarden real', () => {
 	let s: Session; let userId = ''; let key: SymKey
 	const created: string[] = []; const folders: string[] = []
 

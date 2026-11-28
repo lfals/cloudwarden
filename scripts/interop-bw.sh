@@ -4,25 +4,25 @@
 # Issue 22: interoperabilidade de ESCRITA entre o app e o cliente oficial `bw` CLI.
 # O app cria; o `bw` edita; o app confere e edita; o `bw` confere. Nada de campo se perde.
 # O `bw` roda num container Node descartável (nada é instalado no host).
-# Uso: COFRE_EMAIL=a@b.c COFRE_PASSWORD='senha' scripts/interop-bw.sh
+# Uso: CLOUDWARDEN_EMAIL=a@b.c CLOUDWARDEN_PASSWORD='senha' scripts/interop-bw.sh
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-: "${COFRE_EMAIL:?defina COFRE_EMAIL}"
-: "${COFRE_PASSWORD:?defina COFRE_PASSWORD}"
+: "${CLOUDWARDEN_EMAIL:?defina CLOUDWARDEN_EMAIL}"
+: "${CLOUDWARDEN_PASSWORD:?defina CLOUDWARDEN_PASSWORD}"
 # O bw (build de produção) exige HTTPS. O container compartilha a rede do Vaultwarden e sobe um proxy TLS
 # descartável com certificado autoassinado (scripts/tls-proxy.mjs), em que o próprio bw confia.
 VW_CONTAINER="${VW_CONTAINER:-dev-vw-dev-1}"
 BW_VERSION="${BW_VERSION:-latest}"
 STATE="$(mktemp)"
-export COFRE_INTEGRATION=1 COFRE_EMAIL COFRE_PASSWORD COFRE_STATE_FILE="$STATE"
-trap 'COFRE_PHASE=cleanup npx vitest run tests/integration/interop-bw.spec.ts >/dev/null 2>&1 || true; rm -f "$STATE"' EXIT
+export CLOUDWARDEN_INTEGRATION=1 CLOUDWARDEN_EMAIL CLOUDWARDEN_PASSWORD CLOUDWARDEN_STATE_FILE="$STATE"
+trap 'CLOUDWARDEN_PHASE=cleanup npx vitest run tests/integration/interop-bw.spec.ts >/dev/null 2>&1 || true; rm -f "$STATE"' EXIT
 
-phase() { COFRE_PHASE="$1" npx vitest run tests/integration/interop-bw.spec.ts >/dev/null; }
+phase() { CLOUDWARDEN_PHASE="$1" npx vitest run tests/integration/interop-bw.spec.ts >/dev/null; }
 
 # Roda um trecho de shell dentro do container do bw. $1 = script; ele recebe o id do item em $ID.
 bw_run() {
-	docker run --rm --network "container:$VW_CONTAINER" -e ID="$(cat "$STATE")" -e BW_EMAIL="$COFRE_EMAIL" -e BW_PASSWORD="$COFRE_PASSWORD" \
+	docker run --rm --network "container:$VW_CONTAINER" -e ID="$(cat "$STATE")" -e BW_EMAIL="$CLOUDWARDEN_EMAIL" -e BW_PASSWORD="$CLOUDWARDEN_PASSWORD" \
 		-v "$PWD/scripts":/scripts:ro -e NODE_NO_WARNINGS=1 node:24 bash -c "
 set -euo pipefail
 npm i -g @bitwarden/cli@${BW_VERSION} >/dev/null 2>&1

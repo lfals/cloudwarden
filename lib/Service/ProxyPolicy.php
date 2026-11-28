@@ -4,7 +4,7 @@ declare(strict_types=1);
 // SPDX-FileCopyrightText: 2026 Luis Amorim
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Cofre\Service;
+namespace OCA\Cloudwarden\Service;
 
 /**
  * Política do proxy: allowlist exata por método + rota (D10), URL do servidor
@@ -86,7 +86,7 @@ final class ProxyPolicy {
 		'device-type', 'auth-email',
 	];
 
-	public const TOKEN_HEADER = 'X-Cofre-Authorization';
+	public const TOKEN_HEADER = 'X-Cloudwarden-Authorization';
 
 	/** Devolve o caminho upstream normalizado se permitido; senão null. */
 	public function resolve(string $method, string $path): ?string {

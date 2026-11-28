@@ -13,14 +13,14 @@
 
 ## Instalar
 ```bash
-bash scripts/package.sh                    # gera build/cofre-<versão>.tar.gz (sem metadados do macOS)
-tar -xzf build/cofre-*.tar.gz -C /caminho/do/nextcloud/custom_apps/
-docker compose exec -u www-data nextcloud php occ app:enable cofre
+bash scripts/package.sh                    # gera build/cloudwarden-<versão>.tar.gz (sem metadados do macOS)
+tar -xzf build/cloudwarden-*.tar.gz -C /caminho/do/nextcloud/custom_apps/
+docker compose exec -u www-data nextcloud php occ app:enable cloudwarden
 ```
 O pacote **precisa** incluir `assets/argon2.worker-*.js` (o script confere isso).
 
 ## Configurar
-1. *Administração → Cofre*: informe a URL HTTPS do Vaultwarden (ex.: `https://vault.tailcfeeb7.ts.net`). A URL só é aceita se for HTTPS (HTTP só com `debug` ligado, para dev).
+1. *Administração → Cloudwarden*: informe a URL HTTPS do Vaultwarden (ex.: `https://vault.tailcfeeb7.ts.net`). A URL só é aceita se for HTTPS (HTTP só com `debug` ligado, para dev).
 2. Não é preciso ligar `allow_local_remote_servers` globalmente: o proxy do app usa uma exceção só no próprio cliente HTTP, e só para a URL definida pelo admin.
 
 ## MagicDNS / Tailscale dentro do container
@@ -39,24 +39,24 @@ O app passa a **criar e editar** itens. Antes do primeiro uso de escrita, faça 
 **Backup do servidor (restauração comprovada, issue 17).** O que protege o cofre é o backup do diretório de dados do Vaultwarden (`db.sqlite3`, `rsa_key.pem`, anexos), não só o export. Com o container parado, copie o volume inteiro e guarde junto o `rsa_key.pem` (sem ele os tokens existentes deixam de valer). `scripts/backup-restore-test.sh` automatiza o teste no ambiente de dev, só com Docker: grava o conteúdo **decifrado** do cofre, faz o backup frio do volume, restaura numa instância nova (outro container, outro volume, porta 8223), entra na instância restaurada e compara itens, pastas e valores. Rode-o antes do primeiro uso de escrita em produção, apontando `SRC_CONTAINER`, `SRC_VOLUME` e `SRC_URL` para o seu ambiente:
 
 ```sh
-COFRE_EMAIL=conta@de.teste COFRE_PASSWORD='senha' scripts/backup-restore-test.sh
+CLOUDWARDEN_EMAIL=conta@de.teste CLOUDWARDEN_PASSWORD='senha' scripts/backup-restore-test.sh
 ```
 
 ## IP dos usuários e limite de tentativas de login
-O proxy do Cofre envia o IP real do usuário ao Vaultwarden em `X-Real-IP` e `X-Forwarded-For` (vindo de `getRemoteAddress()` do Nextcloud). Sem isso o Vaultwarden só veria o IP do servidor Nextcloud e o limite de tentativas de login seria compartilhado por todos. Requisitos:
+O proxy do Cloudwarden envia o IP real do usuário ao Vaultwarden em `X-Real-IP` e `X-Forwarded-For` (vindo de `getRemoteAddress()` do Nextcloud). Sem isso o Vaultwarden só veria o IP do servidor Nextcloud e o limite de tentativas de login seria compartilhado por todos. Requisitos:
 - Vaultwarden: `IP_HEADER` deve nomear um dos dois (o padrão `X-Real-IP` já serve). Se o Vaultwarden estiver atrás do seu próprio proxy reverso, ele deve repassar o cabeçalho sem sobrescrevê-lo com o IP do Nextcloud.
 - Limites do Vaultwarden por IP: o `prelogin` conta no `UNAUTHENTICATED_RATELIMIT_*` (padrão: rajada de 50 e depois 1 por minuto) e o login no `LOGIN_RATELIMIT_*` (padrão: rajada de 10 e depois 1 a cada 60 s). Com o IP real repassado, cada usuário tem o seu limite; sem isso todos dividem o do servidor Nextcloud. Cada desbloqueio faz 1 `prelogin` e 1 login.
 - Nextcloud: se estiver atrás de um proxy reverso, configure `trusted_proxies` (e `forwarded_for_headers`) para que `getRemoteAddress()` devolva o IP do usuário, não o do proxy.
 
 ## Anexos
-O Cofre baixa, envia e remove anexos (até 25 MB de arquivo em claro; 32 MiB cifrados), sempre cifrados no navegador. O proxy PHP carrega o arquivo inteiro na memória nas duas direções, então o PHP do Nextcloud precisa de `post_max_size`, `upload_max_filesize` e `memory_limit` acima de ~70 MiB (o padrão do Nextcloud já costuma passar disso) e, se houver proxy reverso na frente (nginx, Apache), `client_max_body_size`/`LimitRequestBody` de pelo menos 32 MiB. O servidor Vaultwarden limita anexos por conta (`USER_ATTACHMENT_LIMIT`) e por organização (`ORG_ATTACHMENT_LIMIT`). Anexos de itens de organização podem ser baixados, mas não enviados nem removidos (os itens são somente leitura).
+O Cloudwarden baixa, envia e remove anexos (até 25 MB de arquivo em claro; 32 MiB cifrados), sempre cifrados no navegador. O proxy PHP carrega o arquivo inteiro na memória nas duas direções, então o PHP do Nextcloud precisa de `post_max_size`, `upload_max_filesize` e `memory_limit` acima de ~70 MiB (o padrão do Nextcloud já costuma passar disso) e, se houver proxy reverso na frente (nginx, Apache), `client_max_body_size`/`LimitRequestBody` de pelo menos 32 MiB. O servidor Vaultwarden limita anexos por conta (`USER_ATTACHMENT_LIMIT`) e por organização (`ORG_ATTACHMENT_LIMIT`). Anexos de itens de organização podem ser baixados, mas não enviados nem removidos (os itens são somente leitura).
 
 ## 2FA por e-mail e dispositivo lembrado
-O Cofre aceita o 2FA por app autenticador e por e-mail. Para o e-mail, o **Vaultwarden precisa ter SMTP configurado** (`SMTP_HOST`, `SMTP_FROM` etc.); sem isso o envio do código falha e o app mostra "Não foi possível enviar o código". A opção "Lembrar este dispositivo por 30 dias" guarda no navegador um token do Vaultwarden (provedor 5) que dispensa **só o segundo fator**, neste navegador. A senha mestra continua sendo exigida a cada desbloqueio, então o token sozinho não abre o cofre. Mesmo assim: use a opção só em dispositivos seus; o token é apagado se o servidor o recusar, e pode ser revogado no Vaultwarden (encerrar sessões/dispositivos). Duo, Yubikey e WebAuthn não são suportados; contas que só têm esses métodos recebem uma mensagem clara.
+O Cloudwarden aceita o 2FA por app autenticador e por e-mail. Para o e-mail, o **Vaultwarden precisa ter SMTP configurado** (`SMTP_HOST`, `SMTP_FROM` etc.); sem isso o envio do código falha e o app mostra "Não foi possível enviar o código". A opção "Lembrar este dispositivo por 30 dias" guarda no navegador um token do Vaultwarden (provedor 5) que dispensa **só o segundo fator**, neste navegador. A senha mestra continua sendo exigida a cada desbloqueio, então o token sozinho não abre o cofre. Mesmo assim: use a opção só em dispositivos seus; o token é apagado se o servidor o recusar, e pode ser revogado no Vaultwarden (encerrar sessões/dispositivos). Duo, Yubikey e WebAuthn não são suportados; contas que só têm esses métodos recebem uma mensagem clara.
 
 ## Modelo de ameaças (resumo)
 - Nextcloud/admin comprometido serve JS malicioso → vê a senha mestra. Sem mitigação técnica completa (vale para qualquer cliente web). Reduza: poucos apps, Nextcloud atualizado, acesso só pela VPN.
-- XSS em **qualquer** app do mesmo domínio compartilha a mesma fronteira de confiança (o CSP do Cofre não protege contra isso).
+- XSS em **qualquer** app do mesmo domínio compartilha a mesma fronteira de confiança (o CSP do Cloudwarden não protege contra isso).
 - O proxy PHP vê o hash de autenticação, os tokens e dados cifrados, nunca a senha mestra nem a chave. Não há log de corpo/cabeçalhos; tokens ficam só na memória do navegador.
 - Chaves em memória não podem ser zeradas com garantia em JavaScript; mitigação: bloqueio automático (15 min), botão Bloquear e prazo de abandono no 2FA.
 

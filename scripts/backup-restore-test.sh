@@ -7,22 +7,22 @@
 #   3. restaura numa instância NOVA (outro container, outro volume, porta 8223);
 #   4. loga na instância restaurada e compara o snapshot decifrado.
 # Tudo em Docker; container e volume temporários são removidos ao final.
-# Uso: COFRE_EMAIL=a@b.c COFRE_PASSWORD='senha' scripts/backup-restore-test.sh
+# Uso: CLOUDWARDEN_EMAIL=a@b.c CLOUDWARDEN_PASSWORD='senha' scripts/backup-restore-test.sh
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-: "${COFRE_EMAIL:?defina COFRE_EMAIL}"
-: "${COFRE_PASSWORD:?defina COFRE_PASSWORD}"
+: "${CLOUDWARDEN_EMAIL:?defina CLOUDWARDEN_EMAIL}"
+: "${CLOUDWARDEN_PASSWORD:?defina CLOUDWARDEN_PASSWORD}"
 SRC_CONTAINER="${SRC_CONTAINER:-dev-vw-dev-1}"
 SRC_VOLUME="${SRC_VOLUME:-dev_vw-data}"
 SRC_URL="${SRC_URL:-http://localhost:8222}"
 IMAGE="$(docker inspect -f '{{.Config.Image}}' "$SRC_CONTAINER")"
 RESTORE_PORT="${RESTORE_PORT:-8223}"
 RESTORE_URL="http://localhost:${RESTORE_PORT}"
-RESTORE_NAME="cofre-restore-test"
-RESTORE_VOLUME="cofre-restore-test-data"
+RESTORE_NAME="cloudwarden-restore-test"
+RESTORE_VOLUME="cloudwarden-restore-test-data"
 WORK="$(mktemp -d)"
-export COFRE_INTEGRATION=1 COFRE_EMAIL COFRE_PASSWORD COFRE_SNAPSHOT_FILE="$WORK/snapshot.json"
+export CLOUDWARDEN_INTEGRATION=1 CLOUDWARDEN_EMAIL CLOUDWARDEN_PASSWORD CLOUDWARDEN_SNAPSHOT_FILE="$WORK/snapshot.json"
 
 cleanup() {
 	docker rm -f "$RESTORE_NAME" >/dev/null 2>&1 || true
@@ -38,8 +38,8 @@ wait_alive() { # url
 }
 
 echo "1/4 snapshot do cofre de origem ($SRC_URL)"
-COFRE_BASE="$SRC_URL" COFRE_SNAPSHOT=write npx vitest run tests/integration/snapshot.spec.ts >/dev/null
-echo "    $(grep -c '"id"' "$COFRE_SNAPSHOT_FILE") registros gravados"
+CLOUDWARDEN_BASE="$SRC_URL" CLOUDWARDEN_SNAPSHOT=write npx vitest run tests/integration/snapshot.spec.ts >/dev/null
+echo "    $(grep -c '"id"' "$CLOUDWARDEN_SNAPSHOT_FILE") registros gravados"
 
 echo "2/4 backup frio do volume $SRC_VOLUME"
 docker stop "$SRC_CONTAINER" >/dev/null
@@ -55,5 +55,5 @@ docker run -d --name "$RESTORE_NAME" -p "${RESTORE_PORT}:80" -e DOMAIN="$RESTORE
 wait_alive "$RESTORE_URL"
 
 echo "4/4 login na instância restaurada e comparação do conteúdo decifrado"
-COFRE_BASE="$RESTORE_URL" COFRE_SNAPSHOT=compare npx vitest run tests/integration/snapshot.spec.ts
+CLOUDWARDEN_BASE="$RESTORE_URL" CLOUDWARDEN_SNAPSHOT=compare npx vitest run tests/integration/snapshot.spec.ts
 echo "OK: restauração comprovada (itens, pastas e valores decifrados idênticos)."
