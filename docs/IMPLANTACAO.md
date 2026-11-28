@@ -4,7 +4,7 @@
 -->
 # Implantação (Nextcloud 33–35)
 
-> **Aviso:** projeto pessoal, **sem auditoria externa**. A criptografia acontece no navegador, mas quem controla o Nextcloud controla o JavaScript que a executa (ver "Modelo de ameaças"). Use por sua conta e risco e mantenha um export cifrado do cofre.
+> **Aviso:** o Cloudwarden é um projeto de código aberto e **não teve auditoria de segurança externa**. A criptografia acontece no navegador, mas quem controla o Nextcloud controla o JavaScript que a executa (ver "Modelo de ameaças"). Faça backup do cofre e use por sua conta e risco.
 
 ## Requisitos
 - Nextcloud 33–35, PHP 8.3+.
@@ -20,15 +20,15 @@ docker compose exec -u www-data nextcloud php occ app:enable cloudwarden
 O pacote **precisa** incluir `assets/argon2.worker-*.js` (o script confere isso).
 
 ## Configurar
-1. *Administração → Cloudwarden*: informe a URL HTTPS do Vaultwarden (ex.: `https://vault.tailcfeeb7.ts.net`). A URL só é aceita se for HTTPS (HTTP só com `debug` ligado, para dev).
+1. *Administração → Cloudwarden*: informe a URL HTTPS do Vaultwarden (ex.: `https://vault.example.ts.net`). A URL só é aceita se for HTTPS (HTTP só com `debug` ligado, para dev).
 2. Não é preciso ligar `allow_local_remote_servers` globalmente: o proxy do app usa uma exceção só no próprio cliente HTTP, e só para a URL definida pelo admin.
 
 ## MagicDNS / Tailscale dentro do container
 O container do Nextcloud muitas vezes não resolve `*.ts.net`. Teste e corrija:
 ```bash
-docker compose exec nextcloud getent hosts vault.tailcfeeb7.ts.net
+docker compose exec nextcloud getent hosts vault.example.ts.net
 ```
-Sem resposta, adicione ao serviço do Nextcloud no Compose: `dns: [100.100.100.100]` ou `extra_hosts: ["vault.tailcfeeb7.ts.net:100.x.y.z"]`. O Vaultwarden precisa de certificado confiável para o container (o `tailscale serve` já fornece).
+Sem resposta, adicione ao serviço do Nextcloud no Compose: `dns: [100.100.100.100]` ou `extra_hosts: ["vault.example.ts.net:100.x.y.z"]`. O Vaultwarden precisa de certificado confiável para o container (o `tailscale serve` já fornece).
 
 ## Cabeçalhos do Vaultwarden
 O Vaultwarden não precisa de CORS: o navegador só fala com o Nextcloud (mesma origem); o proxy do app fala com o Vaultwarden. O app envia `Bitwarden-Client-Version`; para contas V2 o servidor exige ≥ 2026.10.1 (contas V2 não são suportadas ainda: o app recusa com mensagem).

@@ -1,0 +1,50 @@
+# Contributing to Cloudwarden
+
+Thanks for your interest. Bug reports, fixes, translations and documentation are welcome.
+
+## Before you start
+
+- For anything larger than a small fix, open an issue first so we can agree on the approach.
+- Security problems: do **not** open a public issue, follow [`SECURITY.md`](SECURITY.md).
+- This project reimplements the Bitwarden client protocol independently. **Do not copy code** from other clients or from sources without a compatible license;
+  describe the behavior you observed instead (see `docs/api-notes.md` for how that is documented).
+
+## Setting up
+
+```bash
+npm install                                 # the repository sets legacy-peer-deps in .npmrc
+composer install
+docker compose -f dev/compose.yaml up -d    # Nextcloud, Vaultwarden and a test mail server, all in containers
+npm run e2e:setup                           # test accounts and seed data
+```
+
+Nothing needs to be installed on the host besides Node 24+, PHP 8.3+, Composer and Docker. The app is mounted into the dev Nextcloud
+(`http://localhost:8180`, `admin` / `admin`), so `npm run build` is enough to see a change after a browser refresh.
+
+## Checks that must pass
+
+```bash
+npm run lint && npm run typecheck && npm run l10n:check && npm run check:security
+npm test
+vendor/bin/phpunit && composer psalm && composer psalm:taint
+CLOUDWARDEN_E2E_CHANNEL=chrome npm run e2e   # needs the dev containers; uses the installed Chrome
+```
+
+CI runs the same checks on every pull request. Please add tests with your change: unit tests for logic, an E2E test for user-visible behavior.
+Changes that touch the cryptography or the write path should also be exercised against a real Vaultwarden
+(`tests/integration`, `scripts/interop-bw.sh`).
+
+## Translations
+
+User-visible strings use `t('cloudwarden', '...')` with the Portuguese text as the source. Add the English text to `scripts/l10n-en.json` and run `npm run l10n`;
+`npm run l10n:check` fails when a string is missing or unused. To add a language, extend `scripts/gen-l10n.mjs`.
+
+## Commits and pull requests
+
+- One logical change per commit, with a message in the style of the history (`type(scope): summary`).
+- Sign off every commit: `git commit -s`. This certifies the [Developer Certificate of Origin](https://developercertificate.org/).
+- Describe what changed, why, and how you verified it. Say plainly what you did not test.
+
+## License
+
+By contributing you agree that your work is licensed under [AGPL-3.0-or-later](LICENSES/AGPL-3.0-or-later.txt).

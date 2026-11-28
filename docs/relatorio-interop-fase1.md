@@ -63,5 +63,5 @@ done
 ## Reestimativa do restante
 
 Entregue: Fases 0 a 3, interop de escrita com o `bw`, backup e restauração, E2E, Psalm e revisão de segurança, e agora também 2FA por e-mail com
-dispositivo lembrado, itens e coleções de organização (somente leitura) e anexos. Falta o uso real em produção (implantação no Magi, issue 16, já
+dispositivo lembrado, itens e coleções de organização (somente leitura) e anexos. Falta o uso real em produção (a implantação, issue 16, já
 documentada em `docs/IMPLANTACAO.md`). Seguem fora: edição de itens de organização, contas V2 (COSE) e 2FA por Duo, Yubikey e WebAuthn.
