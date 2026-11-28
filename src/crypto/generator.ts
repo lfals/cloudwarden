@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Luis Amorim
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { WORDLIST } from './data/wordlist'
+import { t } from '@nextcloud/l10n'
 
 export interface PasswordOptions {
 	length: number
@@ -38,7 +39,7 @@ export function randomInt(max: number, source: (a: Uint32Array) => Uint32Array =
 
 function pool(o: PasswordOptions): string[] {
 	const sets = (['lower', 'upper', 'digits', 'symbols'] as const).filter((k) => o[k]).map((k) => (o.avoidAmbiguous ? SETS[k].replace(AMBIGUOUS, '') : SETS[k]))
-	if (sets.length === 0) throw new Error('Escolha ao menos um tipo de caractere')
+	if (sets.length === 0) throw new Error(t('cofre', 'Escolha ao menos um tipo de caractere'))
 	return sets
 }
 

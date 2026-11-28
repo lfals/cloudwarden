@@ -2,12 +2,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
+import { t } from '@nextcloud/l10n'
 import { masterKey, masterPasswordHash, normalizeEmail, stretchMasterKey, type KdfParams } from '../crypto/kdf'
 import { parseEncString } from '../crypto/encString'
 import { decrypt, symKeyFromBytes } from '../crypto/symmetric'
 import { pick } from '../api/endpoints'
 import * as api from '../api/proxyTransport'
-import { LoginCancelledError, StaleItemError, TwoFactorRequiredError } from '../api/errors'
+import { LoginCancelledError, StaleItemError, TwoFactorRequiredError, VaultLockedError } from '../api/errors'
 import { decryptCipher, decryptFolderName, encryptCipherUpdate, encryptNewCipher, encryptText, type CipherDraft, type DecryptedCipher } from '../crypto/cipher'
 import { useVault } from './vault'
 
@@ -58,7 +59,7 @@ export const useSession = defineStore('session', () => {
 			} catch (err) {
 				// Só o app autenticador (provedor 0) é suportado nesta fase.
 				if (err instanceof TwoFactorRequiredError && !err.providers.includes(0)) {
-					throw new Error('Esta conta exige um segundo fator que ainda não é suportado (apenas app autenticador).')
+					throw new Error(t('cofre', 'Esta conta exige um segundo fator que ainda não é suportado (apenas app autenticador).'))
 				}
 				throw err
 			}
@@ -66,7 +67,7 @@ export const useSession = defineStore('session', () => {
 			guard()
 			const key = pick<string>(res, 'Key')
 			const priv = pick<string>(res, 'PrivateKey')
-			if (!key) throw new Error('Resposta sem chave de usuário')
+			if (!key) throw new Error(t('cofre', 'Resposta sem chave de usuário'))
 			// V2 (tipo 7) recusado já aqui, antes de qualquer decifragem (D5).
 			for (const s of [key, priv]) if (typeof s === 'string') parseEncString(s)
 
@@ -155,16 +156,16 @@ export const useSession = defineStore('session', () => {
 
 	/** Access token válido: renova com o refresh token se faltar menos de 1 min para expirar. */
 	async function freshAccessToken(): Promise<string> {
-		if (!accessToken) throw new Error('Cofre bloqueado')
+		if (!accessToken) throw new VaultLockedError()
 		if (!refreshToken || Date.now() <= accessExpiresAt - 60_000) return accessToken
 		// Chamadas simultâneas compartilham UMA renovação (o servidor pode rotacionar o refresh token).
 		inflight ??= (async () => {
 			const gen = generation
 			try {
 				const r = await api.refresh(refreshToken)
-				if (gen !== generation) throw new Error('Cofre bloqueado') // bloqueou durante a renovação: não ressuscita tokens
+				if (gen !== generation) throw new VaultLockedError() // bloqueou durante a renovação: não ressuscita tokens
 				const next = pick<string>(r, 'access_token')
-				if (typeof next !== 'string' || !next) throw new Error('Resposta de renovação sem access token')
+				if (typeof next !== 'string' || !next) throw new Error(t('cofre', 'Resposta de renovação sem access token'))
 				const rt = pick<string>(r, 'refresh_token')
 				accessToken = next
 				refreshToken = typeof rt === 'string' && rt ? rt : refreshToken
@@ -185,10 +186,10 @@ export const useSession = defineStore('session', () => {
 
 	/** Garante cofre desbloqueado e devolve chave, usuário e a geração atual (para detectar bloqueio no meio). */
 	function writeContext() {
-		if (!userKey || !userId) throw new Error('Cofre bloqueado')
+		if (!userKey || !userId) throw new VaultLockedError()
 		return { key: userKey, uid: userId, gen: generation }
 	}
-	const ensureSame = (gen: number) => { if (gen !== generation) throw new Error('Cofre bloqueado') }
+	const ensureSame = (gen: number) => { if (gen !== generation) throw new VaultLockedError() }
 
 	/** Ressincroniza o cofre (depois de conflito, lixeira/restauração ou exclusão de pasta). Mantém a seleção. */
 	async function refreshVault(): Promise<void> {
@@ -217,7 +218,7 @@ export const useSession = defineStore('session', () => {
 			let res: Record<string, unknown>
 			if (id) {
 				const raw = vault.rawOf(id)
-				if (!raw) throw new Error('Item não encontrado')
+				if (!raw) throw new Error(t('cofre', 'Item não encontrado'))
 				const current = mutableItem(id)
 				if (draft.revisionDate !== undefined && draft.revisionDate !== current.revisionDate) throw new StaleItemError()
 				const oldPassword = current.login?.password ?? ''
@@ -248,7 +249,7 @@ export const useSession = defineStore('session', () => {
 
 	function mutableItem(id: string) {
 		const item = useVault().items.find((candidate) => candidate.id === id)
-		if (!item || item.unavailable) throw new Error('Item indisponível')
+		if (!item || item.unavailable) throw new Error(t('cofre', 'Item indisponível'))
 		return item
 	}
 
@@ -269,7 +270,7 @@ export const useSession = defineStore('session', () => {
 		await refreshVault()
 		const token = await freshAccessToken()
 		ensureSame(gen)
-		if (!mutableItem(id).deletedDate) throw new Error('O item precisa estar na lixeira')
+		if (!mutableItem(id).deletedDate) throw new Error(t('cofre', 'O item precisa estar na lixeira'))
 		await api.deleteCipher(token, id)
 		ensureSame(gen)
 		const vault = useVault()

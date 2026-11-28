@@ -94,6 +94,7 @@ import NameDialog from './NameDialog.vue'
 import { typeName } from './labels'
 import { draftFromCipher, type DecryptedCipher } from '../crypto/cipher'
 import { useSession } from '../stores/session'
+import { VaultLockedError } from '../api/errors'
 import { useVault, type TypeFilter } from '../stores/vault'
 
 defineEmits<{ lock: [] }>()
@@ -166,7 +167,7 @@ async function run(fn: () => Promise<unknown>, ok: string): Promise<boolean> {
 		status.value = ok
 		return true
 	} catch (e) {
-		error.value = e instanceof Error && /bloqueado/i.test(e.message) ? e.message : t('cofre', 'Não foi possível concluir a operação. Tente novamente.')
+		error.value = e instanceof VaultLockedError ? e.message : t('cofre', 'Não foi possível concluir a operação. Tente novamente.')
 		return false
 	} finally {
 		busy.value = false

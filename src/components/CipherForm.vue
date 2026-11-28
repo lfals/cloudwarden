@@ -84,7 +84,7 @@ import NcTextArea from '@nextcloud/vue/components/NcTextArea'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import PasswordGenerator from './PasswordGenerator.vue'
 import { CARD_KEYS, IDENTITY_KEYS, cardLabels, identityLabels, typeName } from './labels'
-import { StaleItemError } from '../api/errors'
+import { StaleItemError, VaultLockedError } from '../api/errors'
 import { draftFromCipher, type CipherDraft, type DecryptedCipher } from '../crypto/cipher'
 import { parseTotp } from '../crypto/totp'
 import { useSession } from '../stores/session'
@@ -155,7 +155,7 @@ async function submit() {
 		stale.value = e instanceof StaleItemError
 		error.value = stale.value
 			? t('cofre', 'Este item foi alterado em outro lugar. Cancele para abrir a versão atual e reaplicar suas alterações.')
-			: e instanceof Error && /bloqueado/i.test(e.message) ? e.message
+			: e instanceof VaultLockedError ? e.message
 			: t('cofre', 'Não foi possível salvar. Tente novamente.')
 	} finally {
 		busy.value = false

@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Luis Amorim
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { t } from '@nextcloud/l10n'
 
 /** O servidor exige segundo fator. `providers` são os ids oferecidos (0 = app autenticador/TOTP). */
 export class TwoFactorRequiredError extends Error {
@@ -19,4 +20,9 @@ export class LoginCancelledError extends Error {
 /** O item foi alterado em outro cliente depois da última sincronização (o servidor recusou a edição). */
 export class StaleItemError extends Error {
 	constructor() { super('O item foi alterado em outro lugar') }
+}
+
+/** O cofre está (ou ficou) bloqueado: a operação não pode continuar. A mensagem é traduzida para a UI. */
+export class VaultLockedError extends Error {
+	constructor() { super(t('cofre', 'Cofre bloqueado')) }
 }

@@ -9,6 +9,8 @@
     "build": "vite build",
     "test": "vitest run",
     "lint": "eslint src tests",
+    "l10n": "node scripts/gen-l10n.mjs",
+    "l10n:check": "node scripts/gen-l10n.mjs --check",
     "check:security": "! grep -rnE 'v-html|console\\.log' src"
   },
   "dependencies": {
