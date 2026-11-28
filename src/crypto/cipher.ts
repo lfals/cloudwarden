@@ -34,7 +34,11 @@ export interface DecryptedCipher {
 	organizationName?: string
 	collectionIds?: string[]
 	readOnly?: boolean
+	/** Anexos do item (o nome é decifrado; o arquivo só é baixado e decifrado sob demanda). */
+	attachments?: DecryptedAttachment[]
 }
+
+export interface DecryptedAttachment { id: string; name: string; size: number; sizeName: string }
 
 const td = new TextDecoder()
 type Raw = Record<string, unknown>
@@ -86,6 +90,16 @@ export async function decryptCipher(raw: Raw, userKey: SymKey, orgs?: ReadonlyMa
 			const f = rawFields[i]
 			const ft = Number(pick(f, 'type') ?? 0)
 			out.fields.push({ name: await str(pick(f, 'name'), key), value: await str(pick(f, 'value'), key), hidden: ft === 1, type: ft, rawIndex: i })
+		}
+		const rawAttachments = pick<Raw[] | null>(raw, 'attachments') ?? []
+		if (rawAttachments.length) {
+			out.attachments = []
+			for (const a of rawAttachments) {
+				// Um nome ilegível não esconde o anexo: ele ainda pode ser baixado (só o nome fica genérico).
+				let name = ''
+				try { name = await str(pick(a, 'fileName'), key) } catch { /* nome ilegível */ }
+				out.attachments.push({ id: String(pick(a, 'id') ?? ''), name: name || '(sem nome)', size: Number(pick(a, 'size') ?? 0) || 0, sizeName: String(pick(a, 'sizeName') ?? '') })
+			}
 		}
 		if (type === CipherType.Login) {
 			const l = (pick<Raw>(raw, 'login') ?? {}) as Raw

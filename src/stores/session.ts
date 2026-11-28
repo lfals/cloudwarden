@@ -9,6 +9,7 @@ import { decrypt, symKeyFromBytes, type SymKey } from '../crypto/symmetric'
 import { pick } from '../api/endpoints'
 import * as api from '../api/proxyTransport'
 import { LoginCancelledError, StaleItemError, TwoFactorRequiredError, VaultLockedError } from '../api/errors'
+import { cipherKeyOf, decryptAttachmentFile, MAX_ATTACHMENT_BYTES, prepareAttachment } from '../crypto/attachment'
 import { decryptOrganizations, importUserPrivateKey, wipeOrganizations, type OrgContext, type UserRsaKeys } from '../crypto/orgKeys'
 import { clearRememberedToken, getRememberedToken, setRememberedToken } from '../api/rememberDevice'
 import { decryptCipher, decryptCollection, decryptFolderName, encryptCipherUpdate, encryptNewCipher, encryptText, type CipherDraft, type DecryptedCipher } from '../crypto/cipher'
@@ -329,6 +330,57 @@ export const useSession = defineStore('session', () => {
 		ensureSame(gen)
 		await refreshVault() // o servidor muda a data de revisão: sem isso a próxima edição daria conflito
 	}
+	// -----------------------------------------------------------------------
+	// Anexos
+
+	/** Baixa e decifra um anexo. Funciona também para itens de organização (somente leitura). */
+	async function downloadAttachment(cipherId: string, attachmentId: string): Promise<{ name: string; data: Uint8Array }> {
+		const { key, gen } = writeContext()
+		const vault = useVault()
+		const raw = vault.rawOf(cipherId)
+		const rawAtt = (pick<Record<string, unknown>[] | null>(raw ?? {}, 'attachments') ?? []).find((a) => String(pick(a, 'id')) === attachmentId)
+		const meta = vault.items.find((i) => i.id === cipherId)?.attachments?.find((a) => a.id === attachmentId)
+		if (!raw || !rawAtt || !meta) throw new Error(t('cofre', 'Anexo não encontrado'))
+		const cipherKey = await cipherKeyOf(raw, key, orgs)
+		const token = await freshAccessToken()
+		ensureSame(gen)
+		const encrypted = await api.downloadAttachment(token, cipherId, attachmentId)
+		ensureSame(gen)
+		const data = await decryptAttachmentFile(rawAtt, cipherKey, encrypted)
+		if (gen !== generation) { data.fill(0); throw new VaultLockedError() }
+		return { name: meta.name, data }
+	}
+
+	/** Anexa um arquivo a um item pessoal (itens de organização são somente leitura). */
+	async function addAttachment(cipherId: string, name: string, plain: Uint8Array): Promise<void> {
+		const { key, gen } = writeContext()
+		const item = mutableItem(cipherId)
+		if (item.deletedDate) throw new Error(t('cofre', 'Restaure o item da lixeira antes de anexar arquivos'))
+		if (plain.length > MAX_ATTACHMENT_BYTES) throw new Error(t('cofre', 'O arquivo é grande demais (máximo de 25 MB)'))
+		const raw = useVault().rawOf(cipherId)
+		if (!raw) throw new Error(t('cofre', 'Item não encontrado'))
+		const cipherKey = await cipherKeyOf(raw, key, orgs)
+		const prepared = await prepareAttachment(plain, name, cipherKey)
+		const token = await freshAccessToken()
+		ensureSame(gen)
+		const { attachmentId } = await api.createAttachment(token, cipherId, prepared.meta)
+		ensureSame(gen)
+		await api.uploadAttachment(token, cipherId, attachmentId, prepared.file)
+		ensureSame(gen)
+		await refreshVault() // o servidor muda a revisão do item e passa a listar o anexo
+	}
+
+	async function removeAttachment(cipherId: string, attachmentId: string): Promise<void> {
+		const { gen } = writeContext()
+		const item = mutableItem(cipherId)
+		if (!item.attachments?.some((a) => a.id === attachmentId)) throw new Error(t('cofre', 'Anexo não encontrado'))
+		const token = await freshAccessToken()
+		ensureSame(gen)
+		await api.deleteAttachment(token, cipherId, attachmentId)
+		ensureSame(gen)
+		await refreshVault()
+	}
+
 	const trashCipher = (id: string) => setTrashed(id, true)
 	const restoreCipher = (id: string) => setTrashed(id, false)
 
@@ -368,5 +420,5 @@ export const useSession = defineStore('session', () => {
 		await refreshVault() // os itens da pasta passam a ficar sem pasta no servidor
 	}
 
-	return { unlocked, itemCount, login, verifyPassword, lock, freshAccessToken, hasKey: () => userKey !== null, refreshVault, saveCipher, trashCipher, restoreCipher, deleteCipherForever, saveFolder, deleteFolder }
+	return { unlocked, itemCount, login, verifyPassword, lock, freshAccessToken, hasKey: () => userKey !== null, refreshVault, saveCipher, trashCipher, restoreCipher, deleteCipherForever, downloadAttachment, addAttachment, removeAttachment, saveFolder, deleteFolder }
 })

@@ -23,7 +23,7 @@ use PHPUnit\Framework\TestCase;
 final class TestableProxyController extends ProxyController {
 	public string|false $body = '';
 
-	protected function readBody(): string|false {
+	protected function readBody(int $max = 1048576): string|false {
 		return $this->body;
 	}
 }
@@ -185,6 +185,81 @@ final class ProxyControllerTest extends TestCase {
 
 	public static function unusableRemoteAddresses(): array {
 		return [[''], ['não-é-ip'], ['1.2.3.4, 5.6.7.8']];
+	}
+
+	private const CIPHER = '5bb6c81e-e311-4e14-b508-d81f3f9701b7';
+	private const ATT = '4e2987a8fd83cc865d52';
+	private const JWT = 'eyJ0eXAiOiJKV1QiLCJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl';
+
+	private function contentTypeOf(\OCP\AppFramework\Http\Response $res): string {
+		return (new \ReflectionProperty(\OCP\AppFramework\Http\Response::class, 'headers'))->getValue($res)['Content-Type'];
+	}
+
+	public function testAttachmentUploadBecomesMultipartAndAcceptsLargeBodies(): void {
+		$this->headers = ['Content-Type' => 'application/octet-stream', 'X-Cofre-Authorization' => 'Bearer tok'];
+		$captured = null;
+		$this->client->expects($this->once())->method('post')->willReturnCallback(function (string $u, array $o) use (&$captured) { $captured = [$u, $o]; return $this->upstream(200, ''); });
+		$file = str_repeat("\x00\xff", 1_500_000); // 3 MB: acima do limite de 1 MiB do JSON
+		$res = $this->controller($file)->forward('api/ciphers/' . self::CIPHER . '/attachment/' . self::ATT);
+		$this->assertSame(200, $res->getStatus());
+		[$url, $opts] = $captured;
+		$this->assertSame('https://vault.example.ts.net/api/ciphers/' . self::CIPHER . '/attachment/' . self::ATT, $url);
+		$this->assertSame([['name' => 'data', 'contents' => $file, 'filename' => 'attachment']], $opts['multipart']);
+		$this->assertArrayNotHasKey('body', $opts);
+		$this->assertArrayNotHasKey('Content-Type', $opts['headers'], 'o Guzzle define o Content-Type com o boundary');
+		$this->assertSame('Bearer tok', $opts['headers']['Authorization']);
+		$this->assertSame(120, $opts['timeout']);
+	}
+
+	public function testAttachmentUploadOverTheLimitIs413(): void {
+		$this->client->expects($this->never())->method('post');
+		$res = $this->controller(str_repeat('a', \OCA\Cofre\Service\ProxyPolicy::MAX_ATTACHMENT_BYTES + 1))->forward('api/ciphers/' . self::CIPHER . '/attachment/' . self::ATT);
+		$this->assertSame(413, $res->getStatus());
+	}
+
+	public function testAttachmentMetadataStaysJsonWithTheSmallLimit(): void {
+		$captured = null;
+		$this->client->method('post')->willReturnCallback(function (string $u, array $o) use (&$captured) { $captured = $o; return $this->upstream(); });
+		$this->controller('{"fileName":"x"}')->forward('api/ciphers/' . self::CIPHER . '/attachment/v2');
+		$this->assertSame('{"fileName":"x"}', $captured['body']);
+		$this->assertArrayNotHasKey('multipart', $captured);
+		$this->assertSame(15, $captured['timeout']);
+		$this->client->expects($this->never())->method('put');
+		$this->assertSame(413, $this->controller(str_repeat('a', 1024 * 1024 + 1))->forward('api/ciphers/' . self::CIPHER . '/attachment/v2')->getStatus());
+	}
+
+	public function testAttachmentDownloadForwardsOnlyAValidTokenAndReturnsBinary(): void {
+		$this->method = 'GET';
+		$this->request->method('getParam')->willReturnCallback(fn (string $k) => $k === 'token' ? self::JWT : ($k === 'excludeDomains' ? 'true' : null));
+		$bytes = "\x02" . random_bytes(100);
+		$captured = null;
+		$this->client->expects($this->once())->method('get')->willReturnCallback(function (string $u, array $o) use (&$captured, $bytes) { $captured = [$u, $o]; return $this->upstream(200, $bytes); });
+		$res = $this->controller()->forwardGet('attachments/' . self::CIPHER . '/' . self::ATT);
+		$this->assertSame('https://vault.example.ts.net/attachments/' . self::CIPHER . '/' . self::ATT . '?token=' . self::JWT, $captured[0], 'só o token vai na query');
+		$this->assertSame($bytes, $res->render());
+		$this->assertSame('application/octet-stream', $this->contentTypeOf($res));
+		$this->assertArrayNotHasKey('body', $captured[1]);
+	}
+
+	#[DataProvider('badDownloadTokens')]
+	public function testAttachmentDownloadRejectsMissingOrMalformedTokenBeforeCallingUpstream(?string $token): void {
+		$this->method = 'GET';
+		$this->request->method('getParam')->willReturnCallback(fn (string $k) => $k === 'token' ? $token : null);
+		$this->client->expects($this->never())->method('get');
+		$this->assertSame(400, $this->controller()->forwardGet('attachments/' . self::CIPHER . '/' . self::ATT)->getStatus());
+	}
+
+	public static function badDownloadTokens(): array {
+		return [[null], [''], ['sem-pontos'], ['a.b'], ['a.b.c.d'], ['a.b.c/../x'], ['a.b.c?x=1'], ['a.b.c&token=outro'], [str_repeat('a', 3000) . '.b.c']];
+	}
+
+	public function testAttachmentDownloadErrorFromTheServerStaysJsonAndOversizedResponseIs502(): void {
+		$this->method = 'GET';
+		$this->request->method('getParam')->willReturnCallback(fn (string $k) => $k === 'token' ? self::JWT : null);
+		$this->client->method('get')->willReturnOnConsecutiveCalls($this->upstream(404, '{"message":"x"}'), $this->upstream(200, str_repeat('a', \OCA\Cofre\Service\ProxyPolicy::MAX_ATTACHMENT_BYTES + 1)));
+		$err = $this->controller()->forwardGet('attachments/' . self::CIPHER . '/' . self::ATT);
+		$this->assertSame(404, $err->getStatus()); $this->assertSame('application/json', $this->contentTypeOf($err));
+		$this->assertSame(502, $this->controller()->forwardGet('attachments/' . self::CIPHER . '/' . self::ATT)->getStatus());
 	}
 
 	public function testOversizedBodyIs413(): void {

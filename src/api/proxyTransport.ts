@@ -130,3 +130,41 @@ export const deleteCipher = (t: string, id: string) => write('DELETE', `api/ciph
 export const createFolder = (t: string, body: Json) => write('POST', 'api/folders', t, body)
 export const updateFolder = (t: string, id: string, body: Json) => write('PUT', `api/folders/${id}`, t, body)
 export const deleteFolder = (t: string, id: string) => write('DELETE', `api/folders/${id}`, t)
+
+// ---------------------------------------------------------------------------
+// Anexos. O arquivo viaja CIFRADO; o proxy converte o upload (corpo bruto) no multipart que o Vaultwarden espera.
+
+const authHeader = (accessToken: string) => ({ 'X-Cofre-Authorization': `Bearer ${accessToken}` })
+
+/** Passo 1 do upload: registra o anexo (chave e nome cifrados, tamanho) e recebe o id. */
+export async function createAttachment(accessToken: string, cipherId: string, meta: Json): Promise<{ attachmentId: string }> {
+	const res = await write('POST', `api/ciphers/${cipherId}/attachment/v2`, accessToken, meta)
+	const attachmentId = pick<string>(res, 'attachmentId')
+	if (typeof attachmentId !== 'string' || !attachmentId) throw new Error('Resposta sem id de anexo')
+	return { attachmentId }
+}
+
+/** Passo 2 do upload: o arquivo cifrado como corpo bruto. */
+export async function uploadAttachment(accessToken: string, cipherId: string, attachmentId: string, encrypted: Uint8Array): Promise<void> {
+	await axios.post(url(`api/ciphers/${cipherId}/attachment/${attachmentId}`), encrypted, {
+		headers: { ...base, ...authHeader(accessToken), 'Content-Type': 'application/octet-stream' },
+		maxBodyLength: Infinity,
+		transformRequest: [(d: unknown) => d],
+	})
+}
+
+/** Baixa o arquivo cifrado: pede a URL (com um token curto) e busca o conteúdo pelo proxy. */
+export async function downloadAttachment(accessToken: string, cipherId: string, attachmentId: string): Promise<Uint8Array> {
+	const meta = (await axios.get(url(`api/ciphers/${cipherId}/attachment/${attachmentId}`), { headers: { ...base, ...authHeader(accessToken) } })).data as Record<string, unknown>
+	const link = pick<string>(meta, 'url')
+	// Só o token interessa: o endereço absoluto é o do Vaultwarden e o navegador nunca fala com ele.
+	const token = typeof link === 'string' ? new URL(link, 'http://localhost').searchParams.get('token') : null
+	if (!token) throw new Error('Resposta sem token de download')
+	const res = await axios.get(url(`attachments/${cipherId}/${attachmentId}`), {
+		params: { token }, headers: { ...base, ...authHeader(accessToken) }, responseType: 'arraybuffer',
+	})
+	return new Uint8Array(res.data as ArrayBuffer)
+}
+
+export const deleteAttachment = (accessToken: string, cipherId: string, attachmentId: string) => write('DELETE', `api/ciphers/${cipherId}/attachment/${attachmentId}`, accessToken)
+

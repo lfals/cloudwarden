@@ -70,7 +70,8 @@
 					{{ t('cofre', 'Voltar') }}
 				</NcButton>
 				<CipherDetail v-if="vault.selected" ref="detail" :key="JSON.stringify([vault.selected.id, vault.selected.revisionDate, vault.selected.reprompt])" :cipher="vault.selected" :busy="busy"
-					@edit="editing = { cipher: vault.selected! }" @favorite="toggleFavorite" @trash="trash" @restore="restore" @delete="confirmDelete = true" />
+					@edit="editing = { cipher: vault.selected! }" @favorite="toggleFavorite" @trash="trash" @restore="restore" @delete="confirmDelete = true"
+					@download="downloadAttachment" @add-attachment="addAttachment" @remove-attachment="askRemoveAttachment" />
 				<NcEmptyContent v-else class="vault__placeholder" :name="t('cofre', 'Selecione um item')" />
 			</template>
 		</section>
@@ -78,6 +79,9 @@
 		<ConfirmDialog v-model:open="confirmDelete" :title="t('cofre', 'Excluir definitivamente?')"
 			:message="t('cofre', 'O item “{nome}” será apagado para sempre e não poderá ser recuperado.', { nome: vault.selected?.name ?? '' })"
 			:confirm-label="t('cofre', 'Excluir definitivamente')" @confirm="deleteForever" />
+		<ConfirmDialog v-model:open="confirmAttachment" :title="t('cofre', 'Remover o anexo?')"
+			:message="t('cofre', 'O anexo “{nome}” será apagado para sempre do servidor.', { nome: attachmentTarget?.name ?? '' })"
+			:confirm-label="t('cofre', 'Remover anexo')" @confirm="removeAttachment" />
 		<ConfirmDialog v-model:open="confirmFolder" :title="t('cofre', 'Excluir a pasta?')"
 			:message="t('cofre', 'A pasta “{nome}” será excluída. Os itens dentro dela não são apagados: ficam sem pasta.', { nome: folderTarget?.name ?? '' })"
 			:confirm-label="t('cofre', 'Excluir pasta')" @confirm="deleteFolder" />
@@ -99,7 +103,9 @@ import CipherForm from './CipherForm.vue'
 import ConfirmDialog from './ConfirmDialog.vue'
 import NameDialog from './NameDialog.vue'
 import { typeName } from './labels'
-import { draftFromCipher, type DecryptedCipher } from '../crypto/cipher'
+import { draftFromCipher, type DecryptedAttachment, type DecryptedCipher } from '../crypto/cipher'
+import { MAX_ATTACHMENT_BYTES } from '../crypto/attachment'
+import { saveFile } from '../download'
 import { useSession } from '../stores/session'
 import { VaultLockedError } from '../api/errors'
 import { useVault, type TypeFilter } from '../stores/vault'
@@ -115,6 +121,8 @@ const status = ref('')
 const error = ref('')
 const confirmDelete = ref(false)
 const confirmFolder = ref(false)
+const confirmAttachment = ref(false)
+const attachmentTarget = ref<DecryptedAttachment | null>(null)
 const nameOpen = ref(false)
 const folderTarget = ref<{ id: string; name: string } | null>(null)
 
@@ -214,6 +222,38 @@ async function deleteForever() {
 	const c = vault.selected
 	if (!c?.deletedDate || c.unavailable) return
 	if (await run(() => session.deleteCipherForever(c.id), t('cofre', 'Item excluído definitivamente.'))) await back()
+}
+
+async function downloadAttachment(a: DecryptedAttachment) {
+	const c = vault.selected
+	if (!c) return
+	await run(async () => {
+		const f = await session.downloadAttachment(c.id, a.id)
+		try { saveFile(f.name, f.data) } finally { f.data.fill(0) }
+	}, t('cofre', 'Anexo “{nome}” baixado.', { nome: a.name }))
+}
+async function addAttachment(file: File) {
+	const c = vault.selected
+	if (!c) return
+	if (file.size > MAX_ATTACHMENT_BYTES) {
+		error.value = t('cofre', 'O arquivo é grande demais (máximo de 25 MB)')
+		return
+	}
+	// O Vaultwarden muda a revisão do item ao anexar: o detalhe é recriado, então o foco volta ao título.
+	if (await run(async () => session.addAttachment(c.id, file.name, new Uint8Array(await file.arrayBuffer())), t('cofre', 'Anexo “{nome}” adicionado.', { nome: file.name }))) {
+		await nextTick()
+		detail.value?.focus?.()
+	}
+}
+function askRemoveAttachment(a: DecryptedAttachment) { attachmentTarget.value = a; confirmAttachment.value = true }
+async function removeAttachment() {
+	const c = vault.selected
+	const a = attachmentTarget.value
+	if (!c || !a) return
+	if (await run(() => session.removeAttachment(c.id, a.id), t('cofre', 'Anexo removido.'))) {
+		await nextTick()
+		detail.value?.focus?.()
+	}
 }
 
 function openNewFolder() { folderTarget.value = null; nameOpen.value = true }

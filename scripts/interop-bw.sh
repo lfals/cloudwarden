@@ -37,7 +37,7 @@ bw sync >/dev/null
 $1"
 }
 
-echo "1/4 o app cria o item (reprompt, match de URI, campo oculto, favorito)"
+echo "1/4 o app cria o item (reprompt, match de URI, campo oculto, favorito, anexo)"
 phase create
 
 echo "2/4 o bw CLI lê o item criado pelo app e o edita (nota, senha, campo novo)"
@@ -48,6 +48,13 @@ test "$(jq -r .reprompt <<<"$item")" = "1"
 test "$(jq -r ".login.uris[0].match" <<<"$item")" = "3"
 test "$(jq -r .login.password <<<"$item")" = "senha-do-app"
 test "$(jq -r ".fields | length" <<<"$item")" = "2"
+# O anexo enviado pelo app abre no cliente oficial (a chave do anexo vem cifrada com a chave do item).
+test "$(jq -r ".attachments | map(.fileName) | join(\",\")" <<<"$item")" = "app-anexo.txt"
+bw get attachment app-anexo.txt --itemid "$ID" --output /tmp/app-anexo.txt >/dev/null
+test "$(cat /tmp/app-anexo.txt)" = "anexo criado pelo app"
+printf "anexo criado pelo bw" >/tmp/bw-anexo.txt
+bw create attachment --file /tmp/bw-anexo.txt --itemid "$ID" >/dev/null
+item=$(bw get item "$ID")
 jq ".notes=\"editada pelo bw\" | .login.password=\"senha-do-bw\" | .fields += [{\"name\":\"campo-do-bw\",\"value\":\"bw\",\"type\":0}]" <<<"$item" | bw encode | bw edit item "$ID" >/dev/null
 echo "    bw leu e editou o item"'
 
@@ -66,6 +73,10 @@ test "$(jq -r ".login.uris[0].match" <<<"$item")" = "3"
 test "$(jq -r ".login.uris | length" <<<"$item")" = "2"
 test "$(jq -r ".fields | map(.name) | join(\",\")" <<<"$item")" = "texto,segredo,campo-do-bw"
 test "$(jq -r .favorite <<<"$item")" = "true"
+# Editar o item pelo app não derruba os anexos.
+test "$(jq -r ".attachments | map(.fileName) | sort | join(\",\")" <<<"$item")" = "app-anexo.txt,bw-anexo.txt"
+bw get attachment bw-anexo.txt --itemid "$ID" --output /tmp/again.txt >/dev/null
+test "$(cat /tmp/again.txt)" = "anexo criado pelo bw"
 echo "    bw confirmou todos os campos"'
 
 echo "OK: edições alternadas entre o app e o bw CLI sem perda de campos."

@@ -68,3 +68,24 @@ Capturado com SMTP de teste (Mailpit, `dev/compose.yaml`) e `scripts/dev-enable-
 Com mais de um método, o servidor lista todos em `TwoFactorProviders` e não envia nada sozinho. O app só envia o e-mail automaticamente quando ele é o único
 método suportado; com app autenticador e e-mail, só quando o usuário escolhe "Receber o código por e-mail".
 
+## Anexos (observado no Vaultwarden 1.37.5)
+
+Capturado com `scripts/dev-attachment.mjs` e conferido com o `bw` CLI oficial (`scripts/interop-bw.sh`).
+
+| Passo | Detalhe |
+|---|---|
+| Chave | 64 bytes aleatórios por anexo, cifrados com a chave do item (a do usuário, a da organização, ou `cipher.key`). O nome (`fileName`) também é cifrado com a chave do item |
+| Arquivo cifrado | `[tipo 2][iv 16][mac 32][dados]` (AES-256-CBC + HMAC-SHA256). Anexos antigos sem `key` usam a chave do item direto |
+| Enviar, passo 1 | `POST /api/ciphers/{id}/attachment/v2 {key, fileName, fileSize, adminRequest:false}` → 200 com `attachmentId` (hex de 20 caracteres) |
+| Enviar, passo 2 | `POST /api/ciphers/{id}/attachment/{attachmentId}` em **multipart** (campo `data`) → 200 |
+| Listar | `sync` traz `attachments: [{id, fileName, key, size (texto), sizeName, url}]`; `url` tem um token JWT de 60 s |
+| Baixar | `GET /api/ciphers/{id}/attachment/{attId}` devolve a mesma estrutura com `url` nova; o arquivo vem de `GET /attachments/{cipherId}/{attId}?token=<JWT>` (URL montada com o `DOMAIN` do servidor) |
+| Remover | `DELETE /api/ciphers/{id}/attachment/{attId}` |
+
+No app, o navegador nunca fala com o endereço do Vaultwarden: só o **token** da URL é aproveitado e o arquivo é buscado por `proxy/attachments/{item}/{anexo}?token=`.
+O upload sai do navegador como **corpo bruto** (`application/octet-stream`) porque o PHP não expõe `php://input` em multipart; o proxy monta o multipart
+do Vaultwarden. O limite é de 32 MiB cifrados (25 MB de arquivo em claro).
+
+O `bw` CLI segue a URL de download literalmente (`http://localhost:8222/...`, do `DOMAIN` de dev): `scripts/tls-proxy.mjs` também escuta em 8222 dentro
+do container do `bw`.
+

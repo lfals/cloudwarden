@@ -7,6 +7,7 @@
 //   cleanup    apaga o item
 import { readFileSync, writeFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { cipherKeyOf, decryptAttachmentFile, prepareAttachment } from '../../src/crypto/attachment'
 import { decryptCipher, draftFromCipher, encryptCipherUpdate, encryptNewCipher } from '../../src/crypto/cipher'
 import { connect, type Json } from './helpers'
 
@@ -29,7 +30,16 @@ describe.skipIf(!process.env.COFRE_INTEGRATION || !PHASE)(`interop com o bw CLI 
 		body.reprompt = 1
 		const r = await s.call('POST', '/api/ciphers', body)
 		expect(r.status, JSON.stringify(r.data).slice(0, 300)).toBe(200)
-		writeFileSync(STATE, r.data.id as string)
+		const id = r.data.id as string
+		writeFileSync(STATE, id)
+		// O app também anexa um arquivo (cifrado com a chave do item) que o bw precisa conseguir baixar e abrir.
+		const raw = ((await s.sync()).ciphers as Json[]).find((c) => c.id === id)!
+		const prepared = await prepareAttachment(new TextEncoder().encode('anexo criado pelo app'), 'app-anexo.txt', await cipherKeyOf(raw, s.key))
+		const meta = await s.call('POST', `/api/ciphers/${id}/attachment/v2`, prepared.meta as unknown as Json)
+		expect(meta.status, JSON.stringify(meta.data).slice(0, 200)).toBe(200)
+		const form = new FormData(); form.append('data', new Blob([prepared.file as unknown as BlobPart]), 'attachment')
+		const up = await fetch(`${s.base}/api/ciphers/${id}/attachment/${meta.data.attachmentId as string}`, { method: 'POST', headers: { Authorization: `Bearer ${s.token}` }, body: form })
+		expect(up.status).toBe(200)
 	})
 
 	it('after-bw: o app vê as edições do bw, preserva o resto e edita', async () => {
@@ -47,6 +57,14 @@ describe.skipIf(!process.env.COFRE_INTEGRATION || !PHASE)(`interop com o bw CLI 
 		expect(raw.reprompt).toBe(1)
 		expect(((raw.login as Json).uris as Json[])[0].match).toBe(3)
 		expect(dec.favorite).toBe(true)
+		// Anexos: o do app continua lá e o que o bw enviou se abre com o código do app.
+		expect(dec.attachments!.map((a) => a.name).sort()).toEqual(['app-anexo.txt', 'bw-anexo.txt'])
+		const cipherKey = await cipherKeyOf(raw, s.key)
+		const bwAttachment = (raw.attachments as Json[]).find((a) => a.id === dec.attachments!.find((x) => x.name === 'bw-anexo.txt')!.id)!
+		const info = await s.call('GET', `/api/ciphers/${id}/attachment/${bwAttachment.id as string}`)
+		const token = new URL(info.data.url as string).searchParams.get('token')
+		const file = new Uint8Array(await (await fetch(`${s.base}/attachments/${id}/${bwAttachment.id as string}?token=${token}`)).arrayBuffer())
+		expect(new TextDecoder().decode(await decryptAttachmentFile(bwAttachment, cipherKey, file))).toBe('anexo criado pelo bw')
 		// Agora é a vez do app
 		const d = draftFromCipher(dec)
 		d.name = 'interop-bw (app)'

@@ -73,6 +73,33 @@ final class ProxyPolicyTest extends TestCase {
 		$this->assertNull($this->p->resolve('POST', 'api/two-factor/send-email-login/'));
 	}
 
+	public function testAllowsAttachmentRoutesWithStrictIds(): void {
+		$c = '5bb6c81e-e311-4e14-b508-d81f3f9701b7'; $a = '4e2987a8fd83cc865d52';
+		$this->assertSame("api/ciphers/$c/attachment/v2", $this->p->resolve('POST', "api/ciphers/$c/attachment/v2"));
+		$this->assertSame("api/ciphers/$c/attachment/$a", $this->p->resolve('POST', "api/ciphers/$c/attachment/$a"));
+		$this->assertSame("api/ciphers/$c/attachment/$a", $this->p->resolve('GET', "api/ciphers/$c/attachment/$a"));
+		$this->assertSame("api/ciphers/$c/attachment/$a", $this->p->resolve('DELETE', "api/ciphers/$c/attachment/$a"));
+		$this->assertSame("attachments/$c/$a", $this->p->resolve('GET', "attachments/$c/$a"));
+		foreach ([
+			['PUT', "api/ciphers/$c/attachment/$a"], ['GET', "api/ciphers/$c/attachment/v2"], ['POST', "attachments/$c/$a"],
+			['GET', "attachments/$c/$a/extra"], ['GET', "attachments/não-é-uuid/$a"], ['GET', "attachments/$c/x"],
+			['GET', "attachments/$c/../$a"], ['GET', "api/ciphers/$c/attachment/$a/"], ['DELETE', "api/ciphers/$c/attachment/v2"],
+			['GET', "api/ciphers/$c/attachments"], ['POST', "api/ciphers/$c/attachment/$a/share"], ['GET', "attachments/$c/" . str_repeat('a', 65)],
+		] as [$method, $path]) {
+			$this->assertNull($this->p->resolve($method, $path), "$method $path");
+		}
+	}
+
+	public function testClassifiesRoutesByBodyKind(): void {
+		$c = '5bb6c81e-e311-4e14-b508-d81f3f9701b7'; $a = '4e2987a8fd83cc865d52';
+		$this->assertSame('download', $this->p->kind('GET', "attachments/$c/$a"));
+		$this->assertSame('upload', $this->p->kind('POST', "api/ciphers/$c/attachment/$a"));
+		$this->assertSame('json', $this->p->kind('POST', "api/ciphers/$c/attachment/v2"));
+		$this->assertSame('json', $this->p->kind('GET', "api/ciphers/$c/attachment/$a"));
+		$this->assertSame('json', $this->p->kind('DELETE', "api/ciphers/$c/attachment/$a"));
+		$this->assertSame('json', $this->p->kind('POST', 'identity/connect/token'));
+	}
+
 	#[DataProvider('denied')]
 	public function testDenies(string $method, string $path): void {
 		$this->assertNull($this->p->resolve($method, $path));

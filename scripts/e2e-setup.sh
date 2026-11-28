@@ -35,6 +35,10 @@ fi
 # Organização com coleção e itens (somente leitura no app): conta própria, para as outras manterem 6 itens.
 account e2e-org@exemplo.com pbkdf2
 COFRE_EMAIL=e2e-org@exemplo.com COFRE_PASSWORD="$PW" node scripts/dev-seed-org.mjs "$VW"
+# Anexo no item da organização (os testes baixam e conferem o conteúdo).
+mkdir -p tests/e2e/.fixtures
+printf 'plano da equipe: rotacionar as chaves\n' >tests/e2e/.fixtures/plano-da-equipe.txt
+COFRE_EMAIL=e2e-org@exemplo.com COFRE_PASSWORD="$PW" node scripts/dev-attachment.mjs "Servidor de produção (org)" tests/e2e/.fixtures/plano-da-equipe.txt "$VW" >/dev/null
 
 # 2FA por e-mail: o Vaultwarden precisa do SMTP de teste (Mailpit, no dev/compose.yaml).
 MAILPIT="${COFRE_MAILPIT_URL:-http://localhost:8025}"

@@ -12,6 +12,16 @@ namespace OCA\Cofre\Service;
  */
 final class ProxyPolicy {
 	private const UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
+	/** Id de anexo do Vaultwarden (hexadecimal curto, ex.: "4e2987a8fd83cc865d52"). */
+	private const ATTACHMENT_ID = '[A-Za-z0-9]{8,64}';
+
+	/** Tipos de rota: o corpo e a resposta de anexos são binários e bem maiores que o JSON. */
+	public const KIND_JSON = 'json';
+	/** O navegador manda o arquivo CIFRADO como corpo bruto; o proxy monta o multipart que o Vaultwarden espera. */
+	public const KIND_UPLOAD = 'upload';
+	public const KIND_DOWNLOAD = 'download';
+	/** Tamanho máximo de um anexo (já cifrado), na ida e na volta. */
+	public const MAX_ATTACHMENT_BYTES = 32 * 1024 * 1024;
 
 	/**
 	 * Rotas permitidas por método (regex exata, sem curingas). Cada fase libera só o que usa:
@@ -21,6 +31,7 @@ final class ProxyPolicy {
 	 */
 	private static function routes(): array {
 		$id = self::UUID;
+		$att = self::ATTACHMENT_ID;
 		return [
 			'POST' => [
 				'#^identity/accounts/prelogin$#D',
@@ -29,9 +40,14 @@ final class ProxyPolicy {
 				'#^api/two-factor/send-email-login$#D',
 				'#^api/ciphers$#D',
 				'#^api/folders$#D',
+				// Anexos (Fase 5): metadados, depois o arquivo cifrado (ver KIND_UPLOAD).
+				"#^api/ciphers/$id/attachment/v2$#D",
+				"#^api/ciphers/$id/attachment/$att$#D",
 			],
 			'GET' => [
 				'#^api/sync$#D',
+				"#^api/ciphers/$id/attachment/$att$#D",
+				"#^attachments/$id/$att$#D",
 			],
 			'PUT' => [
 				"#^api/ciphers/$id$#D",
@@ -40,9 +56,28 @@ final class ProxyPolicy {
 			],
 			'DELETE' => [
 				"#^api/ciphers/$id$#D",
+				"#^api/ciphers/$id/attachment/$att$#D",
 				"#^api/folders/$id$#D",
 			],
 		];
+	}
+
+	/** Classifica a rota (já resolvida) pelo tipo de corpo e de resposta. */
+	public function kind(string $method, string $path): string {
+		$method = strtoupper($method);
+		$path = ltrim($path, '/');
+		if ($method === 'GET' && preg_match('#^attachments/#', $path) === 1) {
+			return self::KIND_DOWNLOAD;
+		}
+		if ($method === 'POST' && preg_match('#^api/ciphers/' . self::UUID . '/attachment/' . self::ATTACHMENT_ID . '$#D', $path) === 1) {
+			return self::KIND_UPLOAD;
+		}
+		return self::KIND_JSON;
+	}
+
+	/** Token JWT curto do download de anexo (`?token=`), que o Vaultwarden coloca na URL do anexo. */
+	public function isDownloadToken(string $token): bool {
+		return preg_match('/^[A-Za-z0-9_-]{1,2048}\.[A-Za-z0-9_-]{1,2048}\.[A-Za-z0-9_-]{1,2048}$/D', $token) === 1;
 	}
 
 	/** Cabeçalhos do cliente repassados ao Vaultwarden. */

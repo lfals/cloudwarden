@@ -3,9 +3,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const post = vi.hoisted(() => vi.fn())
-vi.mock('@nextcloud/axios', () => ({ default: { post, get: vi.fn() } }))
+const get = vi.hoisted(() => vi.fn())
+const request = vi.hoisted(() => vi.fn())
+vi.mock('@nextcloud/axios', () => ({ default: { post, get, request } }))
 vi.mock('@nextcloud/router', () => ({ generateUrl: (p: string) => p }))
-import { token, refresh, sendEmailCode, TwoFactorInvalidError, TwoFactorRequiredError } from '../../src/api/proxyTransport'
+import { token, refresh, sendEmailCode, createAttachment, uploadAttachment, downloadAttachment, deleteAttachment, TwoFactorInvalidError, TwoFactorRequiredError } from '../../src/api/proxyTransport'
 
 const httpError = (status: number, data: unknown) => Object.assign(new Error(`HTTP ${status}`), { response: { status, data } })
 // Respostas reais do Vaultwarden 1.37.5 (capturadas no ambiente de dev).
@@ -107,3 +109,51 @@ describe('token()', () => {
 		expect(form.get('grant_type')).toBe('refresh_token'); expect(form.get('refresh_token')).toBe('r1')
 	})
 })
+
+describe('anexos', () => {
+	const C = '5bb6c81e-e311-4e14-b508-d81f3f9701b7'; const A = '4e2987a8fd83cc865d52'
+	beforeEach(() => { post.mockReset(); get.mockReset(); request.mockReset() })
+
+	it('createAttachment envia só metadados cifrados e devolve o id', async () => {
+		request.mockResolvedValue({ data: { attachmentId: A, url: 'x', cipherResponse: {} } })
+		expect(await createAttachment('tok', C, { key: '2.k', fileName: '2.n', fileSize: 10, adminRequest: false })).toEqual({ attachmentId: A })
+		expect(request.mock.calls[0][0]).toMatchObject({ method: 'POST', url: `/apps/cofre/proxy/api/ciphers/${C}/attachment/v2`, data: { fileSize: 10 } })
+		expect(request.mock.calls[0][0].headers['X-Cofre-Authorization']).toBe('Bearer tok')
+	})
+	it('createAttachment sem id na resposta é erro', async () => {
+		request.mockResolvedValue({ data: {} })
+		await expect(createAttachment('tok', C, {})).rejects.toThrow(/id de anexo/)
+	})
+	it('uploadAttachment manda o arquivo cifrado como corpo bruto (octet-stream), sem reinterpretar', async () => {
+		post.mockResolvedValue({ data: '' })
+		const bytes = new Uint8Array([2, 1, 2, 3])
+		await uploadAttachment('tok', C, A, bytes)
+		const [url, body, cfg] = post.mock.calls[0]
+		expect(url).toBe(`/apps/cofre/proxy/api/ciphers/${C}/attachment/${A}`)
+		expect(body).toBe(bytes)
+		expect(cfg.headers['Content-Type']).toBe('application/octet-stream')
+		expect(cfg.transformRequest[0](bytes)).toBe(bytes) // sem serializar para JSON
+		expect(cfg.headers['X-Cofre-Authorization']).toBe('Bearer tok')
+	})
+	it('downloadAttachment usa só o token da URL e busca o arquivo pelo proxy, como binário', async () => {
+		get.mockResolvedValueOnce({ data: { id: A, url: `http://vault.interno:8222/attachments/${C}/${A}?token=a.b.c` } })
+			.mockResolvedValueOnce({ data: new Uint8Array([9, 8, 7]).buffer })
+		const out = await downloadAttachment('tok', C, A)
+		expect(Array.from(out)).toEqual([9, 8, 7])
+		expect(get.mock.calls[0][0]).toBe(`/apps/cofre/proxy/api/ciphers/${C}/attachment/${A}`)
+		expect(get.mock.calls[1][0]).toBe(`/apps/cofre/proxy/attachments/${C}/${A}`)
+		expect(get.mock.calls[1][1]).toMatchObject({ params: { token: 'a.b.c' }, responseType: 'arraybuffer' })
+		expect(JSON.stringify(get.mock.calls)).not.toContain('vault.interno') // o navegador nunca fala com o endereço do Vaultwarden
+	})
+	it('downloadAttachment sem token na resposta é erro e não busca o arquivo', async () => {
+		get.mockResolvedValueOnce({ data: { id: A, url: `http://v/attachments/${C}/${A}` } })
+		await expect(downloadAttachment('tok', C, A)).rejects.toThrow(/token/)
+		expect(get).toHaveBeenCalledTimes(1)
+	})
+	it('deleteAttachment usa DELETE na rota do anexo', async () => {
+		request.mockResolvedValue({ data: '' })
+		await deleteAttachment('tok', C, A)
+		expect(request.mock.calls[0][0]).toMatchObject({ method: 'DELETE', url: `/apps/cofre/proxy/api/ciphers/${C}/attachment/${A}` })
+	})
+})
+

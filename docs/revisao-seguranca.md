@@ -35,6 +35,7 @@ Data: 2026-11-28. Revisão feita pelo próprio autor com ajuda de ferramentas au
 | Segredos no navegador | Tokens e chaves só em memória (Pinia); nada de senha mestra, token ou chave em `localStorage`/`sessionStorage`/cookies (só o identificador de dispositivo) | busca em `src/` por `localStorage`, `sessionStorage`, `indexedDB`, `document.cookie` |
 | Injeção | Nenhum `v-html`, `innerHTML`, `eval` ou `new Function` em `src/` | ESLint e greps |
 | Bloqueio | Prazo absoluto de 15 min, aba oculta, botão e logout; bloquear aborta login e salvamento em andamento e zera tokens | testes unitários e E2E (relógio simulado) |
+| Anexos | Cinco rotas novas na allowlist, todas com UUID e id de anexo estritos (`[A-Za-z0-9]{8,64}`); o upload aceita até 32 MiB só na rota do arquivo (o resto continua em 1 MiB) e vira multipart no proxy; o download só repassa um `token` com formato de JWT (caracteres, tamanho e três partes) e devolve `application/octet-stream` + `nosniff` + `no-store`; resposta acima do limite vira 502; a chave de cada anexo é aleatória e só existe cifrada no servidor; o MAC é verificado antes de entregar o arquivo | `ProxyPolicyTest`, `ProxyControllerTest`, `attachment.spec.ts`, `session-attachments.spec.ts`, integração real, `bw` CLI e E2E |
 | 2FA por e-mail / dispositivo lembrado | A rota pública `send-email-login` é a única de 2FA na allowlist (as de ligar/desligar 2FA continuam fora); o token de "lembrar" só é guardado se o usuário marcar a opção, é apagado quando o servidor o recusa e não substitui a senha mestra; erros do servidor com IP não chegam à tela | `ProxyPolicyTest`, `session.spec.ts`, `transport.spec.ts`, E2E |
 | Servidor hostil | Parâmetros de KDF validados (piso e teto), EncString tipo 7 recusada antes de qualquer decifragem, chave de usuário ≠ 64 bytes recusada, MAC verificado com `crypto.subtle.verify` | `crypto.spec.ts`, `kdf` |
 
@@ -73,6 +74,9 @@ Data: 2026-11-28. Revisão feita pelo próprio autor com ajuda de ferramentas au
   exportável (os bytes em claro são zerados logo depois) e as chaves das organizações ficam só em memória e são zeradas ao bloquear. Itens de
   organização nunca são regravados: sem essa trava, editar um deles o recifraria com a chave do usuário e o tornaria ilegível para a equipe
   (`session-org.spec.ts` prova que nenhuma chamada de escrita sai).
+- **Anexos passam inteiros pela memória do PHP e do navegador.** O proxy lê o corpo e a resposta de uma vez (até 32 MiB), e o navegador mantém o arquivo
+  em claro em memória até entregá-lo; depois ele é zerado. Isso limita o tamanho útil (25 MB) e deixa o upload dependente de `post_max_size`.
+  O arquivo baixado vai para a pasta de downloads do usuário **em claro**, fora do controle do app.
 - **Chaves em memória não podem ser zeradas com garantia em JavaScript.** A mitigação é o bloqueio automático e o descarte das referências.
 - **Avisos do `npm audit` (minimatch/webdav, moderados):** vêm de dependências transitivas do `@nextcloud/vue` usadas pelo seletor de arquivos
   e pelo WebDAV, que o Cofre não importa. O "conserto" sugerido pelo npm é um downgrade absurdo (`@nextcloud/vue@4`), por isso não foi aplicado.

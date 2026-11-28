@@ -74,20 +74,36 @@ class ProxyController extends Controller {
 				$headers[$h] = $v;
 			}
 		}
+		$kind = $this->policy->kind($method, $upstreamPath);
+		$isAttachment = $kind !== ProxyPolicy::KIND_JSON;
 		$options = [
 			'headers' => $this->policy->upstreamHeaders($headers) + $this->clientIpHeaders(),
 			'allow_redirects' => false,
-			'timeout' => 15,
+			'timeout' => $isAttachment ? 120 : 15,
 			'nextcloud' => ['allow_local_address' => true], // só neste cliente, URL definida pelo admin (D8)
 		];
 		if ($method === 'POST' || $method === 'PUT') {
-			$body = $this->readBody();
-			if ($body === false || strlen($body) > self::MAX_BODY) {
+			$maxBody = $kind === ProxyPolicy::KIND_UPLOAD ? ProxyPolicy::MAX_ATTACHMENT_BYTES : self::MAX_BODY;
+			$body = $this->readBody($maxBody);
+			if ($body === false || strlen($body) > $maxBody) {
 				return new DataDisplayResponse('', Http::STATUS_REQUEST_ENTITY_TOO_LARGE);
 			}
-			$options['body'] = $body;
+			if ($kind === ProxyPolicy::KIND_UPLOAD) {
+				// O Vaultwarden espera multipart (campo `data`); o navegador manda o arquivo cifrado como corpo bruto.
+				$options['headers'] = array_filter($options['headers'], static fn (string $name): bool => strtolower($name) !== 'content-type', ARRAY_FILTER_USE_KEY);
+				$options['multipart'] = [['name' => 'data', 'contents' => $body, 'filename' => 'attachment']];
+			} else {
+				$options['body'] = $body;
+			}
 		}
 		$query = $this->request->getParam('excludeDomains') !== null ? '?excludeDomains=true' : '';
+		if ($kind === ProxyPolicy::KIND_DOWNLOAD) {
+			$token = $this->request->getParam('token');
+			if (!is_string($token) || !$this->policy->isDownloadToken($token)) {
+				return new DataDisplayResponse('', Http::STATUS_BAD_REQUEST);
+			}
+			$query = '?token=' . $token;
+		}
 		try {
 			$client = $this->clients->newClient();
 			$target = $base . '/' . $upstreamPath;
@@ -107,8 +123,12 @@ class ProxyController extends Controller {
 				return new DataDisplayResponse('', Http::STATUS_BAD_GATEWAY);
 			}
 		}
+		if ($kind === ProxyPolicy::KIND_DOWNLOAD && strlen($content) > ProxyPolicy::MAX_ATTACHMENT_BYTES) {
+			return new DataDisplayResponse('', Http::STATUS_BAD_GATEWAY); // um servidor com defeito não pode estourar a memória do PHP
+		}
 		$response = new DataDisplayResponse($content, $this->validStatus($status));
-		$response->addHeader('Content-Type', 'application/json');
+		$binary = $kind === ProxyPolicy::KIND_DOWNLOAD && $status >= 200 && $status < 300;
+		$response->addHeader('Content-Type', $binary ? 'application/octet-stream' : 'application/json');
 		$response->addHeader('X-Content-Type-Options', 'nosniff');
 		$response->addHeader('Cache-Control', 'no-store');
 		return $response;
@@ -141,7 +161,7 @@ class ProxyController extends Controller {
 	}
 
 	/** Corpo bruto da requisição (o form-urlencoded do /connect/token não pode passar pelos parâmetros do IRequest). */
-	protected function readBody(): string|false {
-		return file_get_contents('php://input', false, null, 0, self::MAX_BODY + 1);
+	protected function readBody(int $max = self::MAX_BODY): string|false {
+		return file_get_contents('php://input', false, null, 0, $max + 1);
 	}
 }

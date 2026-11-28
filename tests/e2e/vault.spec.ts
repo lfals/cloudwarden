@@ -168,6 +168,60 @@ test.describe('itens de organização', () => {
 	})
 })
 
+test.describe('anexos', () => {
+	test('anexar, baixar com o conteúdo original e remover (pelo proxy do Nextcloud)', async ({ page }) => {
+		const content = Buffer.concat([Buffer.from('relatório ção ü\n'), Buffer.from(Array.from({ length: 300_000 }, (_, i) => i % 256))])
+		await unlock(page, ACCOUNTS.pbkdf2.email)
+		await itemButton(page, 'Sem TOTP').click()
+		await expect(page.getByRole('heading', { name: 'Anexos' })).toBeVisible()
+
+		// Anexar: o arquivo é cifrado no navegador e viaja como corpo bruto até o proxy.
+		await page.locator('input[type=file]').setInputFiles({ name: 'relatório.bin', mimeType: 'application/octet-stream', buffer: content })
+		await expect(page.getByText('Anexo “relatório.bin” adicionado.')).toBeVisible({ timeout: 30_000 })
+		await expect(page.getByText('relatório.bin', { exact: true })).toBeVisible()
+		expect((await axe(page).analyze()).violations, 'detalhe com anexo').toEqual([])
+
+		// Baixar: o navegador recebe o arquivo decifrado, idêntico ao original.
+		const downloadPromise = page.waitForEvent('download')
+		await page.getByRole('button', { name: 'Baixar relatório.bin' }).click()
+		const download = await downloadPromise
+		expect(download.suggestedFilename()).toBe('relatório.bin')
+		const received = await (await import('node:fs/promises')).readFile(await download.path())
+		expect(received.equals(content)).toBe(true)
+
+		// Remover, com confirmação.
+		await page.getByRole('button', { name: 'Remover anexo relatório.bin' }).click()
+		await page.getByRole('dialog').getByRole('button', { name: 'Remover anexo', exact: true }).click()
+		await expect(page.getByText('Anexo removido.')).toBeVisible()
+		await expect(page.getByText('relatório.bin', { exact: true })).toHaveCount(0)
+	})
+
+	test('item de organização: baixa o anexo (chave da organização), sem anexar nem remover', async ({ page }) => {
+		await unlock(page, ACCOUNTS.organization.email)
+		await itemButton(page, 'Servidor de produção (org)').click()
+		await expect(page.getByRole('heading', { name: 'Anexos' })).toBeVisible()
+		await expect(page.getByText('plano-da-equipe.txt', { exact: true })).toBeVisible()
+		await expect(page.getByRole('button', { name: 'Adicionar anexo' })).toHaveCount(0)
+		await expect(page.getByRole('button', { name: /^Remover anexo/ })).toHaveCount(0)
+
+		const downloadPromise = page.waitForEvent('download')
+		await page.getByRole('button', { name: 'Baixar plano-da-equipe.txt' }).click()
+		const download = await downloadPromise
+		expect(download.suggestedFilename()).toBe('plano-da-equipe.txt')
+		expect(await (await import('node:fs/promises')).readFile(await download.path(), 'utf8')).toBe('plano da equipe: rotacionar as chaves\n')
+	})
+
+	test('arquivo acima de 25 MB é recusado no navegador, sem enviar nada', async ({ page }) => {
+		let uploads = 0
+		await page.route('**/attachment/**', (route) => { if (route.request().method() === 'POST') uploads++; return route.continue() })
+		await unlock(page, ACCOUNTS.pbkdf2.email)
+		await itemButton(page, 'Sem TOTP').click()
+		await page.locator('input[type=file]').setInputFiles({ name: 'grande.bin', mimeType: 'application/octet-stream', buffer: Buffer.alloc(26 * 1024 * 1024) })
+		await expect(page.getByText('O arquivo é grande demais (máximo de 25 MB)')).toBeVisible()
+		expect(uploads).toBe(0)
+	})
+})
+
 test.describe('refresh do token', () => {
 	test('access token perto de expirar é renovado com o refresh token no servidor real', async ({ page }) => {
 		// O Vaultwarden emite tokens de 2 h. Só o `expires_in` do login é reduzido (120 s); o refresh e todo o resto

@@ -22,6 +22,7 @@ Cliente oficial usado como referência de escrita: `bw` CLI (npm, versão mais r
 | **Auto-lock** | E2E com relógio simulado: 15 min de inatividade voltam à tela de desbloqueio; testes unitários cobrem aba oculta, prazo absoluto e atividade | passou |
 | Senha mestra errada | E2E: mensagem "E-mail ou senha mestra incorretos." e cofre continua bloqueado | passou |
 | **Itens de organização** (leitura) | integração real (`organization.spec.ts`) e E2E: chave da organização (RSA-OAEP SHA-1), itens, campos, coleção; lista com a organização, filtro, copiar senha, sem ações de escrita | passou |
+| **Anexos** (enviar, listar, baixar, decifrar, remover) | integração real (700 KB binários), `bw` CLI oficial (baixa o anexo do app, o app abre o do `bw`, e a edição não derruba anexos) e E2E pelo proxy do Nextcloud, inclusive em item de organização | passou |
 | Acessibilidade | E2E com axe em desbloqueio, lista, detalhe e formulário | 0 violações do app |
 
 Fase 2 (já exercitada junto): criar/editar/lixeira/restaurar/excluir pela interface (E2E) e por API real (integração),
@@ -32,7 +33,7 @@ interop de escrita com o `bw` CLI (`scripts/interop-bw.sh`) e restauração de b
 ```sh
 docker compose -f dev/compose.yaml up -d
 npm run e2e:setup                                   # contas e seed
-COFRE_E2E_CHANNEL=chrome npm run e2e                # 15 testes
+COFRE_E2E_CHANNEL=chrome npm run e2e                # 18 testes
 for conta in teste@exemplo.com e2e-pbkdf2@exemplo.com e2e-argon@exemplo.com; do
   COFRE_INTEGRATION=1 COFRE_EMAIL=$conta COFRE_PASSWORD=... npx vitest run tests/integration/vaultwarden.spec.ts
 done
@@ -44,6 +45,7 @@ done
   login: o Vaultwarden não deixa configurar os 2 h. Um token real de 2 h não foi esperado até vencer; a única coisa simulada é o `expires_in`.
 - 2FA suportado: **app autenticador** e **e-mail** (com "lembrar este dispositivo"), ambos exercitados contra o Vaultwarden real (E2E, SMTP de teste).
   Duo, Yubikey e WebAuthn não são suportados.
+- **Anexos**: até 25 MB, carregados inteiros em memória; itens de organização só permitem baixar.
 - Contas V2 (EncString tipo 7) são recusadas com mensagem; não há fixture de um servidor V2 real.
 - Testado apenas contra o Vaultwarden 1.37.5 de dev. Confirmar a versão do servidor de produção (issue 6) antes de usar.
 - **Itens de organização** são lidos e decifrados (chave da organização por RSA-OAEP, itens e coleções), mas ficam **somente leitura**: editar,

@@ -12,3 +12,4 @@ tests/e2e/.email-2fa-enabled
 test-results/
 playwright-report/
 tests/e2e/.auth.json
+tests/e2e/.fixtures/
