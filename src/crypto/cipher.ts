@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Luis Amorim
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { sha256 } from '@noble/hashes/sha2.js'
 import { pick } from '../api/endpoints'
 import { parseEncString } from './encString'
 import { decrypt, symKeyFromBytes, type SymKey } from './symmetric'
@@ -19,10 +20,14 @@ export interface DecryptedCipher {
 	deletedDate: string | null
 	/** Item não decifrável nesta versão (organização, tipo desconhecido, erro). Nunca é regravado. */
 	unavailable?: string
-	login?: { username: string; password: string; totp: string; uris: string[] }
+	login?: { username: string; password: string; totp: string; uris: string[]; /** Posição de cada URI exibida no item original do servidor (URIs vazias são puladas). */ uriRawIndexes: number[] }
 	card?: Record<string, string>
 	identity?: Record<string, string>
 	fields: DecryptedField[]
+	/** 1 = pede a senha mestra de novo para ver/copiar/editar (reprompt). */
+	reprompt: number
+	/** Revisão do servidor com que este item foi lido (base de uma edição). */
+	revisionDate: string | null
 }
 
 const td = new TextDecoder()
@@ -46,7 +51,7 @@ const IDENTITY = ['title', 'firstName', 'middleName', 'lastName', 'email', 'phon
 export async function decryptCipher(raw: Raw, userKey: SymKey): Promise<DecryptedCipher> {
 	const id = String(pick(raw, 'id') ?? '')
 	const type = Number(pick(raw, 'type'))
-	const base = { id, type, folderId: (pick<string | null>(raw, 'folderId') ?? null) as string | null, favorite: Boolean(pick(raw, 'favorite')), deletedDate: (pick<string | null>(raw, 'deletedDate') ?? null) as string | null, fields: [] as DecryptedField[] }
+	const base = { id, type, folderId: (pick<string | null>(raw, 'folderId') ?? null) as string | null, favorite: Boolean(pick(raw, 'favorite')), deletedDate: (pick<string | null>(raw, 'deletedDate') ?? null) as string | null, reprompt: Number(pick(raw, 'reprompt') ?? 0), revisionDate: (pick<string | null>(raw, 'revisionDate') ?? null) as string | null, fields: [] as DecryptedField[] }
 	const unavailable = (why: string): DecryptedCipher => ({ ...base, name: '(indisponível)', notes: '', unavailable: why })
 
 	if (pick(raw, 'organizationId')) return unavailable('Item de organização (suporte na Fase 4)')
@@ -67,8 +72,10 @@ export async function decryptCipher(raw: Raw, userKey: SymKey): Promise<Decrypte
 		if (type === CipherType.Login) {
 			const l = (pick<Raw>(raw, 'login') ?? {}) as Raw
 			const uris: string[] = []
-			for (const u of (pick<Raw[]>(l, 'uris') ?? [])) { const v = await str(pick(u, 'uri'), key); if (v) uris.push(v) }
-			out.login = { username: await str(pick(l, 'username'), key), password: await str(pick(l, 'password'), key), totp: await str(pick(l, 'totp'), key), uris }
+			const uriRawIndexes: number[] = []
+			const rawUris = pick<Raw[]>(l, 'uris') ?? []
+			for (let i = 0; i < rawUris.length; i++) { const v = await str(pick(rawUris[i], 'uri'), key); if (v) { uris.push(v); uriRawIndexes.push(i) } }
+			out.login = { username: await str(pick(l, 'username'), key), password: await str(pick(l, 'password'), key), totp: await str(pick(l, 'totp'), key), uris, uriRawIndexes }
 		} else if (type === CipherType.Card) {
 			out.card = await strings(pick<Raw>(raw, 'card'), CARD, key)
 		} else if (type === CipherType.Identity) {

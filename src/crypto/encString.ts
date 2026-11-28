@@ -13,7 +13,12 @@ export interface EncString {
 }
 
 const b64 = (s: string): Uint8Array => Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
-export const toB64 = (b: Uint8Array): string => btoa(String.fromCharCode(...b))
+/** Base64 em blocos: `String.fromCharCode(...b)` estoura a pilha com ~100 KB (notas grandes). */
+export function toB64(b: Uint8Array): string {
+	let bin = ''
+	for (let i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode(...b.subarray(i, i + 0x8000))
+	return btoa(bin)
+}
 
 /** Faz o parse de "2.iv|ct|mac" (tipos 0 e 2). Outros tipos geram erro claro. */
 export function parseEncString(s: string): EncString {
