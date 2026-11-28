@@ -82,9 +82,9 @@ jobs:
       - name: Habilitar e configurar o app
         run: |
           occ() { docker exec -u www-data dev-nextcloud-1 php occ "$@"; }
-          occ app:enable cofre
+          occ app:enable cloudwarden
           occ config:system:set debug --value=true --type=boolean
-          occ config:app:set cofre server_url --value=http://vw-dev:80
+          occ config:app:set cloudwarden server_url --value=http://vw-dev:80
       - run: scripts/e2e-setup.sh
       - run: npx playwright install --with-deps chromium
       - run: npx playwright test

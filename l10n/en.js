@@ -1,7 +1,6 @@
 OC.L10N.register(
-	"cofre",
+	"cloudwarden",
 	{
-		"Cofre": "Cofre",
 		"Informe sua senha mestra para desbloquear.": "Enter your master password to unlock.",
 		"E-mail": "Email",
 		"Senha mestra": "Master password",
@@ -207,6 +206,7 @@ OC.L10N.register(
 		"Anexo “{nome}” baixado.": "Attachment “{nome}” downloaded.",
 		"Anexo “{nome}” adicionado.": "Attachment “{nome}” added.",
 		"Anexo removido.": "Attachment removed.",
+		"Cloudwarden": "Cloudwarden",
 		"_Expira em %n segundo_::_Expira em %n segundos_": [
 			"Expires in %n second",
 			"Expires in %n seconds"

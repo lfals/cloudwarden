@@ -4,10 +4,10 @@ declare(strict_types=1);
 // SPDX-FileCopyrightText: 2026 Luis Amorim
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Cofre\Tests\Unit;
+namespace OCA\Cloudwarden\Tests\Unit;
 
-use OCA\Cofre\Controller\SettingsController;
-use OCA\Cofre\Service\ProxyPolicy;
+use OCA\Cloudwarden\Controller\SettingsController;
+use OCA\Cloudwarden\Service\ProxyPolicy;
 use OCP\IAppConfig;
 use OCP\IConfig;
 use OCP\IRequest;
@@ -39,7 +39,7 @@ final class SettingsControllerTest extends TestCase {
 
 	public function testSavesNormalizedHttpsUrl(): void {
 		$c = $this->controller();
-		$this->appConfig->expects($this->once())->method('setValueString')->with('cofre', 'server_url', 'https://vault.ts.net');
+		$this->appConfig->expects($this->once())->method('setValueString')->with('cloudwarden', 'server_url', 'https://vault.ts.net');
 		$res = $c->setServerUrl('  https://vault.ts.net/  ');
 		$this->assertSame(200, $res->getStatus());
 		$this->assertSame(['serverUrl' => 'https://vault.ts.net'], $res->getData());
@@ -61,13 +61,13 @@ final class SettingsControllerTest extends TestCase {
 	public function testHttpOnlyInDebug(): void {
 		$this->debug = true;
 		$c = $this->controller();
-		$this->appConfig->expects($this->once())->method('setValueString')->with('cofre', 'server_url', 'http://vw-dev:80');
+		$this->appConfig->expects($this->once())->method('setValueString')->with('cloudwarden', 'server_url', 'http://vw-dev:80');
 		$this->assertSame(200, $c->setServerUrl('http://vw-dev:80')->getStatus());
 	}
 
 	public function testEmptyClearsTheSetting(): void {
 		$c = $this->controller();
-		$this->appConfig->expects($this->once())->method('deleteKey')->with('cofre', 'server_url');
+		$this->appConfig->expects($this->once())->method('deleteKey')->with('cloudwarden', 'server_url');
 		$this->assertSame(['serverUrl' => ''], $c->setServerUrl('   ')->getData());
 	}
 

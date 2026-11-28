@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Luis Amorim
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Anexa um arquivo CIFRADO a um item de DEV (pessoal ou de organização) (como os clientes oficiais) e imprime as respostas reais do servidor.
-// Uso: COFRE_EMAIL=a@b.c COFRE_PASSWORD='senha' node scripts/dev-attachment.mjs "Nome do item" arquivo.txt [http://localhost:8222]
+// Uso: CLOUDWARDEN_EMAIL=a@b.c CLOUDWARDEN_PASSWORD='senha' node scripts/dev-attachment.mjs "Nome do item" arquivo.txt [http://localhost:8222]
 // Só para dev, com dados fictícios.
 import crypto, { argon2Sync } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -9,9 +9,9 @@ import { basename } from 'node:path'
 
 const [itemName, file, baseArg] = process.argv.slice(2)
 const base = baseArg ?? 'http://localhost:8222'
-const email = (process.env.COFRE_EMAIL ?? '').trim().toLowerCase()
-const pw = process.env.COFRE_PASSWORD ?? ''
-if (!email || !pw || !itemName || !file) { console.error('Uso: COFRE_EMAIL=… COFRE_PASSWORD=… node scripts/dev-attachment.mjs "Nome do item" arquivo'); process.exit(1) }
+const email = (process.env.CLOUDWARDEN_EMAIL ?? '').trim().toLowerCase()
+const pw = process.env.CLOUDWARDEN_PASSWORD ?? ''
+if (!email || !pw || !itemName || !file) { console.error('Uso: CLOUDWARDEN_EMAIL=… CLOUDWARDEN_PASSWORD=… node scripts/dev-attachment.mjs "Nome do item" arquivo'); process.exit(1) }
 
 const H = { 'Bitwarden-Client-Version': '2026.10.1', 'Bitwarden-Client-Name': 'web', 'Device-Type': '14' }
 const call = async (u, o) => { const r = await fetch(u, o); const t = await r.text(); let j; try { j = JSON.parse(t) } catch { j = t } return { ok: r.ok, status: r.status, data: j } }

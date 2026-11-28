@@ -1,14 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Luis Amorim
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Anexos contra o Vaultwarden REAL, com o código de criptografia do app.
-//   COFRE_INTEGRATION=1 COFRE_EMAIL=… COFRE_PASSWORD=… npx vitest run tests/integration/attachments.spec.ts
+//   CLOUDWARDEN_INTEGRATION=1 CLOUDWARDEN_EMAIL=… CLOUDWARDEN_PASSWORD=… npx vitest run tests/integration/attachments.spec.ts
 import { randomBytes } from 'node:crypto'
 import { afterAll, describe, expect, it } from 'vitest'
 import { cipherKeyOf, decryptAttachmentFile, prepareAttachment } from '../../src/crypto/attachment'
 import { decryptCipher, encryptNewCipher } from '../../src/crypto/cipher'
 import { connect, type Json, type Session } from './helpers'
 
-describe.skipIf(!process.env.COFRE_INTEGRATION)('anexos no Vaultwarden real', () => {
+describe.skipIf(!process.env.CLOUDWARDEN_INTEGRATION)('anexos no Vaultwarden real', () => {
 	let s: Session
 	const created: string[] = []
 	afterAll(async () => { for (const id of created) await s.call('DELETE', `/api/ciphers/${id}`) })
@@ -16,7 +16,7 @@ describe.skipIf(!process.env.COFRE_INTEGRATION)('anexos no Vaultwarden real', ()
 	const itemFromSync = async (id: string) => ((await s.sync()).ciphers as Json[]).find((c) => c.id === id)!
 
 	it('anexar (2 etapas), listar, baixar, decifrar e remover — com arquivo binário de 700 KB', async () => {
-		s = await connect(process.env.COFRE_BASE ?? 'http://localhost:8222', process.env.COFRE_EMAIL ?? '', process.env.COFRE_PASSWORD ?? '', 'anexos')
+		s = await connect(process.env.CLOUDWARDEN_BASE ?? 'http://localhost:8222', process.env.CLOUDWARDEN_EMAIL ?? '', process.env.CLOUDWARDEN_PASSWORD ?? '', 'anexos')
 		const item = await s.call('POST', '/api/ciphers', await encryptNewCipher({ type: 2, name: 'interop-anexo', notes: '', favorite: false, folderId: null, fields: [] }, s.key, s.userId))
 		expect(item.status, JSON.stringify(item.data).slice(0, 200)).toBe(200)
 		const id = item.data.id as string; created.push(id)

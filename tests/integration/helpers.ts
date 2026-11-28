@@ -26,7 +26,7 @@ export interface Session {
 /** Faz prelogin, deriva a master key (PBKDF2 ou Argon2id), obtém o token e decifra a chave do usuário. */
 export async function connect(base: string, emailRaw: string, password: string, deviceName = 'interop'): Promise<Session> {
 	const email = emailRaw.trim().toLowerCase()
-	if (!email || !password) throw new Error('defina COFRE_EMAIL e COFRE_PASSWORD')
+	if (!email || !password) throw new Error('defina CLOUDWARDEN_EMAIL e CLOUDWARDEN_PASSWORD')
 	const pre = await (await fetch(`${base}/identity/accounts/prelogin`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email }) })).json() as Json
 	const mk = pre.kdf === 1
 		? argon2Sync('argon2id', { message: Buffer.from(password), nonce: createHash('sha256').update(email).digest(), parallelism: pre.kdfParallelism as number, tagLength: 32, memory: (pre.kdfMemory as number) * 1024, passes: pre.kdfIterations as number })

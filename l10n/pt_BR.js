@@ -1,7 +1,7 @@
 OC.L10N.register(
-	"cofre",
+	"cloudwarden",
 	{
-		"Cofre": "Cofre",
+		"Cloudwarden": "Cloudwarden",
 		"Informe sua senha mestra para desbloquear.": "Informe sua senha mestra para desbloquear.",
 		"E-mail": "E-mail",
 		"Senha mestra": "Senha mestra",

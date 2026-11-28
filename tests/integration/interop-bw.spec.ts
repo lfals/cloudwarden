@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Luis Amorim
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Issue 22: alterna edições entre o app (este código) e o cliente oficial `bw` CLI. Fases, dirigidas por
-// scripts/interop-bw.sh via COFRE_PHASE e COFRE_STATE_FILE:
+// scripts/interop-bw.sh via CLOUDWARDEN_PHASE e CLOUDWARDEN_STATE_FILE:
 //   create     o app cria um item com campos que ele não edita (reprompt, match de URI, campo booleano)
 //   after-bw   o `bw` editou; o app confere as edições do bw e os campos preservados, e então edita
 //   cleanup    apaga o item
@@ -11,11 +11,11 @@ import { cipherKeyOf, decryptAttachmentFile, prepareAttachment } from '../../src
 import { decryptCipher, draftFromCipher, encryptCipherUpdate, encryptNewCipher } from '../../src/crypto/cipher'
 import { connect, type Json } from './helpers'
 
-const PHASE = process.env.COFRE_PHASE
-const STATE = process.env.COFRE_STATE_FILE ?? ''
-const session = () => connect(process.env.COFRE_BASE ?? 'http://localhost:8222', process.env.COFRE_EMAIL ?? '', process.env.COFRE_PASSWORD ?? '', 'interop-bw')
+const PHASE = process.env.CLOUDWARDEN_PHASE
+const STATE = process.env.CLOUDWARDEN_STATE_FILE ?? ''
+const session = () => connect(process.env.CLOUDWARDEN_BASE ?? 'http://localhost:8222', process.env.CLOUDWARDEN_EMAIL ?? '', process.env.CLOUDWARDEN_PASSWORD ?? '', 'interop-bw')
 
-describe.skipIf(!process.env.COFRE_INTEGRATION || !PHASE)(`interop com o bw CLI (${PHASE})`, () => {
+describe.skipIf(!process.env.CLOUDWARDEN_INTEGRATION || !PHASE)(`interop com o bw CLI (${PHASE})`, () => {
 	it('create: o app cria o item', async () => {
 		if (PHASE !== 'create') return
 		const s = await session()

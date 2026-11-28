@@ -14,7 +14,7 @@ export const ACCOUNTS = {
 	organization: { email: 'e2e-org@exemplo.com' },
 }
 
-const MAILPIT = process.env.COFRE_MAILPIT_URL ?? 'http://localhost:8025'
+const MAILPIT = process.env.CLOUDWARDEN_MAILPIT_URL ?? 'http://localhost:8025'
 
 /** Quantos e-mails há na caixa de entrada do Mailpit (SMTP de teste do dev/compose.yaml). */
 export async function mailCount(): Promise<number> {
@@ -51,7 +51,7 @@ export function totpCodes(secret: string): string[] {
 
 /** Abre o app (a sessão do Nextcloud vem do storageState do global setup). */
 export async function openApp(page: Page): Promise<void> {
-	await page.goto('/index.php/apps/cofre/')
+	await page.goto('/index.php/apps/cloudwarden/')
 	await expect(page.getByLabel('Senha mestra')).toBeVisible()
 }
 

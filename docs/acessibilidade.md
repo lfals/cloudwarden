@@ -9,12 +9,12 @@ com o axe-core (`devDependency`) e verificação manual de teclado.
 
 ## Como repetir a auditoria automática
 
-1. `npm run build` e abra `http://localhost:8180/index.php/apps/cofre/`; desbloqueie a conta de teste.
+1. `npm run build` e abra `http://localhost:8180/index.php/apps/cloudwarden/`; desbloqueie a conta de teste.
 2. No console da página, injete o axe pelo próprio origin (o CSP só aceita scripts do `self`):
 
    ```js
    const s = document.createElement('script')
-   s.src = '/custom_apps/cofre/node_modules/axe-core/axe.min.js'
+   s.src = '/custom_apps/cloudwarden/node_modules/axe-core/axe.min.js'
    s.nonce = document.querySelector('script[nonce]').nonce
    s.onload = async () => console.table((await axe.run(document.body, {
      runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'],
@@ -25,8 +25,8 @@ com o axe-core (`devDependency`) e verificação manual de teclado.
 3. Repita em cada estado da tabela abaixo. A regra `region` e o `#unified-search-trigger` são do
    núcleo do Nextcloud, não do app, e ficam fora do escopo.
 
-O `cofre-main.mjs` fica em cache do navegador: depois de um build, force
-`fetch(url, { cache: 'reload' })` nos arquivos de `custom_apps/cofre/js/` e recarregue.
+O `cloudwarden-main.mjs` fica em cache do navegador: depois de um build, force
+`fetch(url, { cache: 'reload' })` nos arquivos de `custom_apps/cloudwarden/js/` e recarregue.
 
 ## Resultado (axe, desktop 1280 px)
 

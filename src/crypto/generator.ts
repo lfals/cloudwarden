@@ -39,7 +39,7 @@ export function randomInt(max: number, source: (a: Uint32Array<ArrayBuffer>) => 
 
 function pool(o: PasswordOptions): string[] {
 	const sets = (['lower', 'upper', 'digits', 'symbols'] as const).filter((k) => o[k]).map((k) => (o.avoidAmbiguous ? SETS[k].replace(AMBIGUOUS, '') : SETS[k]))
-	if (sets.length === 0) throw new Error(t('cofre', 'Escolha ao menos um tipo de caractere'))
+	if (sets.length === 0) throw new Error(t('cloudwarden', 'Escolha ao menos um tipo de caractere'))
 	return sets
 }
 

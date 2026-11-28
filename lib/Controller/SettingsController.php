@@ -4,10 +4,10 @@ declare(strict_types=1);
 // SPDX-FileCopyrightText: 2026 Luis Amorim
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Cofre\Controller;
+namespace OCA\Cloudwarden\Controller;
 
-use OCA\Cofre\AppInfo\Application;
-use OCA\Cofre\Service\ProxyPolicy;
+use OCA\Cloudwarden\AppInfo\Application;
+use OCA\Cloudwarden\Service\ProxyPolicy;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\PasswordConfirmationRequired;
@@ -55,7 +55,7 @@ class SettingsController extends Controller {
 	}
 
 	private function audit(string $old, string $new): void {
-		$this->logger->warning('Cofre: URL do servidor Vaultwarden alterada', [
+		$this->logger->warning('Cloudwarden: URL do servidor Vaultwarden alterada', [
 			'app' => Application::APP_ID,
 			'user' => $this->userSession->getUser()?->getUID() ?? 'desconhecido',
 			'old' => $old,

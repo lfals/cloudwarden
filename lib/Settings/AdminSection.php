@@ -4,7 +4,7 @@ declare(strict_types=1);
 // SPDX-FileCopyrightText: 2026 Luis Amorim
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Cofre\Settings;
+namespace OCA\Cloudwarden\Settings;
 
 use OCP\IL10N;
 use OCP\IURLGenerator;
@@ -16,12 +16,12 @@ class AdminSection implements IIconSection {
 
 	#[\Override]
 	public function getID(): string {
-		return 'cofre';
+		return 'cloudwarden';
 	}
 
 	#[\Override]
 	public function getName(): string {
-		return $this->l->t('Cofre');
+		return $this->l->t('Cloudwarden');
 	}
 
 	#[\Override]
@@ -31,6 +31,6 @@ class AdminSection implements IIconSection {
 
 	#[\Override]
 	public function getIcon(): string {
-		return $this->urls->imagePath('cofre', 'app.svg');
+		return $this->urls->imagePath('cloudwarden', 'app.svg');
 	}
 }

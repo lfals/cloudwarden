@@ -1,14 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Luis Amorim
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Popula uma conta do Vaultwarden de DEV com itens variados (login+TOTP, nota, cartão, identidade, pasta).
-// Uso: COFRE_EMAIL=a@b.c COFRE_PASSWORD='senha' node scripts/dev-seed.mjs [http://localhost:8222]
+// Uso: CLOUDWARDEN_EMAIL=a@b.c CLOUDWARDEN_PASSWORD='senha' node scripts/dev-seed.mjs [http://localhost:8222]
 // Só para dev, com dados fictícios.
 import crypto, { argon2Sync } from 'node:crypto'
 
 const base = process.argv[2] ?? 'http://localhost:8222'
-const email = (process.env.COFRE_EMAIL ?? '').trim().toLowerCase()
-const pw = process.env.COFRE_PASSWORD ?? ''
-if (!email || !pw) { console.error('Defina COFRE_EMAIL e COFRE_PASSWORD'); process.exit(1) }
+const email = (process.env.CLOUDWARDEN_EMAIL ?? '').trim().toLowerCase()
+const pw = process.env.CLOUDWARDEN_PASSWORD ?? ''
+if (!email || !pw) { console.error('Defina CLOUDWARDEN_EMAIL e CLOUDWARDEN_PASSWORD'); process.exit(1) }
 
 const H = { 'Bitwarden-Client-Version': '2026.10.1', 'Bitwarden-Client-Name': 'web', 'Device-Type': '14' }
 const jget = async (u, o) => { const r = await fetch(u, o); const t = await r.text(); if (!r.ok) throw new Error(`${r.status} ${u}: ${t.slice(0, 200)}`); return t ? JSON.parse(t) : {} }

@@ -1,6 +1,6 @@
 <img src="assets/icon.svg" width="64" height="64" alt="">
 
-# Cofre
+# Cloudwarden
 
 App Nextcloud que abre um cofre Vaultwarden, com criptografia no navegador (conhecimento zero no servidor).
 Compatível com o protocolo Bitwarden/Vaultwarden. **Não é afiliado à Bitwarden Inc.** e não usa sua marca.
@@ -23,8 +23,8 @@ node scripts/dev-register.mjs                # cria conta de teste (veja o cabe�
 | `npm test` | Vitest: criptografia, sessão, proxy, i18n |
 | `npm run lint`, `npm run typecheck`, `npm run l10n:check`, `npm run check:security` | ESLint, tipos (`tsc`), traduções completas, proíbe `v-html`/`console.log` em `src/` |
 | `vendor/bin/phpunit` | proxy PHP, política de rotas, configuração do admin |
-| `npm run e2e:setup && COFRE_E2E_CHANNEL=chrome npm run e2e` | Playwright no navegador real (login com PBKDF2, Argon2id e 2FA, TOTP, auto-lock, CRUD, axe); usa o Chrome instalado |
-| `COFRE_INTEGRATION=1 COFRE_EMAIL=… COFRE_PASSWORD=… npx vitest run tests/integration` | interop de escrita e de organização contra o Vaultwarden real (`node scripts/dev-seed-org.mjs` cria a organização de teste) |
+| `npm run e2e:setup && CLOUDWARDEN_E2E_CHANNEL=chrome npm run e2e` | Playwright no navegador real (login com PBKDF2, Argon2id e 2FA, TOTP, auto-lock, CRUD, axe); usa o Chrome instalado |
+| `CLOUDWARDEN_INTEGRATION=1 CLOUDWARDEN_EMAIL=… CLOUDWARDEN_PASSWORD=… npx vitest run tests/integration` | interop de escrita e de organização contra o Vaultwarden real (`node scripts/dev-seed-org.mjs` cria a organização de teste) |
 | `scripts/interop-bw.sh` | edições alternadas entre o app e o `bw` CLI oficial |
 | `scripts/backup-restore-test.sh` | backup frio e restauração comprovada |
 

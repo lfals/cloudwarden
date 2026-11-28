@@ -7,20 +7,20 @@ export const CARD_KEYS = ['cardholderName', 'brand', 'number', 'expMonth', 'expY
 
 export function identityLabels(): Record<string, string> {
 	return {
-		title: t('cofre', 'Tratamento'), firstName: t('cofre', 'Nome'), middleName: t('cofre', 'Nome do meio'), lastName: t('cofre', 'Sobrenome'),
-		email: t('cofre', 'E-mail'), phone: t('cofre', 'Telefone'), company: t('cofre', 'Empresa'), username: t('cofre', 'Usuário'),
-		address1: t('cofre', 'Endereço'), address2: t('cofre', 'Complemento'), city: t('cofre', 'Cidade'), state: t('cofre', 'Estado'),
-		postalCode: t('cofre', 'CEP'), country: t('cofre', 'País'),
+		title: t('cloudwarden', 'Tratamento'), firstName: t('cloudwarden', 'Nome'), middleName: t('cloudwarden', 'Nome do meio'), lastName: t('cloudwarden', 'Sobrenome'),
+		email: t('cloudwarden', 'E-mail'), phone: t('cloudwarden', 'Telefone'), company: t('cloudwarden', 'Empresa'), username: t('cloudwarden', 'Usuário'),
+		address1: t('cloudwarden', 'Endereço'), address2: t('cloudwarden', 'Complemento'), city: t('cloudwarden', 'Cidade'), state: t('cloudwarden', 'Estado'),
+		postalCode: t('cloudwarden', 'CEP'), country: t('cloudwarden', 'País'),
 	}
 }
 
 export function cardLabels(): Record<string, string> {
 	return {
-		cardholderName: t('cofre', 'Titular'), brand: t('cofre', 'Bandeira'), number: t('cofre', 'Número'),
-		expMonth: t('cofre', 'Mês de validade'), expYear: t('cofre', 'Ano de validade'), code: t('cofre', 'Código de segurança'),
+		cardholderName: t('cloudwarden', 'Titular'), brand: t('cloudwarden', 'Bandeira'), number: t('cloudwarden', 'Número'),
+		expMonth: t('cloudwarden', 'Mês de validade'), expYear: t('cloudwarden', 'Ano de validade'), code: t('cloudwarden', 'Código de segurança'),
 	}
 }
 
 export function typeName(type: number): string {
-	return ({ 1: t('cofre', 'Login'), 2: t('cofre', 'Nota segura'), 3: t('cofre', 'Cartão'), 4: t('cofre', 'Identidade') } as Record<number, string>)[type] ?? ''
+	return ({ 1: t('cloudwarden', 'Login'), 2: t('cloudwarden', 'Nota segura'), 3: t('cloudwarden', 'Cartão'), 4: t('cloudwarden', 'Identidade') } as Record<number, string>)[type] ?? ''
 }

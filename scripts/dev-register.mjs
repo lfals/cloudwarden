@@ -1,16 +1,16 @@
 // SPDX-FileCopyrightText: 2026 Luis Amorim
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Cria uma conta no Vaultwarden de DEV sem usar o web vault (que exige HTTPS fora de localhost).
-// Uso: COFRE_EMAIL=a@b.c COFRE_PASSWORD='senha' [COFRE_KDF=argon2] node scripts/dev-register.mjs [http://localhost:8222]
+// Uso: CLOUDWARDEN_EMAIL=a@b.c CLOUDWARDEN_PASSWORD='senha' [CLOUDWARDEN_KDF=argon2] node scripts/dev-register.mjs [http://localhost:8222]
 // Só para o ambiente de dev. Nunca use a sua conta real.
 import crypto, { argon2Sync } from 'node:crypto'
 
 const base = process.argv[2] ?? 'http://localhost:8222'
-const email = (process.env.COFRE_EMAIL ?? '').trim().toLowerCase()
-const pw = process.env.COFRE_PASSWORD ?? ''
-if (!email || !pw) { console.error('Defina COFRE_EMAIL e COFRE_PASSWORD'); process.exit(1) }
+const email = (process.env.CLOUDWARDEN_EMAIL ?? '').trim().toLowerCase()
+const pw = process.env.CLOUDWARDEN_PASSWORD ?? ''
+if (!email || !pw) { console.error('Defina CLOUDWARDEN_EMAIL e CLOUDWARDEN_PASSWORD'); process.exit(1) }
 
-const useArgon = (process.env.COFRE_KDF ?? '').toLowerCase().startsWith('argon')
+const useArgon = (process.env.CLOUDWARDEN_KDF ?? '').toLowerCase().startsWith('argon')
 // Padrões do Bitwarden: PBKDF2 600000; Argon2id 3 iterações, 64 MiB, 4 threads.
 const ITER = useArgon ? 3 : 600000
 const MEM_MIB = 64

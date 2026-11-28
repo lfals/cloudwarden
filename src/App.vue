@@ -3,20 +3,20 @@
   SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 <template>
-	<NcContent app-name="cofre" :class="{ 'cofre-locked': !session.unlocked }">
+	<NcContent app-name="cloudwarden" :class="{ 'cloudwarden-locked': !session.unlocked }">
 		<NcAppContent>
 			<VaultView v-if="session.unlocked" @lock="lock" />
-			<div v-else class="cofre-page">
-				<div class="cofre">
-					<h1>{{ t('cofre', 'Cofre') }}</h1>
+			<div v-else class="cloudwarden-page">
+				<div class="cloudwarden">
+					<h1>{{ t('cloudwarden', 'Cloudwarden') }}</h1>
 
 					<form :aria-busy="busy" @submit.prevent="submit">
 						<template v-if="!needsCode">
-							<p class="hint">{{ t('cofre', 'Informe sua senha mestra para desbloquear.') }}</p>
+							<p class="hint">{{ t('cloudwarden', 'Informe sua senha mestra para desbloquear.') }}</p>
 							<NcTextField
 								ref="emailField"
 								v-model="email"
-								:label="t('cofre', 'E-mail')"
+								:label="t('cloudwarden', 'E-mail')"
 								type="email"
 								autocomplete="username"
 								autocapitalize="off"
@@ -27,7 +27,7 @@
 								@update:model-value="error = ''" />
 							<NcPasswordField
 								v-model="password"
-								:label="t('cofre', 'Senha mestra')"
+								:label="t('cloudwarden', 'Senha mestra')"
 								autocomplete="current-password"
 								required
 								:disabled="busy"
@@ -39,7 +39,7 @@
 							<NcTextField
 								ref="codeField"
 								v-model="code"
-								:label="t('cofre', 'Código de verificação')"
+								:label="t('cloudwarden', 'Código de verificação')"
 								inputmode="numeric"
 								autocomplete="one-time-code"
 								spellcheck="false"
@@ -47,19 +47,19 @@
 								:disabled="busy"
 								:error="hasError"
 								@update:model-value="error = ''" />
-							<NcCheckboxRadioSwitch v-model="remember" :disabled="busy">{{ t('cofre', 'Lembrar este dispositivo por 30 dias') }}</NcCheckboxRadioSwitch>
-							<NcButton v-if="method === 1" wide variant="secondary" :disabled="busy" @click="requestEmailCode">{{ t('cofre', 'Reenviar código por e-mail') }}</NcButton>
-							<NcButton v-if="method === 0 && providers.includes(1)" wide variant="secondary" :disabled="busy" @click="requestEmailCode">{{ t('cofre', 'Receber o código por e-mail') }}</NcButton>
-							<NcButton v-if="method === 1 && providers.includes(0)" wide variant="secondary" :disabled="busy" @click="useAuthenticator">{{ t('cofre', 'Usar o app autenticador') }}</NcButton>
+							<NcCheckboxRadioSwitch v-model="remember" :disabled="busy">{{ t('cloudwarden', 'Lembrar este dispositivo por 30 dias') }}</NcCheckboxRadioSwitch>
+							<NcButton v-if="method === 1" wide variant="secondary" :disabled="busy" @click="requestEmailCode">{{ t('cloudwarden', 'Reenviar código por e-mail') }}</NcButton>
+							<NcButton v-if="method === 0 && providers.includes(1)" wide variant="secondary" :disabled="busy" @click="requestEmailCode">{{ t('cloudwarden', 'Receber o código por e-mail') }}</NcButton>
+							<NcButton v-if="method === 1 && providers.includes(0)" wide variant="secondary" :disabled="busy" @click="useAuthenticator">{{ t('cloudwarden', 'Usar o app autenticador') }}</NcButton>
 						</template>
 						<NcNoteCard v-if="error" type="error" show-alert>{{ error }}</NcNoteCard>
 						<NcButton type="submit" variant="primary" wide :disabled="busy">
 							<template v-if="busy" #icon>
 								<NcLoadingIcon :size="20" />
 							</template>
-							{{ busy ? t('cofre', 'Desbloqueando…') : needsCode ? t('cofre', 'Verificar') : t('cofre', 'Desbloquear') }}
+							{{ busy ? t('cloudwarden', 'Desbloqueando…') : needsCode ? t('cloudwarden', 'Verificar') : t('cloudwarden', 'Desbloquear') }}
 						</NcButton>
-						<NcButton v-if="needsCode" wide variant="tertiary" :disabled="busy" @click="cancelCode">{{ t('cofre', 'Voltar') }}</NcButton>
+						<NcButton v-if="needsCode" wide variant="tertiary" :disabled="busy" @click="cancelCode">{{ t('cloudwarden', 'Voltar') }}</NcButton>
 					</form>
 
 				</div>
@@ -99,11 +99,11 @@ const emailHint = ref('')
 const emailSentNow = ref(false)
 const remember = ref(false)
 const codeHint = computed(() => {
-	if (method.value === 0) return t('cofre', 'Informe o código de 6 dígitos do seu app autenticador.')
-	if (!emailHint.value) return t('cofre', 'Enviamos um código de 6 dígitos para o seu e-mail. Informe-o abaixo.')
+	if (method.value === 0) return t('cloudwarden', 'Informe o código de 6 dígitos do seu app autenticador.')
+	if (!emailHint.value) return t('cloudwarden', 'Enviamos um código de 6 dígitos para o seu e-mail. Informe-o abaixo.')
 	return emailSentNow.value
-		? t('cofre', 'Enviamos um novo código para {email}. Informe-o abaixo.', { email: emailHint.value })
-		: t('cofre', 'Enviamos um código de 6 dígitos para {email}. Informe-o abaixo.', { email: emailHint.value })
+		? t('cloudwarden', 'Enviamos um novo código para {email}. Informe-o abaixo.', { email: emailHint.value })
+		: t('cloudwarden', 'Enviamos um código de 6 dígitos para {email}. Informe-o abaixo.', { email: emailHint.value })
 })
 const emailField = ref<{ focus?: () => void } | null>(null)
 const codeField = ref<{ focus?: () => void } | null>(null)
@@ -139,7 +139,7 @@ async function submit() {
 	if (needsCode.value) {
 		normalized = code.value.replace(/\s+/g, '') // aceita "123 456", como os apps autenticadores exibem
 		if (!/^\d{6,8}$/.test(normalized)) {
-			error.value = t('cofre', 'Informe o código numérico de 6 dígitos.')
+			error.value = t('cloudwarden', 'Informe o código numérico de 6 dígitos.')
 			return
 		}
 	}
@@ -161,18 +161,18 @@ async function submit() {
 			method.value = e.emailSent || !e.providers.includes(0) ? 1 : 0
 		} else if (e instanceof TwoFactorInvalidError) {
 			error.value = method.value === 1
-				? t('cofre', 'Código inválido ou expirado. Peça um novo código por e-mail.')
-				: t('cofre', 'Código inválido ou expirado. Tente o próximo código do app.')
+				? t('cloudwarden', 'Código inválido ou expirado. Peça um novo código por e-mail.')
+				: t('cloudwarden', 'Código inválido ou expirado. Tente o próximo código do app.')
 			code.value = ''
 		} else {
 			const ax = e as { isAxiosError?: boolean; response?: { status?: number } }
 			const status = ax?.response?.status
 			const resetStep = status === 400 && needsCode.value // senha deixou de valer entre os passos
 			if (resetStep) resetForm() // volta ao início SEM reter senha nem código anteriores
-			error.value = status === 400 ? t('cofre', 'E-mail ou senha mestra incorretos.')
-				: status === 429 ? t('cofre', 'Muitas tentativas. Aguarde um instante.')
+			error.value = status === 400 ? t('cloudwarden', 'E-mail ou senha mestra incorretos.')
+				: status === 429 ? t('cloudwarden', 'Muitas tentativas. Aguarde um instante.')
 				// Mensagens do próprio app já são traduzidas; erros de rede do axios vêm em inglês.
-				: e instanceof Error && !ax?.isAxiosError ? e.message : t('cofre', 'Não foi possível entrar. Tente novamente.')
+				: e instanceof Error && !ax?.isAxiosError ? e.message : t('cloudwarden', 'Não foi possível entrar. Tente novamente.')
 		}
 	} finally {
 		if (activeAttempt === my) busy.value = false // uma tentativa cancelada não mexe no estado de uma nova
@@ -202,9 +202,9 @@ async function requestEmailCode() {
 			code.value = ''
 		} else {
 			const status = (e as { response?: { status?: number } })?.response?.status
-			error.value = status === 429 ? t('cofre', 'Muitas tentativas. Aguarde um instante.')
-				: status === 400 ? t('cofre', 'E-mail ou senha mestra incorretos.')
-				: t('cofre', 'Não foi possível enviar o código. Tente novamente.')
+			error.value = status === 429 ? t('cloudwarden', 'Muitas tentativas. Aguarde um instante.')
+				: status === 400 ? t('cloudwarden', 'E-mail ou senha mestra incorretos.')
+				: t('cloudwarden', 'Não foi possível enviar o código. Tente novamente.')
 		}
 	} finally {
 		if (activeAttempt === my) busy.value = false
@@ -250,7 +250,7 @@ async function lock() {
 </script>
 
 <style scoped>
-.cofre-page {
+.cloudwarden-page {
 	display: flex;
 	justify-content: center;
 	align-items: flex-start;
@@ -260,7 +260,7 @@ async function lock() {
 	padding: clamp(24px, 10vh, 96px) 16px 24px;
 }
 
-.cofre {
+.cloudwarden {
 	box-sizing: border-box;
 	width: 100%;
 	max-width: 400px;
@@ -275,27 +275,27 @@ async function lock() {
 	box-shadow: 0 2px 12px var(--color-box-shadow);
 }
 
-.cofre h1 {
+.cloudwarden h1 {
 	margin: 0;
 	font-size: 28px;
 	font-weight: 600;
 }
 
-.cofre form {
+.cloudwarden form {
 	display: flex;
 	flex-direction: column;
 	gap: 16px;
 }
 
-.cofre p { margin: 0; }
+.cloudwarden p { margin: 0; }
 .hint { color: var(--color-text-maxcontrast); }
-.cofre form .hint { margin-bottom: 4px; }
+.cloudwarden form .hint { margin-bottom: 4px; }
 </style>
 
 <style>
 /* Deixa o papel de parede do Nextcloud visível atrás do cartão (sem véu escuro nem blur). */
-#content-vue.app-cofre.cofre-locked,
-.app-cofre.cofre-locked #app-content-vue {
+#content-vue.app-cloudwarden.cloudwarden-locked,
+.app-cloudwarden.cloudwarden-locked #app-content-vue {
 	background: transparent;
 	backdrop-filter: none;
 }

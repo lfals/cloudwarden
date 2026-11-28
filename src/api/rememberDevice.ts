@@ -6,7 +6,7 @@
 // ficar em localStorage, ao contrário dos tokens de sessão (D11), que ficam só em memória. Só é gravado se o
 // usuário marcar a opção; um token recusado pelo servidor é apagado na hora.
 
-const key = (email: string) => `cofre.2faRemember.${email}`
+const key = (email: string) => `cloudwarden.2faRemember.${email}`
 
 export function getRememberedToken(normalizedEmail: string): string | null {
 	try {

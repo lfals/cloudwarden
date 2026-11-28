@@ -97,7 +97,7 @@ describe('token()', () => {
 		it('sendEmailCode: POST público com e-mail e hash, sem token de autorização', async () => {
 			post.mockResolvedValue({ data: '' })
 			await sendEmailCode('a@b.c', 'hash')
-			expect(post.mock.calls[0][0]).toBe('/apps/cofre/proxy/api/two-factor/send-email-login')
+			expect(post.mock.calls[0][0]).toBe('/apps/cloudwarden/proxy/api/two-factor/send-email-login')
 			expect(post.mock.calls[0][1]).toEqual({ email: 'a@b.c', masterPasswordHash: 'hash' })
 			expect(JSON.stringify(post.mock.calls[0][2])).not.toMatch(/Authorization/i)
 		})
@@ -117,8 +117,8 @@ describe('anexos', () => {
 	it('createAttachment envia só metadados cifrados e devolve o id', async () => {
 		request.mockResolvedValue({ data: { attachmentId: A, url: 'x', cipherResponse: {} } })
 		expect(await createAttachment('tok', C, { key: '2.k', fileName: '2.n', fileSize: 10, adminRequest: false })).toEqual({ attachmentId: A })
-		expect(request.mock.calls[0][0]).toMatchObject({ method: 'POST', url: `/apps/cofre/proxy/api/ciphers/${C}/attachment/v2`, data: { fileSize: 10 } })
-		expect(request.mock.calls[0][0].headers['X-Cofre-Authorization']).toBe('Bearer tok')
+		expect(request.mock.calls[0][0]).toMatchObject({ method: 'POST', url: `/apps/cloudwarden/proxy/api/ciphers/${C}/attachment/v2`, data: { fileSize: 10 } })
+		expect(request.mock.calls[0][0].headers['X-Cloudwarden-Authorization']).toBe('Bearer tok')
 	})
 	it('createAttachment sem id na resposta é erro', async () => {
 		request.mockResolvedValue({ data: {} })
@@ -129,19 +129,19 @@ describe('anexos', () => {
 		const bytes = new Uint8Array([2, 1, 2, 3])
 		await uploadAttachment('tok', C, A, bytes)
 		const [url, body, cfg] = post.mock.calls[0]
-		expect(url).toBe(`/apps/cofre/proxy/api/ciphers/${C}/attachment/${A}`)
+		expect(url).toBe(`/apps/cloudwarden/proxy/api/ciphers/${C}/attachment/${A}`)
 		expect(body).toBe(bytes)
 		expect(cfg.headers['Content-Type']).toBe('application/octet-stream')
 		expect(cfg.transformRequest[0](bytes)).toBe(bytes) // sem serializar para JSON
-		expect(cfg.headers['X-Cofre-Authorization']).toBe('Bearer tok')
+		expect(cfg.headers['X-Cloudwarden-Authorization']).toBe('Bearer tok')
 	})
 	it('downloadAttachment usa só o token da URL e busca o arquivo pelo proxy, como binário', async () => {
 		get.mockResolvedValueOnce({ data: { id: A, url: `http://vault.interno:8222/attachments/${C}/${A}?token=a.b.c` } })
 			.mockResolvedValueOnce({ data: new Uint8Array([9, 8, 7]).buffer })
 		const out = await downloadAttachment('tok', C, A)
 		expect(Array.from(out)).toEqual([9, 8, 7])
-		expect(get.mock.calls[0][0]).toBe(`/apps/cofre/proxy/api/ciphers/${C}/attachment/${A}`)
-		expect(get.mock.calls[1][0]).toBe(`/apps/cofre/proxy/attachments/${C}/${A}`)
+		expect(get.mock.calls[0][0]).toBe(`/apps/cloudwarden/proxy/api/ciphers/${C}/attachment/${A}`)
+		expect(get.mock.calls[1][0]).toBe(`/apps/cloudwarden/proxy/attachments/${C}/${A}`)
 		expect(get.mock.calls[1][1]).toMatchObject({ params: { token: 'a.b.c' }, responseType: 'arraybuffer' })
 		expect(JSON.stringify(get.mock.calls)).not.toContain('vault.interno') // o navegador nunca fala com o endereço do Vaultwarden
 	})
@@ -153,7 +153,7 @@ describe('anexos', () => {
 	it('deleteAttachment usa DELETE na rota do anexo', async () => {
 		request.mockResolvedValue({ data: '' })
 		await deleteAttachment('tok', C, A)
-		expect(request.mock.calls[0][0]).toMatchObject({ method: 'DELETE', url: `/apps/cofre/proxy/api/ciphers/${C}/attachment/${A}` })
+		expect(request.mock.calls[0][0]).toMatchObject({ method: 'DELETE', url: `/apps/cloudwarden/proxy/api/ciphers/${C}/attachment/${A}` })
 	})
 })
 

@@ -6,23 +6,23 @@
 	<form class="form" :aria-busy="busy" novalidate @submit.prevent="submit">
 		<h2 ref="heading" tabindex="-1">{{ title }}</h2>
 
-		<NcTextField v-model="d.name" :label="t('cofre', 'Nome')" required :disabled="busy" :error="touched && !d.name.trim()" :helper-text="touched && !d.name.trim() ? t('cofre', 'Informe um nome.') : ''" />
+		<NcTextField v-model="d.name" :label="t('cloudwarden', 'Nome')" required :disabled="busy" :error="touched && !d.name.trim()" :helper-text="touched && !d.name.trim() ? t('cloudwarden', 'Informe um nome.') : ''" />
 
 		<template v-if="d.type === 1 && d.login">
-			<NcTextField v-model="d.login.username" :label="t('cofre', 'Usuário')" autocomplete="off" spellcheck="false" :disabled="busy" />
+			<NcTextField v-model="d.login.username" :label="t('cloudwarden', 'Usuário')" autocomplete="off" spellcheck="false" :disabled="busy" />
 			<div class="form__pw">
-				<NcPasswordField v-model="d.login.password" :label="t('cofre', 'Senha')" autocomplete="new-password" :disabled="busy" />
-				<NcButton variant="secondary" :aria-expanded="showGen" :disabled="busy" @click="showGen = !showGen">{{ t('cofre', 'Gerar') }}</NcButton>
+				<NcPasswordField v-model="d.login.password" :label="t('cloudwarden', 'Senha')" autocomplete="new-password" :disabled="busy" />
+				<NcButton variant="secondary" :aria-expanded="showGen" :disabled="busy" @click="showGen = !showGen">{{ t('cloudwarden', 'Gerar') }}</NcButton>
 			</div>
 			<PasswordGenerator v-if="showGen && !busy" @use="usePassword" />
-			<NcPasswordField v-model="d.login.totp" :label="t('cofre', 'Chave do autenticador (TOTP)')" autocomplete="off" spellcheck="false" :disabled="busy" :error="totpInvalid" :helper-text="totpInvalid ? t('cofre', 'Chave inválida. Use o segredo base32 ou uma URI otpauth://.') : ''" />
+			<NcPasswordField v-model="d.login.totp" :label="t('cloudwarden', 'Chave do autenticador (TOTP)')" autocomplete="off" spellcheck="false" :disabled="busy" :error="totpInvalid" :helper-text="totpInvalid ? t('cloudwarden', 'Chave inválida. Use o segredo base32 ou uma URI otpauth://.') : ''" />
 			<fieldset class="form__group">
-				<legend>{{ t('cofre', 'Endereços (URLs)') }}</legend>
+				<legend>{{ t('cloudwarden', 'Endereços (URLs)') }}</legend>
 				<div v-for="(_, i) in d.login.uris" :key="i" class="form__row">
-					<NcTextField v-model="d.login.uris[i]" :label="t('cofre', 'Endereço {n}', { n: i + 1 })" type="url" autocomplete="off" spellcheck="false" :disabled="busy" />
-					<NcButton variant="tertiary" :aria-label="t('cofre', 'Remover endereço {n}', { n: i + 1 })" :disabled="busy" @click="removeUri(i)">{{ t('cofre', 'Remover') }}</NcButton>
+					<NcTextField v-model="d.login.uris[i]" :label="t('cloudwarden', 'Endereço {n}', { n: i + 1 })" type="url" autocomplete="off" spellcheck="false" :disabled="busy" />
+					<NcButton variant="tertiary" :aria-label="t('cloudwarden', 'Remover endereço {n}', { n: i + 1 })" :disabled="busy" @click="removeUri(i)">{{ t('cloudwarden', 'Remover') }}</NcButton>
 				</div>
-				<NcButton variant="tertiary" :disabled="busy" @click="d.login.uris.push('')">{{ t('cofre', 'Adicionar endereço') }}</NcButton>
+				<NcButton variant="tertiary" :disabled="busy" @click="d.login.uris.push('')">{{ t('cloudwarden', 'Adicionar endereço') }}</NcButton>
 			</fieldset>
 		</template>
 
@@ -34,30 +34,30 @@
 			<NcTextField v-for="k in IDENTITY_KEYS" :key="k" v-model="d.identity[k]" :label="identityLabels()[k]" autocomplete="off" spellcheck="false" :disabled="busy" />
 		</template>
 
-		<label class="form__select">{{ t('cofre', 'Pasta') }}
+		<label class="form__select">{{ t('cloudwarden', 'Pasta') }}
 			<select v-model="folder" :disabled="busy">
-				<option value="">{{ t('cofre', 'Sem pasta') }}</option>
+				<option value="">{{ t('cloudwarden', 'Sem pasta') }}</option>
 				<option v-for="f in vault.folders" :key="f.id" :value="f.id">{{ f.name }}</option>
 			</select>
 		</label>
-		<NcCheckboxRadioSwitch v-model="d.favorite" :disabled="busy">{{ t('cofre', 'Favorito') }}</NcCheckboxRadioSwitch>
+		<NcCheckboxRadioSwitch v-model="d.favorite" :disabled="busy">{{ t('cloudwarden', 'Favorito') }}</NcCheckboxRadioSwitch>
 
-		<NcTextArea v-model="d.notes" :label="t('cofre', 'Notas')" :rows="d.type === 2 ? 8 : 4" :disabled="busy" />
+		<NcTextArea v-model="d.notes" :label="t('cloudwarden', 'Notas')" :rows="d.type === 2 ? 8 : 4" :disabled="busy" />
 
 		<fieldset class="form__group">
-			<legend>{{ t('cofre', 'Campos personalizados') }}</legend>
+			<legend>{{ t('cloudwarden', 'Campos personalizados') }}</legend>
 			<div v-for="(f, i) in d.fields" :key="i" class="form__field">
 				<template v-if="f.type === 2 || f.type === 3">
-					<p class="form__kept">{{ t('cofre', 'Campo especial “{name}” mantido como está.', { name: f.name || t('cofre', 'sem nome') }) }}</p>
+					<p class="form__kept">{{ t('cloudwarden', 'Campo especial “{name}” mantido como está.', { name: f.name || t('cloudwarden', 'sem nome') }) }}</p>
 				</template>
 				<template v-else>
-					<NcTextField v-model="f.name" :label="t('cofre', 'Nome do campo {n}', { n: i + 1 })" autocomplete="off" :disabled="busy" />
-					<NcTextField v-model="f.value" :label="t('cofre', 'Valor do campo {n}', { n: i + 1 })" :type="f.hidden ? 'password' : 'text'" autocomplete="off" :disabled="busy" />
-					<NcCheckboxRadioSwitch v-model="f.hidden" :disabled="busy">{{ t('cofre', 'Ocultar valor') }}</NcCheckboxRadioSwitch>
+					<NcTextField v-model="f.name" :label="t('cloudwarden', 'Nome do campo {n}', { n: i + 1 })" autocomplete="off" :disabled="busy" />
+					<NcTextField v-model="f.value" :label="t('cloudwarden', 'Valor do campo {n}', { n: i + 1 })" :type="f.hidden ? 'password' : 'text'" autocomplete="off" :disabled="busy" />
+					<NcCheckboxRadioSwitch v-model="f.hidden" :disabled="busy">{{ t('cloudwarden', 'Ocultar valor') }}</NcCheckboxRadioSwitch>
 				</template>
-				<NcButton variant="tertiary" :aria-label="t('cofre', 'Remover campo {n}', { n: i + 1 })" :disabled="busy" @click="d.fields.splice(i, 1)">{{ t('cofre', 'Remover') }}</NcButton>
+				<NcButton variant="tertiary" :aria-label="t('cloudwarden', 'Remover campo {n}', { n: i + 1 })" :disabled="busy" @click="d.fields.splice(i, 1)">{{ t('cloudwarden', 'Remover') }}</NcButton>
 			</div>
-			<NcButton variant="tertiary" :disabled="busy" @click="d.fields.push({ name: '', value: '', hidden: false, type: 0, rawIndex: null })">{{ t('cofre', 'Adicionar campo') }}</NcButton>
+			<NcButton variant="tertiary" :disabled="busy" @click="d.fields.push({ name: '', value: '', hidden: false, type: 0, rawIndex: null })">{{ t('cloudwarden', 'Adicionar campo') }}</NcButton>
 		</fieldset>
 
 		<NcNoteCard v-if="error" type="error" show-alert>{{ error }}</NcNoteCard>
@@ -65,9 +65,9 @@
 		<div class="form__actions">
 			<NcButton type="submit" variant="primary" :disabled="busy || stale">
 				<template v-if="busy" #icon><NcLoadingIcon :size="20" /></template>
-				{{ busy ? t('cofre', 'Salvando…') : t('cofre', 'Salvar') }}
+				{{ busy ? t('cloudwarden', 'Salvando…') : t('cloudwarden', 'Salvar') }}
 			</NcButton>
-			<NcButton variant="tertiary" :disabled="busy" @click="$emit('cancel')">{{ t('cofre', 'Cancelar') }}</NcButton>
+			<NcButton variant="tertiary" :disabled="busy" @click="$emit('cancel')">{{ t('cloudwarden', 'Cancelar') }}</NcButton>
 		</div>
 	</form>
 </template>
@@ -112,7 +112,7 @@ if (d.card) for (const k of CARD_KEYS) d.card[k] ??= ''
 if (d.identity) for (const k of IDENTITY_KEYS) d.identity[k] ??= ''
 
 const folder = computed({ get: () => d.folderId ?? '', set: (v: string) => { d.folderId = v || null } })
-const title = computed(() => (props.cipher ? t('cofre', 'Editar {tipo}', { tipo: typeName(d.type).toLowerCase() }) : t('cofre', 'Novo item: {tipo}', { tipo: typeName(d.type).toLowerCase() })))
+const title = computed(() => (props.cipher ? t('cloudwarden', 'Editar {tipo}', { tipo: typeName(d.type).toLowerCase() }) : t('cloudwarden', 'Novo item: {tipo}', { tipo: typeName(d.type).toLowerCase() })))
 const busy = ref(false)
 const error = ref('')
 const stale = ref(false)
@@ -154,9 +154,9 @@ async function submit() {
 	} catch (e) {
 		stale.value = e instanceof StaleItemError
 		error.value = stale.value
-			? t('cofre', 'Este item foi alterado em outro lugar. Cancele para abrir a versão atual e reaplicar suas alterações.')
+			? t('cloudwarden', 'Este item foi alterado em outro lugar. Cancele para abrir a versão atual e reaplicar suas alterações.')
 			: e instanceof VaultLockedError ? e.message
-			: t('cofre', 'Não foi possível salvar. Tente novamente.')
+			: t('cloudwarden', 'Não foi possível salvar. Tente novamente.')
 	} finally {
 		busy.value = false
 		emit('saving', false)

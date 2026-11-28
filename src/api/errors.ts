@@ -27,5 +27,5 @@ export class StaleItemError extends Error {
 
 /** O cofre está (ou ficou) bloqueado: a operação não pode continuar. A mensagem é traduzida para a UI. */
 export class VaultLockedError extends Error {
-	constructor() { super(t('cofre', 'Cofre bloqueado')) }
+	constructor() { super(t('cloudwarden', 'Cofre bloqueado')) }
 }

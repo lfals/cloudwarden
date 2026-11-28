@@ -4,10 +4,10 @@ declare(strict_types=1);
 // SPDX-FileCopyrightText: 2026 Luis Amorim
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Cofre\Tests\Unit;
+namespace OCA\Cloudwarden\Tests\Unit;
 
-use OCA\Cofre\Controller\ProxyController;
-use OCA\Cofre\Service\ProxyPolicy;
+use OCA\Cloudwarden\Controller\ProxyController;
+use OCA\Cloudwarden\Service\ProxyPolicy;
 use OCP\AppFramework\Http;
 use OCP\Http\Client\IClient;
 use OCP\Http\Client\IClientService;
@@ -106,7 +106,7 @@ final class ProxyControllerTest extends TestCase {
 			'Content-Type' => 'application/x-www-form-urlencoded',
 			'Bitwarden-Client-Version' => '2026.10.1',
 			'Auth-Email' => 'YUBiLmM',
-			'X-Cofre-Authorization' => 'Bearer tok',
+			'X-Cloudwarden-Authorization' => 'Bearer tok',
 			'Cookie' => 'nc_session=SEGREDO',
 			'Authorization' => 'Bearer do-nextcloud',
 			'X-Forwarded-For' => '6.6.6.6',
@@ -126,9 +126,9 @@ final class ProxyControllerTest extends TestCase {
 		$this->assertSame(15, $opts['timeout']);
 		$this->assertTrue($opts['nextcloud']['allow_local_address'], 'só neste cliente (D8)');
 		$h = $opts['headers'];
-		$this->assertSame('Bearer tok', $h['Authorization'], 'token remontado a partir do X-Cofre-Authorization');
+		$this->assertSame('Bearer tok', $h['Authorization'], 'token remontado a partir do X-Cloudwarden-Authorization');
 		$this->assertSame('YUBiLmM', $h['Auth-Email']);
-		foreach (['Cookie', 'X-Cofre-Authorization'] as $leak) {
+		foreach (['Cookie', 'X-Cloudwarden-Authorization'] as $leak) {
 			$this->assertArrayNotHasKey($leak, $h);
 		}
 		$this->assertStringNotContainsString('do-nextcloud', json_encode($h));
@@ -196,7 +196,7 @@ final class ProxyControllerTest extends TestCase {
 	}
 
 	public function testAttachmentUploadBecomesMultipartAndAcceptsLargeBodies(): void {
-		$this->headers = ['Content-Type' => 'application/octet-stream', 'X-Cofre-Authorization' => 'Bearer tok'];
+		$this->headers = ['Content-Type' => 'application/octet-stream', 'X-Cloudwarden-Authorization' => 'Bearer tok'];
 		$captured = null;
 		$this->client->expects($this->once())->method('post')->willReturnCallback(function (string $u, array $o) use (&$captured) { $captured = [$u, $o]; return $this->upstream(200, ''); });
 		$file = str_repeat("\x00\xff", 1_500_000); // 3 MB: acima do limite de 1 MiB do JSON
@@ -213,7 +213,7 @@ final class ProxyControllerTest extends TestCase {
 
 	public function testAttachmentUploadOverTheLimitIs413(): void {
 		$this->client->expects($this->never())->method('post');
-		$res = $this->controller(str_repeat('a', \OCA\Cofre\Service\ProxyPolicy::MAX_ATTACHMENT_BYTES + 1))->forward('api/ciphers/' . self::CIPHER . '/attachment/' . self::ATT);
+		$res = $this->controller(str_repeat('a', \OCA\Cloudwarden\Service\ProxyPolicy::MAX_ATTACHMENT_BYTES + 1))->forward('api/ciphers/' . self::CIPHER . '/attachment/' . self::ATT);
 		$this->assertSame(413, $res->getStatus());
 	}
 
@@ -256,7 +256,7 @@ final class ProxyControllerTest extends TestCase {
 	public function testAttachmentDownloadErrorFromTheServerStaysJsonAndOversizedResponseIs502(): void {
 		$this->method = 'GET';
 		$this->request->method('getParam')->willReturnCallback(fn (string $k) => $k === 'token' ? self::JWT : null);
-		$this->client->method('get')->willReturnOnConsecutiveCalls($this->upstream(404, '{"message":"x"}'), $this->upstream(200, str_repeat('a', \OCA\Cofre\Service\ProxyPolicy::MAX_ATTACHMENT_BYTES + 1)));
+		$this->client->method('get')->willReturnOnConsecutiveCalls($this->upstream(404, '{"message":"x"}'), $this->upstream(200, str_repeat('a', \OCA\Cloudwarden\Service\ProxyPolicy::MAX_ATTACHMENT_BYTES + 1)));
 		$err = $this->controller()->forwardGet('attachments/' . self::CIPHER . '/' . self::ATT);
 		$this->assertSame(404, $err->getStatus()); $this->assertSame('application/json', $this->contentTypeOf($err));
 		$this->assertSame(502, $this->controller()->forwardGet('attachments/' . self::CIPHER . '/' . self::ATT)->getStatus());
@@ -340,7 +340,7 @@ final class ProxyControllerTest extends TestCase {
 	}
 
 	public function testEmptyTokenHeaderDoesNotCreateAuthorization(): void {
-		$this->headers = ['X-Cofre-Authorization' => '', 'Authorization' => 'Bearer do-nextcloud'];
+		$this->headers = ['X-Cloudwarden-Authorization' => '', 'Authorization' => 'Bearer do-nextcloud'];
 		$captured = null;
 		$this->client->method('post')->willReturnCallback(function (string $u, array $o) use (&$captured) {
 			$captured = $o;

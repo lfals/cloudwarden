@@ -21,7 +21,7 @@ export async function pbkdf2Sha256(password: Uint8Array, salt: Uint8Array, itera
 
 /** Master key via PBKDF2-SHA256 (salt = e-mail normalizado). Recusa iterações abaixo do piso. */
 export async function masterKeyPbkdf2(password: string, email: string, iterations: number): Promise<Uint8Array> {
-	if (iterations < PBKDF2_MIN_ITERATIONS) throw new Error(t('cofre', 'Parâmetros de KDF abaixo do piso de segurança'))
+	if (iterations < PBKDF2_MIN_ITERATIONS) throw new Error(t('cloudwarden', 'Parâmetros de KDF abaixo do piso de segurança'))
 	return pbkdf2Sha256(enc.encode(password), enc.encode(normalizeEmail(email)), iterations)
 }
 
@@ -71,18 +71,18 @@ export interface KdfParams { kdf: number; kdfIterations: number; kdfMemory?: num
 export function validateKdf(k: KdfParams): void {
 	// Só inteiros: frações e strings numéricas viriam de um servidor malformado ou hostil.
 	const ints = [k.kdfIterations, ...(k.kdf === 1 ? [k.kdfMemory, k.kdfParallelism] : [])]
-	if (!ints.every((n) => typeof n === 'number' && Number.isInteger(n))) throw new Error(t('cofre', 'Parâmetros de KDF inválidos'))
+	if (!ints.every((n) => typeof n === 'number' && Number.isInteger(n))) throw new Error(t('cloudwarden', 'Parâmetros de KDF inválidos'))
 	if (k.kdf === 0) {
 		const l = KDF_LIMITS.pbkdf2
-		if (!(k.kdfIterations >= l.minIterations && k.kdfIterations <= l.maxIterations)) throw new Error(t('cofre', 'Parâmetros de KDF fora dos limites de segurança'))
+		if (!(k.kdfIterations >= l.minIterations && k.kdfIterations <= l.maxIterations)) throw new Error(t('cloudwarden', 'Parâmetros de KDF fora dos limites de segurança'))
 	} else if (k.kdf === 1) {
 		const l = KDF_LIMITS.argon2
 		const m = k.kdfMemory ?? 0; const p = k.kdfParallelism ?? 0
 		if (!(k.kdfIterations >= l.minIterations && k.kdfIterations <= l.maxIterations && m >= l.minMemMiB && m <= l.maxMemMiB && p >= l.minParallelism && p <= l.maxParallelism && m * k.kdfIterations <= l.maxCost)) {
-			throw new Error(t('cofre', 'Parâmetros de KDF fora dos limites de segurança'))
+			throw new Error(t('cloudwarden', 'Parâmetros de KDF fora dos limites de segurança'))
 		}
 	} else {
-		throw new Error(t('cofre', 'Tipo de KDF desconhecido'))
+		throw new Error(t('cloudwarden', 'Tipo de KDF desconhecido'))
 	}
 }
 
@@ -101,25 +101,25 @@ function runArgon2InWorker(password: Uint8Array, salt: Uint8Array, params: Argon
 	return new Promise((resolve, reject) => {
 		let w: Worker | undefined
 		let timer: ReturnType<typeof setTimeout> | undefined
-		const onAbort = () => fail(t('cofre', 'Derivação cancelada'))
+		const onAbort = () => fail(t('cloudwarden', 'Derivação cancelada'))
 		const cleanup = () => { clearTimeout(timer); signal?.removeEventListener('abort', onAbort) }
 		function fail(msg: string) { cleanup(); try { w?.terminate() } catch { /* ignora */ } wipe(password); reject(new Error(msg)) }
-		if (signal?.aborted) return fail(t('cofre', 'Derivação cancelada')) // nem cria o worker
+		if (signal?.aborted) return fail(t('cloudwarden', 'Derivação cancelada')) // nem cria o worker
 		signal?.addEventListener('abort', onAbort, { once: true })
 		try {
 			w = new Worker(new URL('./argon2.worker.ts', import.meta.url), { type: 'module' })
-			timer = setTimeout(() => fail(t('cofre', 'A derivação da chave demorou demais.')), argon2TimeoutMs(params))
+			timer = setTimeout(() => fail(t('cloudwarden', 'A derivação da chave demorou demais.')), argon2TimeoutMs(params))
 			w.onmessage = (ev: MessageEvent<{ key?: Uint8Array; error?: string }>) => {
 				cleanup(); w?.terminate()
 				if (ev.data.key) resolve(ev.data.key)
-				else reject(new Error(ev.data.error ?? t('cofre', 'Falha no Argon2id')))
+				else reject(new Error(ev.data.error ?? t('cloudwarden', 'Falha no Argon2id')))
 			}
-			w.onerror = (e) => fail(e.message || t('cofre', 'Falha no Argon2id'))
-			w.onmessageerror = () => fail(t('cofre', 'Falha ao comunicar com o worker'))
+			w.onerror = (e) => fail(e.message || t('cloudwarden', 'Falha no Argon2id'))
+			w.onmessageerror = () => fail(t('cloudwarden', 'Falha ao comunicar com o worker'))
 			// Transfere os buffers: a cópia da thread principal fica desanexada (zerada de fato) e o worker zera a dele.
 			w.postMessage({ password, salt, params }, [password.buffer, salt.buffer])
 		} catch (e) {
-			fail(e instanceof Error ? e.message : t('cofre', 'Falha ao iniciar o Argon2id'))
+			fail(e instanceof Error ? e.message : t('cloudwarden', 'Falha ao iniciar o Argon2id'))
 		}
 	})
 }

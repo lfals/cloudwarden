@@ -4,9 +4,9 @@ declare(strict_types=1);
 // SPDX-FileCopyrightText: 2026 Luis Amorim
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Cofre\Controller;
+namespace OCA\Cloudwarden\Controller;
 
-use OCA\Cofre\AppInfo\Application;
+use OCA\Cloudwarden\AppInfo\Application;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
@@ -23,8 +23,8 @@ class PageController extends Controller {
 	#[NoAdminRequired]
 	#[NoCSRFRequired]
 	public function index(): TemplateResponse {
-		Util::addScript(Application::APP_ID, 'cofre-main');
-		Util::addStyle(Application::APP_ID, 'cofre-main');
+		Util::addScript(Application::APP_ID, 'cloudwarden-main');
+		Util::addStyle(Application::APP_ID, 'cloudwarden-main');
 		$response = new TemplateResponse(Application::APP_ID, 'main');
 
 		$response->setContentSecurityPolicy(self::contentSecurityPolicy());
