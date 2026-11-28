@@ -27,6 +27,13 @@
 				</NcActions>
 			</div>
 			<NcButton class="nav" variant="tertiary" :disabled="busy" @click="openNewFolder">{{ t('cofre', '+ Nova pasta') }}</NcButton>
+			<template v-if="vault.organizations.length">
+				<h2 class="vault__nav-title">{{ t('cofre', 'Organizações') }}</h2>
+				<NcButton v-for="o in vault.organizations" :key="o.id" class="nav" :class="{ 'nav--active': vault.orgFilter === o.id }" variant="tertiary"
+					:disabled="busy" :aria-pressed="vault.orgFilter === o.id" @click="setOrg(o.id)">
+					{{ o.name }}
+				</NcButton>
+			</template>
 		</nav>
 
 		<section class="vault__list" :class="{ 'vault__list--hidden': vault.selected || editing }" :aria-label="t('cofre', 'Itens')">
@@ -124,8 +131,9 @@ const newTypes = [1, 2, 3, 4].map((type) => ({ type, label: typeName(type) }))
 const isTypeActive = (id: TypeFilter) => vault.typeFilter === id && vault.folderFilter === null
 const isNarrow = () => window.matchMedia('(max-width: 900px)').matches
 
-function setType(id: TypeFilter) { vault.typeFilter = id; vault.folderFilter = null; vault.selectedId = null; editing.value = null }
-function setFolder(id: string) { vault.folderFilter = vault.folderFilter === id ? null : id; vault.typeFilter = 'all'; vault.selectedId = null; editing.value = null }
+function setType(id: TypeFilter) { vault.typeFilter = id; vault.folderFilter = null; vault.orgFilter = null; vault.selectedId = null; editing.value = null }
+function setFolder(id: string) { vault.folderFilter = vault.folderFilter === id ? null : id; vault.typeFilter = 'all'; vault.orgFilter = null; vault.selectedId = null; editing.value = null }
+function setOrg(id: string) { vault.orgFilter = vault.orgFilter === id ? null : id; vault.typeFilter = 'all'; vault.folderFilter = null; vault.selectedId = null; editing.value = null }
 
 async function open(id: string) {
 	editing.value = null
@@ -152,8 +160,9 @@ async function cancelEditing() {
 }
 function subtitle(i: DecryptedCipher): string {
 	if (i.unavailable) return i.unavailable
-	if (i.reprompt) return typeName(i.type)
-	return i.login?.username || i.login?.uris[0] || ({ 2: t('cofre', 'Nota'), 3: t('cofre', 'Cartão'), 4: t('cofre', 'Identidade') } as Record<number, string>)[i.type] || ''
+	const org = i.organizationName ? ` · ${i.organizationName}` : ''
+	if (i.reprompt) return typeName(i.type) + org
+	return (i.login?.username || i.login?.uris[0] || ({ 2: t('cofre', 'Nota'), 3: t('cofre', 'Cartão'), 4: t('cofre', 'Identidade') } as Record<number, string>)[i.type] || '') + org
 }
 
 /** Executa uma operação de escrita com feedback (aviso para leitor de tela e erro visível). */

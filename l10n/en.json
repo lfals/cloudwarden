@@ -187,6 +187,10 @@
 		"Receber o código por e-mail": "Receive the code by email",
 		"Usar o app autenticador": "Use the authenticator app",
 		"Não foi possível enviar o código. Tente novamente.": "Could not send the code. Please try again.",
+		"Itens de organização são somente leitura nesta versão": "Organization items are read-only in this version",
+		"Organizações": "Organizations",
+		"Item da organização “{nome}”. Somente leitura nesta versão.": "Item of the organization “{nome}”. Read-only in this version.",
+		"Coleções: {lista}.": "Collections: {lista}.",
 		"_Expira em %n segundo_::_Expira em %n segundos_": [
 			"Expires in %n second",
 			"Expires in %n seconds"

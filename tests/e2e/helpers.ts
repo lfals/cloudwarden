@@ -11,6 +11,7 @@ export const ACCOUNTS = {
 	argon2: { email: 'e2e-argon@exemplo.com' },
 	twoFactor: { email: 'e2e-2fa@exemplo.com' },
 	emailTwoFactor: { email: 'e2e-email@exemplo.com' },
+	organization: { email: 'e2e-org@exemplo.com' },
 }
 
 const MAILPIT = process.env.COFRE_MAILPIT_URL ?? 'http://localhost:8025'

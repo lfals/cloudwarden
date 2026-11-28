@@ -8,7 +8,7 @@ Compatível com o protocolo Bitwarden/Vaultwarden. **Não é afiliado à Bitward
 > Projeto pessoal e de aprendizado, **sem auditoria externa**. Veja `docs/revisao-e-issues.md` para decisões e `docs/issues/` para o roadmap.
 
 ## O que faz hoje
-Login (PBKDF2 e Argon2id, 2FA por app autenticador ou e-mail, com opção de lembrar o dispositivo), sincronização, lista com busca e filtros, detalhe com copiar, código TOTP dos itens, bloqueio automático, criar/editar/lixeira/favoritos, pastas, gerador de senha e frase, interface em português e inglês.
+Login (PBKDF2 e Argon2id, 2FA por app autenticador ou e-mail, com opção de lembrar o dispositivo), sincronização, lista com busca e filtros, detalhe com copiar, código TOTP dos itens, bloqueio automático, leitura de itens e coleções de organizações (somente leitura), criar/editar/lixeira/favoritos, pastas, gerador de senha e frase, interface em português e inglês.
 
 ## Desenvolvimento
 ```bash
@@ -24,7 +24,7 @@ node scripts/dev-register.mjs                # cria conta de teste (veja o cabe�
 | `npm run lint`, `npm run typecheck`, `npm run l10n:check`, `npm run check:security` | ESLint, tipos (`tsc`), traduções completas, proíbe `v-html`/`console.log` em `src/` |
 | `vendor/bin/phpunit` | proxy PHP, política de rotas, configuração do admin |
 | `npm run e2e:setup && COFRE_E2E_CHANNEL=chrome npm run e2e` | Playwright no navegador real (login com PBKDF2, Argon2id e 2FA, TOTP, auto-lock, CRUD, axe); usa o Chrome instalado |
-| `COFRE_INTEGRATION=1 COFRE_EMAIL=… COFRE_PASSWORD=… npx vitest run tests/integration` | interop de escrita contra o Vaultwarden real |
+| `COFRE_INTEGRATION=1 COFRE_EMAIL=… COFRE_PASSWORD=… npx vitest run tests/integration` | interop de escrita e de organização contra o Vaultwarden real (`node scripts/dev-seed-org.mjs` cria a organização de teste) |
 | `scripts/interop-bw.sh` | edições alternadas entre o app e o `bw` CLI oficial |
 | `scripts/backup-restore-test.sh` | backup frio e restauração comprovada |
 

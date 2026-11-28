@@ -11,7 +11,11 @@
 			<NcNoteCard v-if="incorrect" type="error" show-alert>{{ t('cofre', 'Não foi possível confirmar a senha mestra.') }}</NcNoteCard>
 		</form>
 		<template v-else>
-			<div v-if="!cipher.unavailable" class="detail__actions" role="group" :aria-label="t('cofre', 'Ações do item')">
+			<NcNoteCard v-if="cipher.readOnly" type="info">
+				{{ t('cofre', 'Item da organização “{nome}”. Somente leitura nesta versão.', { nome: cipher.organizationName ?? '' }) }}
+				<template v-if="collectionNames">{{ ' ' + t('cofre', 'Coleções: {lista}.', { lista: collectionNames }) }}</template>
+			</NcNoteCard>
+			<div v-if="!cipher.unavailable && !cipher.readOnly" class="detail__actions" role="group" :aria-label="t('cofre', 'Ações do item')">
 				<template v-if="cipher.deletedDate === null">
 					<NcButton v-if="!cipher.unavailable" variant="secondary" :disabled="busy" @click="$emit('edit')">{{ t('cofre', 'Editar') }}</NcButton>
 					<NcButton v-if="!cipher.unavailable" variant="tertiary" :aria-pressed="cipher.favorite" :disabled="busy" @click="$emit('favorite')">{{ cipher.favorite ? t('cofre', '★ Favorito') : t('cofre', '☆ Favoritar') }}</NcButton>
@@ -55,6 +59,7 @@ import NcButton from '@nextcloud/vue/components/NcButton'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcPasswordField from '@nextcloud/vue/components/NcPasswordField'
 import { useSession } from '../stores/session'
+import { useVault } from '../stores/vault'
 import CopyRow from './CopyRow.vue'
 import TotpRow from './TotpRow.vue'
 import type { DecryptedCipher } from '../crypto/cipher'
@@ -88,6 +93,12 @@ async function verify() {
 
 const heading = ref<HTMLElement | null>(null)
 defineExpose({ focus: () => heading.value?.focus() })
+const vault = useVault()
+/** Nomes das coleções da organização em que este item está. */
+const collectionNames = computed(() => (props.cipher.collectionIds ?? [])
+	.map((id) => vault.collections.find((c) => c.id === id)?.name)
+	.filter((n): n is string => !!n)
+	.join(', '))
 const identityRows = computed(() => Object.entries(props.cipher.identity ?? {}).filter(([, v]) => v))
 </script>
 

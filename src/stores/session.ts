@@ -5,12 +5,13 @@ import { ref } from 'vue'
 import { t } from '@nextcloud/l10n'
 import { masterKey, masterPasswordHash, normalizeEmail, stretchMasterKey, type KdfParams } from '../crypto/kdf'
 import { parseEncString } from '../crypto/encString'
-import { decrypt, symKeyFromBytes } from '../crypto/symmetric'
+import { decrypt, symKeyFromBytes, type SymKey } from '../crypto/symmetric'
 import { pick } from '../api/endpoints'
 import * as api from '../api/proxyTransport'
 import { LoginCancelledError, StaleItemError, TwoFactorRequiredError, VaultLockedError } from '../api/errors'
+import { decryptOrganizations, importUserPrivateKey, wipeOrganizations, type OrgContext, type UserRsaKeys } from '../crypto/orgKeys'
 import { clearRememberedToken, getRememberedToken, setRememberedToken } from '../api/rememberDevice'
-import { decryptCipher, decryptFolderName, encryptCipherUpdate, encryptNewCipher, encryptText, type CipherDraft, type DecryptedCipher } from '../crypto/cipher'
+import { decryptCipher, decryptCollection, decryptFolderName, encryptCipherUpdate, encryptNewCipher, encryptText, type CipherDraft, type DecryptedCipher } from '../crypto/cipher'
 import { clearClipboardNow } from '../clipboard'
 import { useVault } from './vault'
 
@@ -33,6 +34,34 @@ export const useSession = defineStore('session', () => {
 	let loginAbort: AbortController | null = null // lock() o aborta: derivação do Argon2id e etapas seguintes
 	let verification: { email: string; pre: KdfParams; wrapped: string } | null = null
 	let userKey: ReturnType<typeof symKeyFromBytes> | null = null
+	// Itens de organização (somente leitura): chave privada RSA (não exportável) e chaves das organizações, só em memória.
+	let rsaKeys: UserRsaKeys | null = null
+	let orgs = new Map<string, OrgContext>()
+
+	/**
+	 * Decifra o `/api/sync`: itens (com a chave do usuário ou a da organização), pastas e coleções. A chave privada
+	 * RSA só é importada se o usuário tem organizações; uma falha nela deixa os itens de organização indisponíveis,
+	 * sem derrubar o login.
+	 */
+	async function decryptSync(data: Record<string, unknown>, key: SymKey, priv: string | undefined, rsaIn: UserRsaKeys | null) {
+		const profile = pick<Record<string, unknown>>(data, 'profile') ?? {}
+		const rawOrgs = pick<Record<string, unknown>[]>(profile, 'organizations') ?? []
+		let rsa = rsaIn
+		if (!rsa && rawOrgs.length) {
+			const encPriv = priv || pick<string>(profile, 'privateKey')
+			if (typeof encPriv === 'string' && encPriv) {
+				try { rsa = await importUserPrivateKey(encPriv, key) } catch { rsa = null }
+			}
+		}
+		const found = rsa && rawOrgs.length ? await decryptOrganizations(rawOrgs, rsa) : new Map<string, OrgContext>()
+		const raws = pick<Record<string, unknown>[]>(data, 'ciphers') ?? []
+		const items = await Promise.all(raws.map((c) => decryptCipher(c, key, found)))
+		const folders = await Promise.all((pick<Record<string, unknown>[]>(data, 'folders') ?? []).map((f) => decryptFolderName(f, key)))
+		const collections = (await Promise.all((pick<Record<string, unknown>[]>(data, 'collections') ?? []).map((c) => decryptCollection(c, found))))
+			.filter((c): c is NonNullable<typeof c> => c !== null)
+		const organizations = [...found.values()].map((o) => ({ id: o.id, name: o.name }))
+		return { raws, items, folders, collections, organizations, orgs: found, rsa }
+	}
 
 	/**
 	 * `second`: o segundo fator, quando o servidor já o pediu. Uma string é o código do app autenticador.
@@ -53,6 +82,7 @@ export const useSession = defineStore('session', () => {
 		let raw: Uint8Array | undefined
 		let uk: ReturnType<typeof symKeyFromBytes> | undefined
 		let published = false
+		let decrypted: Awaited<ReturnType<typeof decryptSync>> | undefined
 		try {
 			// Dentro do try: se o prelogin falhar DEPOIS de um cancelamento, o erro vira LoginCancelledError.
 			const pre = await api.prelogin(e) // o piso/teto do KDF é validado em masterKey()
@@ -107,21 +137,23 @@ export const useSession = defineStore('session', () => {
 			guard()
 			const data = await api.sync(token)
 			guard()
-			const raws = pick<Record<string, unknown>[]>(data, 'ciphers') ?? []
 			const profileId = pick<string>((pick<Record<string, unknown>>(data, 'profile') ?? {}), 'id')
-			const items = await Promise.all(raws.map((c) => decryptCipher(c, key2)))
-			const folders = await Promise.all((pick<Record<string, unknown>[]>(data, 'folders') ?? []).map((f) => decryptFolderName(f, key2)))
+			const privEnc = typeof priv === 'string' ? priv : undefined
+			decrypted = await decryptSync(data, key2, privEnc, null)
+			const { raws, items, folders } = decrypted
 
 			guard() // cancelado no meio: não publica nada
 			// Só publica chave/token na store depois que TUDO deu certo.
 			verification = { email: e, pre, wrapped: key }
 			userKey = uk
+			rsaKeys = decrypted.rsa
+			orgs = decrypted.orgs
 			userId = typeof profileId === 'string' ? profileId : ''
 			published = true
 			accessToken = token
 			refreshToken = refresh
 			accessExpiresAt = Date.now() + expiresInMs(pick(res, 'expires_in'))
-			useVault().load(items, folders, raws)
+			useVault().load(items, folders, raws, { organizations: decrypted.organizations, collections: decrypted.collections })
 			itemCount.value = items.filter((i) => i.deletedDate === null).length
 			unlocked.value = true
 		} catch (raw_) {
@@ -129,7 +161,10 @@ export const useSession = defineStore('session', () => {
 			const err = ctrl.signal.aborted ? new LoginCancelledError() : raw_
 			// Cancelamento: quem cancelou (lock()/login novo) já cuida do estado; não derrubar a sessão mais nova.
 			if (!(err instanceof LoginCancelledError) && gen === generation) lock()
-			if (!published) { uk?.enc.fill(0); uk?.mac.fill(0) } // a cópia local nunca chegou à store
+			if (!published) { // as cópias locais nunca chegaram à store
+				uk?.enc.fill(0); uk?.mac.fill(0)
+				if (decrypted) wipeOrganizations(decrypted.orgs)
+			}
 			throw err
 		} finally {
 			if (loginAbort === ctrl) loginAbort = null
@@ -152,6 +187,8 @@ export const useSession = defineStore('session', () => {
 		userKey?.enc.fill(0)
 		userKey?.mac.fill(0)
 		userKey = null
+		rsaKeys = null
+		wipeOrganizations(orgs)
 		unlocked.value = false
 		itemCount.value = 0
 		useVault().clear()
@@ -223,13 +260,14 @@ export const useSession = defineStore('session', () => {
 		const { key, gen } = writeContext()
 		const data = await api.sync(await freshAccessToken())
 		ensureSame(gen)
-		const raws = pick<Record<string, unknown>[]>(data, 'ciphers') ?? []
-		const items = await Promise.all(raws.map((c) => decryptCipher(c, key)))
-		const folders = await Promise.all((pick<Record<string, unknown>[]>(data, 'folders') ?? []).map((f) => decryptFolderName(f, key)))
-		ensureSame(gen)
+		const { raws, items, folders, collections, organizations, orgs: found, rsa } = await decryptSync(data, key, undefined, rsaKeys)
+		if (gen !== generation) { wipeOrganizations(found); throw new VaultLockedError() }
+		wipeOrganizations(orgs)
+		orgs = found
+		rsaKeys = rsa
 		const vault = useVault()
 		const keep = vault.selectedId
-		vault.load(items, folders, raws)
+		vault.load(items, folders, raws, { organizations, collections })
 		if (keep && items.some((i) => i.id === keep)) vault.selectedId = keep
 		itemCount.value = items.filter((i) => i.deletedDate === null).length
 	}
@@ -277,6 +315,8 @@ export const useSession = defineStore('session', () => {
 	function mutableItem(id: string) {
 		const item = useVault().items.find((candidate) => candidate.id === id)
 		if (!item || item.unavailable) throw new Error(t('cofre', 'Item indisponível'))
+		// Itens de organização foram lidos com a chave da organização: regravá-los com a do usuário os corromperia.
+		if (item.readOnly) throw new Error(t('cofre', 'Itens de organização são somente leitura nesta versão'))
 		return item
 	}
 

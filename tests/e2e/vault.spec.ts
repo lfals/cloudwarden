@@ -139,6 +139,35 @@ test.describe('login e leitura', () => {
 	})
 })
 
+test.describe('itens de organização', () => {
+	test('aparecem com a organização, filtram por ela, copiam a senha e são somente leitura', async ({ page }) => {
+		await unlock(page, ACCOUNTS.organization.email)
+		await expect(page.getByText('8 itens')).toBeVisible() // 6 pessoais + 2 da organização
+		const server = itemButton(page, 'Servidor de produção (org)')
+		await expect(server).toContainText('Equipe de teste') // a organização aparece no subtítulo
+
+		await page.getByRole('button', { name: 'Equipe de teste', exact: true }).click()
+		await expect(page.getByText('2 itens')).toBeVisible()
+		await expect(itemButton(page, 'Minha nota').or(itemButton(page, 'Nota segura'))).toHaveCount(0)
+
+		await server.click()
+		await expect(page.getByRole('heading', { name: 'Servidor de produção (org)' })).toBeVisible()
+		await expect(page.getByText('Item da organização “Equipe de teste”. Somente leitura nesta versão.')).toBeVisible()
+		await expect(page.getByText('Coleções: Infraestrutura.')).toBeVisible()
+		// Nada que grave: itens de organização são lidos com a chave da organização.
+		for (const name of ['Editar', 'Mover para a lixeira', '☆ Favoritar']) await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0)
+
+		await page.getByRole('button', { name: 'Copiar Senha' }).click()
+		await expect(page.getByRole('button', { name: 'Copiar Senha' })).toContainText('Copiado')
+		expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('senha-da-org-1')
+		expect((await axe(page).analyze()).violations, 'detalhe do item da organização').toEqual([])
+
+		// Clicar de novo no filtro volta a mostrar tudo.
+		await page.getByRole('button', { name: 'Equipe de teste', exact: true }).click()
+		await expect(page.getByText('8 itens')).toBeVisible()
+	})
+})
+
 test.describe('refresh do token', () => {
 	test('access token perto de expirar é renovado com o refresh token no servidor real', async ({ page }) => {
 		// O Vaultwarden emite tokens de 2 h. Só o `expires_in` do login é reduzido (120 s); o refresh e todo o resto

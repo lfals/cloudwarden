@@ -38,6 +38,18 @@ export function parseEncString(s: string): EncString {
 	throw new UnsupportedEncStringError(`EncString tipo ${type} não suportado nesta fase`)
 }
 
+/** EncString RSA-OAEP ("3.base64" com SHA-256 ou "4.base64" com SHA-1): só o texto cifrado, sem IV nem MAC. */
+export function parseRsaEncString(s: string): { type: 3 | 4; data: Uint8Array } {
+	const dot = s.indexOf('.')
+	const type = dot < 1 ? NaN : Number(s.slice(0, dot))
+	if (type !== EncType.Rsa2048_OaepSha256_B64 && type !== EncType.Rsa2048_OaepSha1_B64) {
+		throw new UnsupportedEncStringError(`EncString RSA tipo ${Number.isNaN(type) ? '?' : type} não suportada`)
+	}
+	const body = s.slice(dot + 1)
+	if (body.includes('|')) throw new UnsupportedEncStringError('EncString RSA com MAC (tipos 5 e 6) não é suportada')
+	return { type, data: b64(body) }
+}
+
 export function serializeEncString(e: EncString): string {
 	const p = [toB64(e.iv), toB64(e.data)]
 	if (e.mac) p.push(toB64(e.mac))

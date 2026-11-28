@@ -13,6 +13,10 @@ export const useVault = defineStore('vault', () => {
 	const search = ref('')
 	const typeFilter = ref<TypeFilter>('all')
 	const folderFilter = ref<string | null>(null)
+	/** Organizações cujos itens foram decifrados (somente leitura) e as coleções delas. */
+	const organizations = ref<{ id: string; name: string }[]>([])
+	const collections = ref<{ id: string; name: string; organizationId: string }[]>([])
+	const orgFilter = ref<string | null>(null)
 	const selectedId = ref<string | null>(null)
 	/** Itens originais do servidor (cifrados), necessários para editar preservando campos desconhecidos. Não reativo. */
 	let raws = new Map<string, Record<string, unknown>>()
@@ -24,14 +28,18 @@ export const useVault = defineStore('vault', () => {
 			.filter((i) => (trash ? (i.deletedDate ?? null) !== null : (i.deletedDate ?? null) === null))
 			.filter((i) => typeFilter.value === 'all' || trash || (typeFilter.value === 'favorites' ? i.favorite : i.type === typeFilter.value))
 			.filter((i) => folderFilter.value === null || i.folderId === folderFilter.value)
+			.filter((i) => orgFilter.value === null || i.organizationId === orgFilter.value)
 			.filter((i) => !q || i.name.toLowerCase().includes(q) || (!i.reprompt && ((i.login?.username ?? '').toLowerCase().includes(q) || (i.login?.uris ?? []).some((u) => u.toLowerCase().includes(q)))))
 			.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
 	})
 	const selected = computed(() => items.value.find((i) => i.id === selectedId.value) ?? null)
 
-	function load(ci: DecryptedCipher[], fo: { id: string; name: string }[], rawItems: Record<string, unknown>[] = []) {
+	function load(ci: DecryptedCipher[], fo: { id: string; name: string }[], rawItems: Record<string, unknown>[] = [], orgData?: { organizations: { id: string; name: string }[]; collections: { id: string; name: string; organizationId: string }[] }) {
 		items.value = ci
 		folders.value = fo.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+		organizations.value = [...(orgData?.organizations ?? [])].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+		collections.value = [...(orgData?.collections ?? [])].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+		if (orgFilter.value !== null && !organizations.value.some((o) => o.id === orgFilter.value)) orgFilter.value = null
 		raws = new Map(rawItems.map((r) => [String(r.id ?? r.Id), r]))
 		selectedId.value = null
 	}
@@ -50,9 +58,9 @@ export const useVault = defineStore('vault', () => {
 	const rawOf = (id: string) => raws.get(id)
 	function clear() {
 		raws = new Map()
-		items.value = []; folders.value = []; search.value = ''; typeFilter.value = 'all'; folderFilter.value = null; selectedId.value = null
+		items.value = []; folders.value = []; organizations.value = []; collections.value = []; search.value = ''; typeFilter.value = 'all'; folderFilter.value = null; orgFilter.value = null; selectedId.value = null
 		// Os computed guardam o último valor até serem lidos de novo; reavaliar solta os itens decifrados.
 		void filtered.value; void selected.value
 	}
-	return { items, folders, search, typeFilter, folderFilter, selectedId, filtered, selected, load, upsert, remove, rawOf, clear }
+	return { items, folders, organizations, collections, orgFilter, search, typeFilter, folderFilter, selectedId, filtered, selected, load, upsert, remove, rawOf, clear }
 })

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: 2026 Luis Amorim
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Prepara o ambiente de dev para o E2E (issue 26): quatro contas no Vaultwarden (PBKDF2, Argon2id,
-# PBKDF2 com 2FA por app e PBKDF2 com 2FA por e-mail), cada uma com os itens do seed, e o idioma do admin do Nextcloud em pt_BR.
+# Prepara o ambiente de dev para o E2E (issue 26): cinco contas no Vaultwarden (PBKDF2, Argon2id,
+# PBKDF2 com 2FA por app, com 2FA por e-mail e com uma organização), cada uma com os itens do seed, e o idioma do admin do Nextcloud em pt_BR.
 # Idempotente: o segredo do 2FA fica em tests/e2e/.state.json (ignorado pelo git).
 # Uso: scripts/e2e-setup.sh   (com o ambiente de dev no ar: docker compose -f dev/compose.yaml up -d)
 set -euo pipefail
@@ -31,6 +31,10 @@ if [ ! -f "$STATE" ]; then
 else
 	echo "2FA já configurado ($STATE)"
 fi
+
+# Organização com coleção e itens (somente leitura no app): conta própria, para as outras manterem 6 itens.
+account e2e-org@exemplo.com pbkdf2
+COFRE_EMAIL=e2e-org@exemplo.com COFRE_PASSWORD="$PW" node scripts/dev-seed-org.mjs "$VW"
 
 # 2FA por e-mail: o Vaultwarden precisa do SMTP de teste (Mailpit, no dev/compose.yaml).
 MAILPIT="${COFRE_MAILPIT_URL:-http://localhost:8025}"

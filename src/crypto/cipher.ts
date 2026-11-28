@@ -3,6 +3,7 @@
 import { sha256 } from '@noble/hashes/sha2.js'
 import { pick } from '../api/endpoints'
 import { parseEncString, toB64 } from './encString'
+import type { OrgContext } from './orgKeys'
 import { decrypt, symKeyFromBytes, type SymKey } from './symmetric'
 
 export const CipherType = { Login: 1, SecureNote: 2, Card: 3, Identity: 4 } as const
@@ -28,6 +29,11 @@ export interface DecryptedCipher {
 	reprompt: number
 	/** Revisão do servidor com que este item foi lido (base de uma edição). */
 	revisionDate: string | null
+	/** Item de uma organização: lido com a chave da organização e somente leitura nesta versão. */
+	organizationId?: string
+	organizationName?: string
+	collectionIds?: string[]
+	readOnly?: boolean
 }
 
 const td = new TextDecoder()
@@ -47,22 +53,34 @@ async function strings(obj: Raw | undefined, names: string[], key: SymKey): Prom
 const CARD = ['cardholderName', 'brand', 'number', 'expMonth', 'expYear', 'code']
 const IDENTITY = ['title', 'firstName', 'middleName', 'lastName', 'email', 'phone', 'company', 'username', 'address1', 'address2', 'city', 'state', 'postalCode', 'country']
 
-/** Decifra um item do /api/sync. Se houver `key`, ele é a chave do item (cifrada com a user key). */
-export async function decryptCipher(raw: Raw, userKey: SymKey): Promise<DecryptedCipher> {
+/**
+ * Decifra um item do /api/sync. Se houver `key`, ele é a chave do item (cifrada com a chave do dono: a do usuário,
+ * ou a da organização para itens de organização, que só são lidos, nunca regravados).
+ */
+export async function decryptCipher(raw: Raw, userKey: SymKey, orgs?: ReadonlyMap<string, OrgContext>): Promise<DecryptedCipher> {
 	const id = String(pick(raw, 'id') ?? '')
 	const type = Number(pick(raw, 'type'))
 	const base = { id, type, folderId: (pick<string | null>(raw, 'folderId') ?? null) as string | null, favorite: Boolean(pick(raw, 'favorite')), deletedDate: (pick<string | null>(raw, 'deletedDate') ?? null) as string | null, reprompt: Number(pick(raw, 'reprompt') ?? 0), revisionDate: (pick<string | null>(raw, 'revisionDate') ?? null) as string | null, fields: [] as DecryptedField[] }
 	const unavailable = (why: string): DecryptedCipher => ({ ...base, name: '(indisponível)', notes: '', unavailable: why })
 
-	if (pick(raw, 'organizationId')) return unavailable('Item de organização (suporte na Fase 4)')
+	const orgId = pick<string | null>(raw, 'organizationId') || null
+	let owner = userKey
+	let orgInfo: Partial<DecryptedCipher> = {}
+	if (orgId) {
+		const org = orgs?.get(orgId)
+		if (!org) return unavailable('Item de organização: a chave da organização não está disponível (convite pendente, organização desativada ou chave ilegível)')
+		owner = org.key
+		const collectionIds = (pick<unknown[]>(raw, 'collectionIds') ?? []).map(String)
+		orgInfo = { organizationId: orgId, organizationName: org.name, collectionIds, readOnly: true }
+	}
 	if (![1, 2, 3, 4].includes(type)) return unavailable(`Tipo de item ${type} não suportado`)
 
 	try {
-		let key = userKey
+		let key = owner
 		const itemKey = pick<string | null>(raw, 'key')
-		if (itemKey) key = symKeyFromBytes(await decrypt(parseEncString(itemKey), userKey))
+		if (itemKey) key = symKeyFromBytes(await decrypt(parseEncString(itemKey), owner))
 
-		const out: DecryptedCipher = { ...base, name: await str(pick(raw, 'name'), key), notes: await str(pick(raw, 'notes'), key) }
+		const out: DecryptedCipher = { ...base, ...orgInfo, name: await str(pick(raw, 'name'), key), notes: await str(pick(raw, 'notes'), key) }
 		const rawFields = pick<Raw[]>(raw, 'fields') ?? []
 		for (let i = 0; i < rawFields.length; i++) {
 			const f = rawFields[i]
@@ -85,6 +103,15 @@ export async function decryptCipher(raw: Raw, userKey: SymKey): Promise<Decrypte
 	} catch (e) {
 		return unavailable(e instanceof Error ? e.message : 'Falha ao decifrar')
 	}
+}
+
+/** Coleção de uma organização: o nome vem cifrado com a chave da organização. */
+export async function decryptCollection(raw: Raw, orgs: ReadonlyMap<string, OrgContext>): Promise<{ id: string; name: string; organizationId: string } | null> {
+	const id = String(pick(raw, 'id') ?? '')
+	const organizationId = String(pick(raw, 'organizationId') ?? '')
+	const org = orgs.get(organizationId)
+	if (!id || !org) return null
+	try { return { id, organizationId, name: await str(pick(raw, 'name'), org.key) } } catch { return null }
 }
 
 export async function decryptFolderName(raw: Raw, userKey: SymKey): Promise<{ id: string; name: string }> {

@@ -21,6 +21,7 @@ Cliente oficial usado como referência de escrita: `bw` CLI (npm, versão mais r
 | **TOTP** dos itens | E2E compara o código exibido com o gerado pela biblioteca `otpauth` para o mesmo segredo | passou |
 | **Auto-lock** | E2E com relógio simulado: 15 min de inatividade voltam à tela de desbloqueio; testes unitários cobrem aba oculta, prazo absoluto e atividade | passou |
 | Senha mestra errada | E2E: mensagem "E-mail ou senha mestra incorretos." e cofre continua bloqueado | passou |
+| **Itens de organização** (leitura) | integração real (`organization.spec.ts`) e E2E: chave da organização (RSA-OAEP SHA-1), itens, campos, coleção; lista com a organização, filtro, copiar senha, sem ações de escrita | passou |
 | Acessibilidade | E2E com axe em desbloqueio, lista, detalhe e formulário | 0 violações do app |
 
 Fase 2 (já exercitada junto): criar/editar/lixeira/restaurar/excluir pela interface (E2E) e por API real (integração),
@@ -31,7 +32,7 @@ interop de escrita com o `bw` CLI (`scripts/interop-bw.sh`) e restauração de b
 ```sh
 docker compose -f dev/compose.yaml up -d
 npm run e2e:setup                                   # contas e seed
-COFRE_E2E_CHANNEL=chrome npm run e2e                # 14 testes
+COFRE_E2E_CHANNEL=chrome npm run e2e                # 15 testes
 for conta in teste@exemplo.com e2e-pbkdf2@exemplo.com e2e-argon@exemplo.com; do
   COFRE_INTEGRATION=1 COFRE_EMAIL=$conta COFRE_PASSWORD=... npx vitest run tests/integration/vaultwarden.spec.ts
 done
@@ -45,7 +46,10 @@ done
   Duo, Yubikey e WebAuthn não são suportados.
 - Contas V2 (EncString tipo 7) são recusadas com mensagem; não há fixture de um servidor V2 real.
 - Testado apenas contra o Vaultwarden 1.37.5 de dev. Confirmar a versão do servidor de produção (issue 6) antes de usar.
-- Itens de organização e tipos desconhecidos (chave SSH) aparecem como indisponíveis e ficam somente leitura.
+- **Itens de organização** são lidos e decifrados (chave da organização por RSA-OAEP, itens e coleções), mas ficam **somente leitura**: editar,
+  mover para a lixeira ou favoritar um item de organização é recusado, porque regravá-lo com a chave do usuário o corromperia. Organizações com convite
+  pendente ou desativadas, e tipos desconhecidos (chave SSH), aparecem como indisponíveis. A organização de teste foi criada pelo script
+  `scripts/dev-seed-org.mjs` (mesmo formato dos clientes oficiais), não pelo web vault.
 
 ## Reestimativa do restante
 

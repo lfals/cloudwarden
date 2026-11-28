@@ -69,6 +69,10 @@ Data: 2026-11-28. Revisão feita pelo próprio autor com ajuda de ferramentas au
 - **Token de "lembrar este dispositivo" em `localStorage`.** Ao contrário dos tokens de sessão (que ficam só em memória, D11), este persiste por até 30 dias e é
   legível por qualquer JavaScript da mesma origem (inclusive um XSS em outro app do Nextcloud). O impacto é limitado: ele só dispensa o segundo fator,
   e o atacante ainda precisaria da senha mestra. É opt-in, por e-mail e por dispositivo.
+- **Chaves de organização em memória e itens de organização somente leitura.** A chave privada RSA do usuário é importada como `CryptoKey` não
+  exportável (os bytes em claro são zerados logo depois) e as chaves das organizações ficam só em memória e são zeradas ao bloquear. Itens de
+  organização nunca são regravados: sem essa trava, editar um deles o recifraria com a chave do usuário e o tornaria ilegível para a equipe
+  (`session-org.spec.ts` prova que nenhuma chamada de escrita sai).
 - **Chaves em memória não podem ser zeradas com garantia em JavaScript.** A mitigação é o bloqueio automático e o descarte das referências.
 - **Avisos do `npm audit` (minimatch/webdav, moderados):** vêm de dependências transitivas do `@nextcloud/vue` usadas pelo seletor de arquivos
   e pelo WebDAV, que o Cofre não importa. O "conserto" sugerido pelo npm é um downgrade absurdo (`@nextcloud/vue@4`), por isso não foi aplicado.
