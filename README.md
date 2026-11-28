@@ -43,14 +43,22 @@ administrator, through a strict allowlist of routes. Tokens and keys stay in bro
 
 ## Install
 
-There are no packaged releases yet; build the app from source:
+Download `cloudwarden-<version>.tar.gz` and `SHA256SUMS` from the [latest release](https://github.com/lfals/cloudwarden/releases/latest), verify it and install:
+
+```bash
+sha256sum -c SHA256SUMS                    # or: shasum -a 256 -c SHA256SUMS
+tar -xzf cloudwarden-*.tar.gz -C /path/to/nextcloud/custom_apps/
+php occ app:enable cloudwarden
+```
+
+Or build it from source (Node 24+):
 
 ```bash
 npm install
 bash scripts/package.sh                    # creates build/cloudwarden-<version>.tar.gz
-tar -xzf build/cloudwarden-*.tar.gz -C /path/to/nextcloud/custom_apps/
-php occ app:enable cloudwarden
 ```
+
+Run `php occ upgrade` after replacing the app folder with a newer version.
 
 Then, as an administrator, open *Administration → Cloudwarden* and enter the HTTPS address of your Vaultwarden. Back up your Vaultwarden data
 **before** using the write features. The full guide (network, rate limits, IP forwarding, SMTP, backups) is in [`docs/IMPLANTACAO.md`](docs/IMPLANTACAO.md) (Portuguese).

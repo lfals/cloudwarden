@@ -43,14 +43,22 @@ estrita de rotas. Tokens e chaves ficam na memória do navegador e somem quando 
 
 ## Instalação
 
-Ainda não há pacotes publicados; gere o app a partir do código-fonte:
+Baixe `cloudwarden-<versão>.tar.gz` e `SHA256SUMS` da [última release](https://github.com/lfals/cloudwarden/releases/latest), confira e instale:
+
+```bash
+sha256sum -c SHA256SUMS                    # ou: shasum -a 256 -c SHA256SUMS
+tar -xzf cloudwarden-*.tar.gz -C /caminho/do/nextcloud/custom_apps/
+php occ app:enable cloudwarden
+```
+
+Ou gere a partir do código-fonte (Node 24+):
 
 ```bash
 npm install
 bash scripts/package.sh                    # gera build/cloudwarden-<versão>.tar.gz
-tar -xzf build/cloudwarden-*.tar.gz -C /caminho/do/nextcloud/custom_apps/
-php occ app:enable cloudwarden
 ```
+
+Depois de trocar a pasta do app por uma versão mais nova, rode `php occ upgrade`.
 
 Depois, como administrador, abra *Administração → Cloudwarden* e informe o endereço HTTPS do seu Vaultwarden. Faça backup dos dados do Vaultwarden **antes** de usar os
 recursos de escrita. O guia completo (rede, limites de taxa, IP do usuário, SMTP, backups) está em [`docs/IMPLANTACAO.md`](docs/IMPLANTACAO.md).
