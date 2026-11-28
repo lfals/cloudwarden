@@ -36,6 +36,12 @@ O Vaultwarden não precisa de CORS: o navegador só fala com o Nextcloud (mesma 
 ## Backup antes de escrever (Fase 2)
 O app passa a **criar e editar** itens. Antes do primeiro uso de escrita, faça um export cifrado no web vault (*Ferramentas → Exportar → .json (cifrado)*) e **teste a restauração** numa instância de teste. O export "restrito à conta" depende da chave original; use a versão protegida por senha se quiser independência.
 
+**Backup do servidor (restauração comprovada, issue 17).** O que protege o cofre é o backup do diretório de dados do Vaultwarden (`db.sqlite3`, `rsa_key.pem`, anexos), não só o export. Com o container parado, copie o volume inteiro e guarde junto o `rsa_key.pem` (sem ele os tokens existentes deixam de valer). `scripts/backup-restore-test.sh` automatiza o teste no ambiente de dev, só com Docker: grava o conteúdo **decifrado** do cofre, faz o backup frio do volume, restaura numa instância nova (outro container, outro volume, porta 8223), entra na instância restaurada e compara itens, pastas e valores. Rode-o antes do primeiro uso de escrita em produção, apontando `SRC_CONTAINER`, `SRC_VOLUME` e `SRC_URL` para o seu ambiente:
+
+```sh
+COFRE_EMAIL=conta@de.teste COFRE_PASSWORD='senha' scripts/backup-restore-test.sh
+```
+
 ## Modelo de ameaças (resumo)
 - Nextcloud/admin comprometido serve JS malicioso → vê a senha mestra. Sem mitigação técnica completa (vale para qualquer cliente web). Reduza: poucos apps, Nextcloud atualizado, acesso só pela VPN.
 - XSS em **qualquer** app do mesmo domínio compartilha a mesma fronteira de confiança (o CSP do Cofre não protege contra isso).

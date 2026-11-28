@@ -3,46 +3,28 @@
 // Interoperabilidade contra um Vaultwarden REAL (dev). Só roda com COFRE_INTEGRATION=1:
 //   COFRE_INTEGRATION=1 COFRE_EMAIL=dev2@exemplo.com COFRE_PASSWORD='SenhaDeTeste-456' npx vitest run tests/integration
 // Usa o próprio código de cifragem do app e a API de verdade; cria e apaga só os itens "interop-*".
-import { argon2Sync, createHash, pbkdf2Sync, randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { decryptCipher, draftFromCipher, encryptCipherUpdate, encryptNewCipher, encryptText } from '../../src/crypto/cipher'
-import { parseEncString, serializeEncString } from '../../src/crypto/encString'
-import { hkdfExpand } from '../../src/crypto/kdf'
-import { decrypt, encrypt, symKeyFromBytes, type SymKey } from '../../src/crypto/symmetric'
+import { parseEncString } from '../../src/crypto/encString'
+import { decrypt, type SymKey } from '../../src/crypto/symmetric'
+import { connect, type Json, type Session } from './helpers'
 
 const BASE = process.env.COFRE_BASE ?? 'http://localhost:8222'
 const EMAIL = (process.env.COFRE_EMAIL ?? '').trim().toLowerCase()
 const PW = process.env.COFRE_PASSWORD ?? ''
-const H = { 'Bitwarden-Client-Version': '2026.10.1', 'Bitwarden-Client-Name': 'web', 'Device-Type': '14' }
-type Json = Record<string, unknown>
 
 describe.skipIf(!process.env.COFRE_INTEGRATION)('interoperabilidade com o Vaultwarden real', () => {
-	let token = ''; let userId = ''; let key: SymKey
+	let s: Session; let userId = ''; let key: SymKey
 	const created: string[] = []; const folders: string[] = []
 
-	const call = async (method: string, path: string, body?: Json) => {
-		const r = await fetch(`${BASE}${path}`, { method, headers: { ...H, Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined })
-		const text = await r.text(); let data: unknown = text; try { data = JSON.parse(text) } catch { /* vazio */ }
-		return { status: r.status, data: data as Json }
-	}
-	const sync = async () => (await call('GET', '/api/sync?excludeDomains=true')).data
+	const call = (method: string, path: string, body?: Json) => s.call(method, path, body)
+	const sync = () => s.sync()
 	const itemFromSync = async (id: string) => ((await sync()).ciphers as Json[]).find((c) => c.id === id)!
-	const enc = async (v: string) => serializeEncString(await encrypt(new TextEncoder().encode(v), key))
+	const enc = (v: string) => s.enc(v)
 
 	beforeAll(async () => {
-		expect(EMAIL && PW, 'defina COFRE_EMAIL e COFRE_PASSWORD').toBeTruthy()
-		const pre = await (await fetch(`${BASE}/identity/accounts/prelogin`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: EMAIL }) })).json() as Json
-		const mk = pre.kdf === 1
-			? argon2Sync('argon2id', { message: Buffer.from(PW), nonce: createHash('sha256').update(EMAIL).digest(), parallelism: pre.kdfParallelism as number, tagLength: 32, memory: (pre.kdfMemory as number) * 1024, passes: pre.kdfIterations as number })
-			: pbkdf2Sync(PW, EMAIL, pre.kdfIterations as number, 32, 'sha256')
-		const hash = pbkdf2Sync(mk, PW, 1, 32, 'sha256').toString('base64')
-		const r = await fetch(`${BASE}/identity/connect/token`, { method: 'POST', headers: { ...H, 'Content-Type': 'application/x-www-form-urlencoded', 'Auth-Email': Buffer.from(EMAIL).toString('base64url') }, body: new URLSearchParams({ grant_type: 'password', username: EMAIL, password: hash, scope: 'api offline_access', client_id: 'web', deviceType: '14', deviceIdentifier: randomUUID(), deviceName: 'interop' }) })
-		const tok = await r.json() as Json
-		expect(r.status, JSON.stringify(tok).slice(0, 200)).toBe(200)
-		token = tok.access_token as string
-		const stretched = { enc: await hkdfExpand(new Uint8Array(mk), 'enc', 32), mac: await hkdfExpand(new Uint8Array(mk), 'mac', 32) }
-		key = symKeyFromBytes(await decrypt(parseEncString((tok.Key ?? tok.key) as string), stretched))
-		userId = ((await sync()).profile as Json).id as string
+		s = await connect(BASE, EMAIL, PW)
+		userId = s.userId; key = s.key
 	})
 
 	afterAll(async () => {
