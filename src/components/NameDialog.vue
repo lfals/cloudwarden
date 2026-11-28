@@ -5,7 +5,7 @@
 <template>
 	<NcDialog :open="open" :name="title" :buttons="buttons" is-form size="small" @update:open="$emit('update:open', $event)" @submit="save">
 		<!-- O NcModal ignora o Esc quando o foco está num campo de texto; sem isto o teclado não fecha o diálogo. -->
-		<NcTextField v-model="value" :label="t('cofre', 'Nome da pasta')" required autocomplete="off" @keydown.esc.stop="emit('update:open', false)":error="touched && !value.trim()" :helper-text="touched && !value.trim() ? t('cofre', 'Informe um nome.') : ''" />
+		<NcTextField v-model="value" :label="t('cofre', 'Nome da pasta')" required autocomplete="off" @keydown.esc.stop="emit('update:open', false)" :error="touched && !value.trim()" :helper-text="touched && !value.trim() ? t('cofre', 'Informe um nome.') : ''" />
 	</NcDialog>
 </template>
 

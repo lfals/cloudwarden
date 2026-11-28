@@ -111,7 +111,8 @@ function runArgon2InWorker(password: Uint8Array, salt: Uint8Array, params: Argon
 			timer = setTimeout(() => fail(t('cofre', 'A derivação da chave demorou demais.')), argon2TimeoutMs(params))
 			w.onmessage = (ev: MessageEvent<{ key?: Uint8Array; error?: string }>) => {
 				cleanup(); w?.terminate()
-				ev.data.key ? resolve(ev.data.key) : reject(new Error(ev.data.error ?? t('cofre', 'Falha no Argon2id')))
+				if (ev.data.key) resolve(ev.data.key)
+				else reject(new Error(ev.data.error ?? t('cofre', 'Falha no Argon2id')))
 			}
 			w.onerror = (e) => fail(e.message || t('cofre', 'Falha no Argon2id'))
 			w.onmessageerror = () => fail(t('cofre', 'Falha ao comunicar com o worker'))

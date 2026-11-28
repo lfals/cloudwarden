@@ -1,0 +1,57 @@
+# SPDX-FileCopyrightText: 2026 Luis Amorim
+# SPDX-License-Identifier: AGPL-3.0-or-later
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    name: Front-end (lint, testes, build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      # D27: proíbe v-html e console.log em src/.
+      - run: npm run check:security
+      - run: npm run l10n:check
+      - run: npm test
+      - run: npm run build
+
+  php:
+    name: PHP ${{ matrix.php }} / Nextcloud ${{ matrix.nc }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # O app exige PHP >= 8.3 (info.xml e composer.json); por isso não há PHP 8.2 na matriz.
+        # Isso cobre a regra D13 (NC 35 exige PHP 8.3+): a combinação NC35 x PHP 8.2 não existe.
+        php: ['8.3', '8.4']
+        nc: ['33', '34', '35']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+      - run: composer install --no-interaction --prefer-dist
+      # Stubs da API pública do Nextcloud da versão testada.
+      - run: composer require --dev --no-interaction --no-progress "nextcloud/ocp:dev-stable${{ matrix.nc }}" -W
+      - run: vendor/bin/phpunit
+
+  reuse:
+    name: REUSE (licenças)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: fsfe/reuse-action@v5

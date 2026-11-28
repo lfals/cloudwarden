@@ -8,7 +8,7 @@
     "dev": "vite --mode development build --watch",
     "build": "vite build",
     "test": "vitest run",
-    "lint": "eslint src tests",
+    "lint": "eslint src tests scripts",
     "l10n": "node scripts/gen-l10n.mjs",
     "l10n:check": "node scripts/gen-l10n.mjs --check",
     "check:security": "! grep -rnE 'v-html|console\\.log' src"
@@ -25,11 +25,14 @@
     "vue": "^3.5.46"
   },
   "devDependencies": {
+    "@nextcloud/eslint-config": "^9.0.1",
     "@nextcloud/vite-config": "^2.5.4",
     "@vue/test-utils": "^2.6.0",
     "axe-core": "^4.14.1",
+    "eslint": "^10.16.0",
     "typescript": "^6.0.3",
     "vite": "^8.4.0",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "vue-eslint-parser": "^10.4.2"
   }
 }

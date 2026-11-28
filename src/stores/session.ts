@@ -59,7 +59,7 @@ export const useSession = defineStore('session', () => {
 			} catch (err) {
 				// Só o app autenticador (provedor 0) é suportado nesta fase.
 				if (err instanceof TwoFactorRequiredError && !err.providers.includes(0)) {
-					throw new Error(t('cofre', 'Esta conta exige um segundo fator que ainda não é suportado (apenas app autenticador).'))
+					throw new Error(t('cofre', 'Esta conta exige um segundo fator que ainda não é suportado (apenas app autenticador).'), { cause: err })
 				}
 				throw err
 			}
