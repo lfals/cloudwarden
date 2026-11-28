@@ -37,3 +37,16 @@ Só se pede o segundo fator **depois** de a senha ser aceita; por isso um 400 ap
 
 ## V2 / COSE
 EncString tipo 7 (XChaCha20-Poly1305) em contas V2 não é suportado: o app recusa com mensagem clara em vez de corromper dados. Contas V2 exigem `Bitwarden-Client-Version` ≥ 2026.10.1 nas versões recentes do servidor.
+
+## Interoperabilidade de escrita com o `bw` CLI (issue 22)
+
+`scripts/interop-bw.sh` alterna edições entre o app e o cliente oficial `bw` (versão mais recente do npm, em container Node descartável):
+o app cria um item com `reprompt: 1`, `match: 3` na primeira URI, favorito e dois campos personalizados; o `bw` lê, altera nota, senha e
+acrescenta um campo; o app confere essas alterações e as propriedades que ele não edita, e então edita nome e nota; por fim o `bw` confirma
+que nada se perdeu (nome, nota, senha do `bw`, reprompt, match, as duas URIs, os três campos e o favorito).
+
+Pontos que valem para qualquer teste com o `bw`:
+- O build de produção do `bw` **exige HTTPS**, inclusive para `localhost`. O script sobe um proxy TLS descartável com certificado
+  autoassinado (`scripts/tls-proxy.mjs`) no mesmo container e aponta `NODE_EXTRA_CA_CERTS` para ele.
+- O container usa `--network container:<vaultwarden>` para falar com o Vaultwarden de dev sem publicar portas novas.
+
