@@ -47,6 +47,9 @@ O proxy do Cofre envia o IP real do usuário ao Vaultwarden em `X-Real-IP` e `X-
 - Vaultwarden: `IP_HEADER` deve nomear um dos dois (o padrão `X-Real-IP` já serve). Se o Vaultwarden estiver atrás do seu próprio proxy reverso, ele deve repassar o cabeçalho sem sobrescrevê-lo com o IP do Nextcloud.
 - Nextcloud: se estiver atrás de um proxy reverso, configure `trusted_proxies` (e `forwarded_for_headers`) para que `getRemoteAddress()` devolva o IP do usuário, não o do proxy.
 
+## 2FA por e-mail e dispositivo lembrado
+O Cofre aceita o 2FA por app autenticador e por e-mail. Para o e-mail, o **Vaultwarden precisa ter SMTP configurado** (`SMTP_HOST`, `SMTP_FROM` etc.); sem isso o envio do código falha e o app mostra "Não foi possível enviar o código". A opção "Lembrar este dispositivo por 30 dias" guarda no navegador um token do Vaultwarden (provedor 5) que dispensa **só o segundo fator**, neste navegador. A senha mestra continua sendo exigida a cada desbloqueio, então o token sozinho não abre o cofre. Mesmo assim: use a opção só em dispositivos seus; o token é apagado se o servidor o recusar, e pode ser revogado no Vaultwarden (encerrar sessões/dispositivos). Duo, Yubikey e WebAuthn não são suportados; contas que só têm esses métodos recebem uma mensagem clara.
+
 ## Modelo de ameaças (resumo)
 - Nextcloud/admin comprometido serve JS malicioso → vê a senha mestra. Sem mitigação técnica completa (vale para qualquer cliente web). Reduza: poucos apps, Nextcloud atualizado, acesso só pela VPN.
 - XSS em **qualquer** app do mesmo domínio compartilha a mesma fronteira de confiança (o CSP do Cofre não protege contra isso).

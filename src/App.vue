@@ -35,7 +35,7 @@
 								@update:model-value="error = ''" />
 						</template>
 						<template v-else>
-							<p class="hint">{{ t('cofre', 'Informe o código de 6 dígitos do seu app autenticador.') }}</p>
+							<p class="hint" role="status">{{ codeHint }}</p>
 							<NcTextField
 								ref="codeField"
 								v-model="code"
@@ -47,6 +47,10 @@
 								:disabled="busy"
 								:error="hasError"
 								@update:model-value="error = ''" />
+							<NcCheckboxRadioSwitch v-model="remember" :disabled="busy">{{ t('cofre', 'Lembrar este dispositivo por 30 dias') }}</NcCheckboxRadioSwitch>
+							<NcButton v-if="method === 1" wide variant="secondary" :disabled="busy" @click="requestEmailCode">{{ t('cofre', 'Reenviar código por e-mail') }}</NcButton>
+							<NcButton v-if="method === 0 && providers.includes(1)" wide variant="secondary" :disabled="busy" @click="requestEmailCode">{{ t('cofre', 'Receber o código por e-mail') }}</NcButton>
+							<NcButton v-if="method === 1 && providers.includes(0)" wide variant="secondary" :disabled="busy" @click="useAuthenticator">{{ t('cofre', 'Usar o app autenticador') }}</NcButton>
 						</template>
 						<NcNoteCard v-if="error" type="error" show-alert>{{ error }}</NcNoteCard>
 						<NcButton type="submit" variant="primary" wide :disabled="busy">
@@ -72,6 +76,7 @@ import NcAppContent from '@nextcloud/vue/components/NcAppContent'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import NcPasswordField from '@nextcloud/vue/components/NcPasswordField'
+import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import VaultView from './components/VaultView.vue'
@@ -87,6 +92,19 @@ const error = ref('')
 const hasError = computed(() => error.value !== '')
 const code = ref('')
 const needsCode = ref(false)
+// Segundo fator: 0 = app autenticador, 1 = e-mail. `providers` são os métodos que a conta tem.
+const method = ref<0 | 1>(0)
+const providers = ref<number[]>([])
+const emailHint = ref('')
+const emailSentNow = ref(false)
+const remember = ref(false)
+const codeHint = computed(() => {
+	if (method.value === 0) return t('cofre', 'Informe o código de 6 dígitos do seu app autenticador.')
+	if (!emailHint.value) return t('cofre', 'Enviamos um código de 6 dígitos para o seu e-mail. Informe-o abaixo.')
+	return emailSentNow.value
+		? t('cofre', 'Enviamos um novo código para {email}. Informe-o abaixo.', { email: emailHint.value })
+		: t('cofre', 'Enviamos um código de 6 dígitos para {email}. Informe-o abaixo.', { email: emailHint.value })
+})
 const emailField = ref<{ focus?: () => void } | null>(null)
 const codeField = ref<{ focus?: () => void } | null>(null)
 
@@ -130,15 +148,21 @@ async function submit() {
 	const my = ++attemptSeq
 	activeAttempt = my
 	try {
-		await session.login(email.value, password.value, normalized)
+		await session.login(email.value, password.value, normalized === undefined ? undefined : { provider: method.value, code: normalized, remember: remember.value })
 		resetForm()
 	} catch (e) {
 		if (e instanceof LoginCancelledError || my !== activeAttempt) {
 			return // o formulário foi reiniciado (abandono) durante a tentativa: nada a mostrar
 		} else if (e instanceof TwoFactorRequiredError && !needsCode.value) {
 			needsCode.value = true // mantém e-mail e senha em memória só para reenviar com o código
+			providers.value = e.providers
+			emailHint.value = e.emailHint
+			emailSentNow.value = false
+			method.value = e.emailSent || !e.providers.includes(0) ? 1 : 0
 		} else if (e instanceof TwoFactorInvalidError) {
-			error.value = t('cofre', 'Código inválido ou expirado. Tente o próximo código do app.')
+			error.value = method.value === 1
+				? t('cofre', 'Código inválido ou expirado. Peça um novo código por e-mail.')
+				: t('cofre', 'Código inválido ou expirado. Tente o próximo código do app.')
 			code.value = ''
 		} else {
 			const ax = e as { isAxiosError?: boolean; response?: { status?: number } }
@@ -160,11 +184,54 @@ async function submit() {
 	}
 }
 
+/** Pede ao servidor que envie (ou reenvie) o código por e-mail e passa a esperar esse código. */
+async function requestEmailCode() {
+	busy.value = true
+	error.value = ''
+	const my = ++attemptSeq
+	activeAttempt = my
+	try {
+		await session.login(email.value, password.value, { provider: 1, code: '' })
+		resetForm() // não deveria acontecer (a conta pede 2FA), mas se o servidor desbloqueou, não há o que mostrar
+	} catch (e) {
+		if (e instanceof LoginCancelledError || my !== activeAttempt) return
+		if (e instanceof TwoFactorRequiredError && e.emailSent) {
+			method.value = 1
+			emailHint.value = e.emailHint || emailHint.value
+			emailSentNow.value = true
+			code.value = ''
+		} else {
+			const status = (e as { response?: { status?: number } })?.response?.status
+			error.value = status === 429 ? t('cofre', 'Muitas tentativas. Aguarde um instante.')
+				: status === 400 ? t('cofre', 'E-mail ou senha mestra incorretos.')
+				: t('cofre', 'Não foi possível enviar o código. Tente novamente.')
+		}
+	} finally {
+		if (activeAttempt === my) busy.value = false
+	}
+	if (!session.unlocked && activeAttempt === my) {
+		await nextTick()
+		codeField.value?.focus?.()
+	}
+}
+
+function useAuthenticator() {
+	method.value = 0
+	error.value = ''
+	code.value = ''
+	void nextTick(() => codeField.value?.focus?.())
+}
+
 function resetForm() {
 	password.value = ''
 	code.value = ''
 	needsCode.value = false
 	error.value = ''
+	method.value = 0
+	providers.value = []
+	emailHint.value = ''
+	emailSentNow.value = false
+	remember.value = false
 }
 
 async function cancelCode() {

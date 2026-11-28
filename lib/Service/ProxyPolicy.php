@@ -15,7 +15,7 @@ final class ProxyPolicy {
 
 	/**
 	 * Rotas permitidas por método (regex exata, sem curingas). Cada fase libera só o que usa:
-	 * Fase 1 leitura/login; Fase 2 itens (criar, editar, lixeira, restaurar, excluir); Fase 3 pastas.
+	 * Fase 1 leitura/login (e o envio do código do 2FA por e-mail); Fase 2 itens (criar, editar, lixeira, restaurar, excluir); Fase 3 pastas.
 	 *
 	 * @return array<string, list<non-empty-string>>
 	 */
@@ -25,6 +25,8 @@ final class ProxyPolicy {
 			'POST' => [
 				'#^identity/accounts/prelogin$#D',
 				'#^identity/connect/token$#D',
+				// 2FA por e-mail: o Vaultwarden só envia o código quando o cliente pede (rota pública, sem token).
+				'#^api/two-factor/send-email-login$#D',
 				'#^api/ciphers$#D',
 				'#^api/folders$#D',
 			],

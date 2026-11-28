@@ -10,6 +10,33 @@ export const ACCOUNTS = {
 	pbkdf2: { email: 'e2e-pbkdf2@exemplo.com' },
 	argon2: { email: 'e2e-argon@exemplo.com' },
 	twoFactor: { email: 'e2e-2fa@exemplo.com' },
+	emailTwoFactor: { email: 'e2e-email@exemplo.com' },
+}
+
+const MAILPIT = process.env.COFRE_MAILPIT_URL ?? 'http://localhost:8025'
+
+/** Quantos e-mails há na caixa de entrada do Mailpit (SMTP de teste do dev/compose.yaml). */
+export async function mailCount(): Promise<number> {
+	return ((await (await fetch(`${MAILPIT}/api/v1/messages`)).json()) as { total: number }).total
+}
+
+/** Esvazia a caixa de entrada do Mailpit. */
+export async function clearMailbox(): Promise<void> {
+	await fetch(`${MAILPIT}/api/v1/messages`, { method: 'DELETE' })
+}
+
+/** Espera chegar o e-mail do Vaultwarden e devolve o código de 6 dígitos do mais recente. */
+export async function latestEmailCode(minMessages = 1): Promise<string> {
+	for (let i = 0; i < 40; i++) {
+		const list = await (await fetch(`${MAILPIT}/api/v1/messages`)).json() as { total: number; messages: { ID: string }[] }
+		if (list.total >= minMessages) {
+			const msg = await (await fetch(`${MAILPIT}/api/v1/message/${list.messages[0].ID}`)).json() as { Text?: string }
+			const m = msg.Text?.match(/\b(\d{6})\b/)
+			if (m) return m[1]
+		}
+		await new Promise((r) => setTimeout(r, 500))
+	}
+	throw new Error('o e-mail com o código não chegou ao Mailpit')
 }
 export const password = (): string => state().password
 export const totpSecret = (): string => state().totpSecret

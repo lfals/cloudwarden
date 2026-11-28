@@ -62,6 +62,17 @@ final class ProxyPolicyTest extends TestCase {
 		$this->assertSame('api/sync', $this->p->resolve('GET', 'api/sync'));
 	}
 
+	public function testAllowsOnlyThePublicEmailTwoFactorSendRoute(): void {
+		$this->assertSame('api/two-factor/send-email-login', $this->p->resolve('POST', 'api/two-factor/send-email-login'));
+		// As rotas que ligam/desligam o 2FA e as que enviam e-mail autenticadas continuam fora.
+		foreach (['send-email', 'get-email', 'email', 'disable', 'get-authenticator', 'authenticator'] as $r) {
+			$this->assertNull($this->p->resolve('POST', "api/two-factor/$r"), $r);
+			$this->assertNull($this->p->resolve('PUT', "api/two-factor/$r"), $r);
+		}
+		$this->assertNull($this->p->resolve('GET', 'api/two-factor/send-email-login'));
+		$this->assertNull($this->p->resolve('POST', 'api/two-factor/send-email-login/'));
+	}
+
 	#[DataProvider('denied')]
 	public function testDenies(string $method, string $path): void {
 		$this->assertNull($this->p->resolve($method, $path));

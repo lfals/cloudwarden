@@ -16,7 +16,7 @@ function encType2(buf: Buffer, key: Buffer) {
 }
 const stretched = Buffer.concat([expand('enc'), expand('mac')])
 
-const api = vi.hoisted(() => ({ prelogin: vi.fn(), token: vi.fn(), sync: vi.fn(), refresh: vi.fn() }))
+const api = vi.hoisted(() => ({ prelogin: vi.fn(), token: vi.fn(), sync: vi.fn(), refresh: vi.fn(), sendEmailCode: vi.fn() }))
 vi.mock('../../src/api/proxyTransport', () => api)
 import { LoginCancelledError, TwoFactorInvalidError, TwoFactorRequiredError } from '../../src/api/errors'
 import { useSession } from '../../src/stores/session'
@@ -77,10 +77,85 @@ describe('session.login', () => {
 			await expect(s.login(EMAIL, PW, '000000')).rejects.toBeInstanceOf(TwoFactorInvalidError)
 			expect(s.hasKey()).toBe(false)
 		})
-		it('conta só com provedor não suportado (ex.: e-mail) dá erro claro', async () => {
-			api.token.mockRejectedValue(new TwoFactorRequiredError([1]))
+		it('conta só com provedor não suportado (ex.: Yubikey, 3) dá erro claro e não envia e-mail', async () => {
+			api.token.mockRejectedValue(new TwoFactorRequiredError([3]))
 			const s = useSession()
 			await expect(s.login(EMAIL, PW)).rejects.toThrow(/segundo fator.*não é suportado/i)
+			expect(api.sendEmailCode).not.toHaveBeenCalled()
+		})
+	})
+
+	describe('2FA por e-mail e dispositivo lembrado', () => {
+		const store = new Map<string, string>()
+		beforeEach(() => {
+			store.clear()
+			api.sendEmailCode.mockReset().mockResolvedValue(undefined)
+			vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v) }, removeItem: (k: string) => { store.delete(k) } })
+		})
+		afterEach(() => vi.unstubAllGlobals())
+
+		it('e-mail é o único método: o app pede o envio do código e avisa quem chamou', async () => {
+			api.token.mockRejectedValue(new TwoFactorRequiredError([1], 'a*@b.c'))
+			const s = useSession()
+			const err = await s.login(EMAIL, PW).catch((e) => e)
+			expect(err).toBeInstanceOf(TwoFactorRequiredError)
+			expect(err.emailSent).toBe(true); expect(err.emailHint).toBe('a*@b.c')
+			expect(api.sendEmailCode).toHaveBeenCalledOnce()
+			expect(api.sendEmailCode).toHaveBeenCalledWith(EMAIL, expect.any(String))
+			expect(s.hasKey()).toBe(false)
+		})
+		it('com app autenticador E e-mail: não envia e-mail sozinho; só quando o usuário escolhe o e-mail', async () => {
+			api.token.mockRejectedValue(new TwoFactorRequiredError([0, 1], 'a*@b.c'))
+			const s = useSession()
+			const first = await s.login(EMAIL, PW).catch((e) => e)
+			expect(first.emailSent).toBe(false); expect(api.sendEmailCode).not.toHaveBeenCalled()
+			const chosen = await s.login(EMAIL, PW, { provider: 1, code: '' }).catch((e) => e)
+			expect(chosen.emailSent).toBe(true); expect(api.sendEmailCode).toHaveBeenCalledOnce()
+		})
+		it('com o código do e-mail, envia provider 1 e desbloqueia', async () => {
+			api.sync.mockResolvedValue({ ciphers: [], folders: [] })
+			const s = useSession(); await s.login(EMAIL, PW, { provider: 1, code: ' 654321 ' })
+			expect(api.token).toHaveBeenCalledWith(EMAIL, expect.any(String), { provider: 1, token: '654321', remember: undefined })
+			expect(api.sendEmailCode).not.toHaveBeenCalled(); expect(s.unlocked).toBe(true)
+		})
+		it('lembrar dispositivo: guarda o token devolvido e o usa no login seguinte, sem pedir código', async () => {
+			api.sync.mockResolvedValue({ ciphers: [], folders: [] })
+			api.token.mockResolvedValue({ Key: encType2(userKey, stretched), PrivateKey: null, access_token: 'tok', TwoFactorToken: 'LEMBRADO' })
+			const s = useSession(); await s.login(EMAIL, PW, { provider: 1, code: '123456', remember: true })
+			expect(api.token).toHaveBeenLastCalledWith(EMAIL, expect.any(String), { provider: 1, token: '123456', remember: true })
+			expect(store.get('cofre.2faRemember.a@b.c')).toBe('LEMBRADO')
+			s.lock()
+			await s.login(EMAIL, PW)
+			expect(api.token).toHaveBeenLastCalledWith(EMAIL, expect.any(String), { provider: 5, token: 'LEMBRADO' })
+			expect(s.unlocked).toBe(true)
+		})
+		it('sem marcar a opção, o token devolvido pelo servidor NÃO é guardado', async () => {
+			api.sync.mockResolvedValue({ ciphers: [], folders: [] })
+			api.token.mockResolvedValue({ Key: encType2(userKey, stretched), PrivateKey: null, access_token: 'tok', TwoFactorToken: 'LEMBRADO' })
+			const s = useSession(); await s.login(EMAIL, PW, { provider: 1, code: '123456', remember: false })
+			expect(store.size).toBe(0)
+		})
+		it('token lembrado recusado: é apagado e o código volta a ser pedido (e o e-mail enviado)', async () => {
+			store.set('cofre.2faRemember.a@b.c', 'VELHO')
+			api.token.mockRejectedValue(new TwoFactorRequiredError([1], 'a*@b.c'))
+			const s = useSession()
+			const err = await s.login(EMAIL, PW).catch((e) => e)
+			expect(api.token).toHaveBeenCalledWith(EMAIL, expect.any(String), { provider: 5, token: 'VELHO' })
+			expect(store.has('cofre.2faRemember.a@b.c')).toBe(false)
+			expect(err).toBeInstanceOf(TwoFactorRequiredError); expect(err.emailSent).toBe(true)
+		})
+		it('com código informado, o token lembrado nem é tentado', async () => {
+			store.set('cofre.2faRemember.a@b.c', 'LEMBRADO')
+			api.sync.mockResolvedValue({ ciphers: [], folders: [] })
+			const s = useSession(); await s.login(EMAIL, PW, '123456')
+			expect(api.token).toHaveBeenCalledWith(EMAIL, expect.any(String), { provider: 0, token: '123456', remember: undefined })
+		})
+		it('falha ao enviar o e-mail: erro e nada retido', async () => {
+			api.token.mockRejectedValue(new TwoFactorRequiredError([1]))
+			api.sendEmailCode.mockRejectedValue(new Error('smtp fora'))
+			const s = useSession()
+			await expect(s.login(EMAIL, PW)).rejects.toThrow('smtp fora')
+			expect(s.hasKey()).toBe(false)
 		})
 	})
 

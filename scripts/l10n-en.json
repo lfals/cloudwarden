@@ -171,7 +171,6 @@
 		"Login": "Login",
 		"Nota segura": "Secure note",
 		"Cofre bloqueado": "Vault is locked",
-		"Esta conta exige um segundo fator que ainda não é suportado (apenas app autenticador).": "This account requires a second factor that is not supported yet (authenticator app only).",
 		"Resposta sem chave de usuário": "Response without a user key",
 		"Resposta de renovação sem access token": "Refresh response without an access token",
 		"Item não encontrado": "Item not found",
@@ -187,6 +186,16 @@
 		"Falha ao comunicar com o worker": "Failed to communicate with the worker",
 		"Falha ao iniciar o Argon2id": "Failed to start Argon2id",
 		"Escolha ao menos um tipo de caractere": "Choose at least one character type",
-		"A confirmação de senha do Nextcloud não está disponível.": "Nextcloud password confirmation is not available."
+		"A confirmação de senha do Nextcloud não está disponível.": "Nextcloud password confirmation is not available.",
+		"Esta conta exige um segundo fator que ainda não é suportado (app autenticador ou e-mail).": "This account requires a second factor that is not supported yet (authenticator app or email).",
+		"Enviamos um código de 6 dígitos para o seu e-mail. Informe-o abaixo.": "We sent a 6-digit code to your email. Enter it below.",
+		"Enviamos um novo código para {email}. Informe-o abaixo.": "We sent a new code to {email}. Enter it below.",
+		"Enviamos um código de 6 dígitos para {email}. Informe-o abaixo.": "We sent a 6-digit code to {email}. Enter it below.",
+		"Código inválido ou expirado. Peça um novo código por e-mail.": "Invalid or expired code. Request a new code by email.",
+		"Lembrar este dispositivo por 30 dias": "Remember this device for 30 days",
+		"Reenviar código por e-mail": "Resend code by email",
+		"Receber o código por e-mail": "Receive the code by email",
+		"Usar o app autenticador": "Use the authenticator app",
+		"Não foi possível enviar o código. Tente novamente.": "Could not send the code. Please try again."
 	}
 }

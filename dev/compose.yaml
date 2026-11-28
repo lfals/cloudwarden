@@ -24,7 +24,16 @@ services:
       # Só dev: o E2E faz muitos logins seguidos; o limite padrão (10 por minuto) devolveria 429.
       LOGIN_RATELIMIT_MAX_BURST: "1000"
       LOGIN_RATELIMIT_SECONDS: "1"
+      # SMTP de teste (Mailpit) para o 2FA por e-mail. Caixa de entrada em http://localhost:8025.
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_SECURITY: "off"
+      SMTP_FROM: vaultwarden@exemplo.com
     volumes: [vw-data:/data]
+    networks: [cofre-dev]
+  mailpit:
+    image: axllent/mailpit:latest
+    ports: ["8025:8025"]
     networks: [cofre-dev]
 networks:
   cofre-dev: {}

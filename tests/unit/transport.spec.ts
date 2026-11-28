@@ -5,12 +5,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const post = vi.hoisted(() => vi.fn())
 vi.mock('@nextcloud/axios', () => ({ default: { post, get: vi.fn() } }))
 vi.mock('@nextcloud/router', () => ({ generateUrl: (p: string) => p }))
-import { token, refresh, TwoFactorInvalidError, TwoFactorRequiredError } from '../../src/api/proxyTransport'
+import { token, refresh, sendEmailCode, TwoFactorInvalidError, TwoFactorRequiredError } from '../../src/api/proxyTransport'
 
 const httpError = (status: number, data: unknown) => Object.assign(new Error(`HTTP ${status}`), { response: { status, data } })
 // Respostas reais do Vaultwarden 1.37.5 (capturadas no ambiente de dev).
 const REQUIRED = { TwoFactorProviders: ['0'], TwoFactorProviders2: { 0: null }, error: 'invalid_grant', error_description: 'Two factor required.' }
 const BAD_CODE = { message: 'Invalid TOTP code! Server time: 2026-11-27 23:31:32 UTC IP: 1.2.3.4', errorModel: { message: 'Invalid TOTP code!' } }
+// Respostas reais do Vaultwarden 1.37.5 com 2FA por e-mail (provedor 1), capturadas em dev.
+const REQUIRED_EMAIL = { MasterPasswordPolicy: { Object: 'masterPasswordPolicy' }, TwoFactorProviders: ['1'], TwoFactorProviders2: { 1: { Email: 'e2*******@exemplo.com' } }, error: 'invalid_grant', error_description: 'Two factor required.' }
+const EMAIL_NO_TOKEN = { message: 'No token available! IP: 192.168.65.1', errorModel: { message: 'No token available! IP: 192.168.65.1', object: 'error' } }
+const EMAIL_BAD_TOKEN = { message: 'Token is invalid! IP: 192.168.65.1', errorModel: { message: 'Token is invalid! IP: 192.168.65.1', object: 'error' } }
 const BAD_PASSWORD = { message: 'Username or password is incorrect. Try again', errorModel: { message: 'Username or password is incorrect. Try again' } }
 
 describe('token()', () => {
@@ -52,6 +56,49 @@ describe('token()', () => {
 		const form = new URLSearchParams(post.mock.calls[0][1])
 		expect(form.get('twoFactorToken')).toBe('123456'); expect(form.get('twoFactorProvider')).toBe('0'); expect(form.get('twoFactorRemember')).toBe('0')
 		expect(form.get('grant_type')).toBe('password')
+	})
+	describe('2FA por e-mail e dispositivo lembrado', () => {
+		it('servidor pede o e-mail: TwoFactorRequiredError traz o provedor 1 e o e-mail mascarado', async () => {
+			post.mockRejectedValue(httpError(400, REQUIRED_EMAIL))
+			const err = await token('a@b.c', 'h').catch((e) => e)
+			expect(err).toBeInstanceOf(TwoFactorRequiredError)
+			expect(err.providers).toEqual([1]); expect(err.emailHint).toBe('e2*******@exemplo.com')
+		})
+		it('app autenticador sem e-mail: sem dica de e-mail', async () => {
+			post.mockRejectedValue(httpError(400, REQUIRED))
+			expect((await token('a@b.c', 'h').catch((e) => e)).emailHint).toBe('')
+		})
+		it.each([['sem pedir o código antes', EMAIL_NO_TOKEN], ['código errado', EMAIL_BAD_TOKEN]])('e-mail, %s → TwoFactorInvalidError, sem vazar o IP do servidor', async (_n, body) => {
+			post.mockRejectedValue(httpError(400, body))
+			const err = await token('a@b.c', 'h', { provider: 1, token: '000000' }).catch((e) => e)
+			expect(err).toBeInstanceOf(TwoFactorInvalidError); expect(err.message).not.toMatch(/IP|192/)
+		})
+		it('envia o provedor 1 e só pede o token de lembrança quando marcado', async () => {
+			post.mockResolvedValue({ data: { access_token: 'x' } })
+			await token('a@b.c', 'h', { provider: 1, token: '123456', remember: true })
+			await token('a@b.c', 'h', { provider: 1, token: '123456' })
+			const [on, off] = post.mock.calls.map((c) => new URLSearchParams(c[1]))
+			expect(on.get('twoFactorProvider')).toBe('1'); expect(on.get('twoFactorRemember')).toBe('1')
+			expect(off.get('twoFactorRemember')).toBe('0')
+		})
+		it('dispositivo lembrado (provedor 5): nunca pede outro token de lembrança', async () => {
+			post.mockResolvedValue({ data: { access_token: 'x' } })
+			await token('a@b.c', 'h', { provider: 5, token: 'LEMBRADO', remember: true })
+			const form = new URLSearchParams(post.mock.calls[0][1])
+			expect(form.get('twoFactorProvider')).toBe('5'); expect(form.get('twoFactorToken')).toBe('LEMBRADO'); expect(form.get('twoFactorRemember')).toBe('0')
+		})
+		it('token lembrado recusado (volta a lista de provedores) → TwoFactorRequiredError, não "código inválido"', async () => {
+			post.mockRejectedValue(httpError(400, REQUIRED_EMAIL))
+			const err = await token('a@b.c', 'h', { provider: 5, token: 'VELHO' }).catch((e) => e)
+			expect(err).toBeInstanceOf(TwoFactorRequiredError); expect(err.providers).toEqual([1])
+		})
+		it('sendEmailCode: POST público com e-mail e hash, sem token de autorização', async () => {
+			post.mockResolvedValue({ data: '' })
+			await sendEmailCode('a@b.c', 'hash')
+			expect(post.mock.calls[0][0]).toBe('/apps/cofre/proxy/api/two-factor/send-email-login')
+			expect(post.mock.calls[0][1]).toEqual({ email: 'a@b.c', masterPasswordHash: 'hash' })
+			expect(JSON.stringify(post.mock.calls[0][2])).not.toMatch(/Authorization/i)
+		})
 	})
 	it('refresh usa grant_type=refresh_token', async () => {
 		post.mockResolvedValue({ data: { access_token: 'n' } })

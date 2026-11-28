@@ -16,6 +16,7 @@ Cliente oficial usado como referência de escrita: `bw` CLI (npm, versão mais r
 | Login com **Argon2id** (3 iterações, 64 MiB, 4 threads) | E2E `Argon2id: desbloqueia e lista os itens` (Web Worker); integração com `e2e-argon@` | passou |
 | Sync, decifragem e lista | E2E (6 itens: login, nota, cartão, identidade, campo personalizado, pasta) | passou |
 | **2FA** por app autenticador | E2E: código errado recusado com a mensagem certa, código certo desbloqueia (janela atual ou vizinha) | passou |
+| **2FA por e-mail** e **lembrar dispositivo** | E2E com Mailpit: o app pede o envio, código errado recusado, reenvio funciona, e com "lembrar" o desbloqueio seguinte não pede código nem envia e-mail | passou |
 | **Refresh token** | E2E: o `expires_in` do login é reduzido a 120 s (interceptação no navegador), o relógio avança 90 s, e uma escrita faz o app pedir o refresh ao Vaultwarden **real**, receber 200 com novo `access_token` e concluir a operação; integração: o servidor aceita o pedido de refresh e o token novo funciona no `/api/sync` | passou |
 | **TOTP** dos itens | E2E compara o código exibido com o gerado pela biblioteca `otpauth` para o mesmo segredo | passou |
 | **Auto-lock** | E2E com relógio simulado: 15 min de inatividade voltam à tela de desbloqueio; testes unitários cobrem aba oculta, prazo absoluto e atividade | passou |
@@ -30,7 +31,7 @@ interop de escrita com o `bw` CLI (`scripts/interop-bw.sh`) e restauração de b
 ```sh
 docker compose -f dev/compose.yaml up -d
 npm run e2e:setup                                   # contas e seed
-COFRE_E2E_CHANNEL=chrome npm run e2e                # 10 testes
+COFRE_E2E_CHANNEL=chrome npm run e2e                # 14 testes
 for conta in teste@exemplo.com e2e-pbkdf2@exemplo.com e2e-argon@exemplo.com; do
   COFRE_INTEGRATION=1 COFRE_EMAIL=$conta COFRE_PASSWORD=... npx vitest run tests/integration/vaultwarden.spec.ts
 done
@@ -40,7 +41,8 @@ done
 
 - O **refresh** foi observado de ponta a ponta contra o servidor real, mas com o tempo de vida do token reduzido a 120 s na resposta do
   login: o Vaultwarden não deixa configurar os 2 h. Um token real de 2 h não foi esperado até vencer; a única coisa simulada é o `expires_in`.
-- Só o 2FA por **app autenticador** é suportado; e-mail e `twoFactorRemember` estão no backlog (D22).
+- 2FA suportado: **app autenticador** e **e-mail** (com "lembrar este dispositivo"), ambos exercitados contra o Vaultwarden real (E2E, SMTP de teste).
+  Duo, Yubikey e WebAuthn não são suportados.
 - Contas V2 (EncString tipo 7) são recusadas com mensagem; não há fixture de um servidor V2 real.
 - Testado apenas contra o Vaultwarden 1.37.5 de dev. Confirmar a versão do servidor de produção (issue 6) antes de usar.
 - Itens de organização e tipos desconhecidos (chave SSH) aparecem como indisponíveis e ficam somente leitura.

@@ -2,9 +2,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { t } from '@nextcloud/l10n'
 
-/** O servidor exige segundo fator. `providers` são os ids oferecidos (0 = app autenticador/TOTP). */
+/**
+ * O servidor exige segundo fator. `providers` são os ids oferecidos (0 = app autenticador/TOTP, 1 = e-mail).
+ * `emailHint` é o e-mail mascarado ("e2*******@exemplo.com") e `emailSent` diz se o código por e-mail já foi enviado.
+ */
 export class TwoFactorRequiredError extends Error {
-	constructor(public readonly providers: number[]) { super('Segundo fator necessário') }
+	constructor(public readonly providers: number[], public readonly emailHint: string = '', public readonly emailSent: boolean = false) { super('Segundo fator necessário') }
 }
 
 /** O código de segundo fator informado foi recusado. */

@@ -15,7 +15,20 @@ export async function prelogin(email: string): Promise<Prelogin> {
 	return (await axios.post(url('identity/accounts/prelogin'), { email }, { headers: base })).data
 }
 
-export interface TwoFactor { provider: number; token: string }
+/** `provider`: 0 = app autenticador, 1 = e-mail, 5 = dispositivo lembrado. `remember` pede ao servidor um token de lembrança. */
+export interface TwoFactor { provider: number; token: string; remember?: boolean }
+
+/** E-mail mascarado que o servidor mostra para o provedor 1 (ex.: "e2*******@exemplo.com"). */
+function emailHint(data: unknown): string {
+	if (!data || typeof data !== 'object') return ''
+	const d = data as Record<string, unknown>
+	const key = Object.keys(d).find((k) => k.toLowerCase() === 'twofactorproviders2')
+	const providers2 = key ? d[key] : undefined
+	if (!providers2 || typeof providers2 !== 'object') return ''
+	const email = (providers2 as Record<string, unknown>)['1']
+	const hint = email && typeof email === 'object' ? pick<string>(email as Record<string, unknown>, 'Email') : undefined
+	return typeof hint === 'string' ? hint : ''
+}
 
 function twoFactorProviders(data: unknown): number[] | null {
 	if (!data || typeof data !== 'object') return null
@@ -30,8 +43,9 @@ function isTotpRejection(data: unknown): boolean {
 	const d = (data ?? {}) as Record<string, unknown>
 	const model = (pick(d, 'errorModel') ?? {}) as Record<string, unknown>
 	const msg = String(pick(model, 'message') ?? pick(d, 'message') ?? '')
-	// Vaultwarden: "Invalid TOTP code!"; Bitwarden oficial: "Two-step token is invalid".
-	return /totp|two.?(factor|step)|verification code/i.test(msg)
+	// Vaultwarden: "Invalid TOTP code!" (app) e "Token is invalid!" / "No token available!" (e-mail);
+	// Bitwarden oficial: "Two-step token is invalid".
+	return /totp|two.?(factor|step)|verification code|token is invalid|no token available/i.test(msg)
 }
 
 export async function token(normalizedEmail: string, passwordHash: string, twoFactor?: TwoFactor): Promise<Record<string, unknown>> {
@@ -43,7 +57,8 @@ export async function token(normalizedEmail: string, passwordHash: string, twoFa
 	if (twoFactor) {
 		form.set('twoFactorToken', twoFactor.token)
 		form.set('twoFactorProvider', String(twoFactor.provider))
-		form.set('twoFactorRemember', '0') // lembrar dispositivo fica fora do MVP (D22)
+		// Só pede o token de lembrança quando o usuário marcou a opção; o provedor 5 nunca pede outro.
+		form.set('twoFactorRemember', twoFactor.remember && twoFactor.provider !== 5 ? '1' : '0')
 	}
 	try {
 		return (await axios.post(url('identity/connect/token'), form.toString(), {
@@ -54,13 +69,19 @@ export async function token(normalizedEmail: string, passwordHash: string, twoFa
 		if (res?.status === 400) {
 			const providers = twoFactorProviders(res.data)
 			// Sem código enviado: o servidor aceitou a senha e pede o segundo fator (lista de provedores).
-			if (providers && !twoFactor) throw new TwoFactorRequiredError(providers)
+			// Um token de dispositivo lembrado recusado (expirou, ou é de outro dispositivo) também volta com a lista.
+			if (providers && (!twoFactor || twoFactor.provider === 5)) throw new TwoFactorRequiredError(providers, emailHint(res.data))
 			// Com código enviado, a senha já foi aceita; um 400 aqui é o código recusado
 			// ("Invalid TOTP code!", sem lista de provedores). A mensagem crua traz IP/hora do servidor: não repassar.
 			if (twoFactor && isTotpRejection(res.data)) throw new TwoFactorInvalidError()
 		}
 		throw e
 	}
+}
+
+/** Pede ao Vaultwarden que envie o código do 2FA por e-mail (rota pública; ele só envia quando o cliente pede). */
+export async function sendEmailCode(normalizedEmail: string, passwordHash: string): Promise<void> {
+	await axios.post(url('api/two-factor/send-email-login'), { email: normalizedEmail, masterPasswordHash: passwordHash }, { headers: base })
 }
 
 export async function refresh(refreshToken: string): Promise<Record<string, unknown>> {

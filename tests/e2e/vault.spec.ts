@@ -4,7 +4,7 @@
 // auto-lock, criar/editar/lixeira/excluir e acessibilidade (axe). Pré-requisito: scripts/e2e-setup.sh.
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
-import { ACCOUNTS, fillCredentials, itemButton, openApp, totpCodes, totpSecret, unlock } from './helpers'
+import { ACCOUNTS, clearMailbox, fillCredentials, itemButton, latestEmailCode, mailCount, openApp, totpCodes, totpSecret, unlock } from './helpers'
 
 // Regras fora do escopo do app (elementos do próprio Nextcloud).
 const axe = (page: import('@playwright/test').Page) => new AxeBuilder({ page })
@@ -73,6 +73,52 @@ test.describe('login e leitura', () => {
 			try { await expect(page.getByRole('button', { name: 'Bloquear', exact: true })).toBeVisible({ timeout: 20_000 }); ok = true; break } catch { /* tenta o próximo */ }
 		}
 		expect(ok, 'nenhum código TOTP foi aceito').toBe(true)
+	})
+
+	test('2FA por e-mail: o código é enviado sozinho, o errado é recusado e o certo desbloqueia', async ({ page }) => {
+		await clearMailbox()
+		await openApp(page)
+		await fillCredentials(page, ACCOUNTS.emailTwoFactor.email)
+		await expect(page.getByText('Enviamos um código de 6 dígitos para e2*******@exemplo.com')).toBeVisible({ timeout: 60_000 })
+		const code = page.getByLabel('Código de verificação')
+		await code.fill('000000')
+		await page.getByRole('button', { name: 'Verificar', exact: true }).click()
+		await expect(page.getByText('Código inválido ou expirado. Peça um novo código por e-mail.')).toBeVisible()
+		await code.fill(await latestEmailCode())
+		await page.getByRole('button', { name: 'Verificar', exact: true }).click()
+		await expect(page.getByRole('button', { name: 'Bloquear', exact: true })).toBeVisible({ timeout: 30_000 })
+		await expect(page.getByText('6 itens')).toBeVisible()
+	})
+
+	test('2FA por e-mail: reenviar o código manda um novo e-mail e o novo código funciona', async ({ page }) => {
+		await clearMailbox()
+		await openApp(page)
+		await fillCredentials(page, ACCOUNTS.emailTwoFactor.email)
+		await expect(page.getByLabel('Código de verificação')).toBeVisible({ timeout: 60_000 })
+		await latestEmailCode(1)
+		await page.getByRole('button', { name: 'Reenviar código por e-mail' }).click()
+		await expect(page.getByText('Enviamos um novo código para e2*******@exemplo.com')).toBeVisible({ timeout: 30_000 })
+		await expect.poll(mailCount).toBe(2) // o reenvio chegou
+		await page.getByLabel('Código de verificação').fill(await latestEmailCode(2))
+		await page.getByRole('button', { name: 'Verificar', exact: true }).click()
+		await expect(page.getByRole('button', { name: 'Bloquear', exact: true })).toBeVisible({ timeout: 30_000 })
+	})
+
+	test('lembrar este dispositivo: depois de bloquear, o desbloqueio não pede mais o código', async ({ page }) => {
+		await clearMailbox()
+		await openApp(page)
+		await fillCredentials(page, ACCOUNTS.emailTwoFactor.email)
+		await page.getByLabel('Código de verificação').fill(await latestEmailCode())
+		await page.getByText('Lembrar este dispositivo por 30 dias').click() // o input do NcCheckboxRadioSwitch fica sob o rótulo
+		await expect(page.getByRole('checkbox', { name: 'Lembrar este dispositivo por 30 dias' })).toBeChecked()
+		await page.getByRole('button', { name: 'Verificar', exact: true }).click()
+		await expect(page.getByRole('button', { name: 'Bloquear', exact: true })).toBeVisible({ timeout: 30_000 })
+
+		await page.getByRole('button', { name: 'Bloquear', exact: true }).click()
+		await clearMailbox()
+		await fillCredentials(page, ACCOUNTS.emailTwoFactor.email)
+		await expect(page.getByRole('button', { name: 'Bloquear', exact: true })).toBeVisible({ timeout: 30_000 })
+		expect(await mailCount(), 'nenhum e-mail: o token do dispositivo dispensou o segundo fator').toBe(0)
 	})
 
 	test('item com TOTP mostra o código correto', async ({ page }) => {
@@ -158,6 +204,15 @@ test.describe('escrita', () => {
 })
 
 test.describe('acessibilidade (axe)', () => {
+	test('passo do segundo fator por e-mail sem violações', async ({ page }) => {
+		await clearMailbox()
+		await openApp(page)
+		await fillCredentials(page, ACCOUNTS.emailTwoFactor.email)
+		await expect(page.getByLabel('Código de verificação')).toBeVisible({ timeout: 60_000 })
+		await expect(page.getByRole('button', { name: 'Reenviar código por e-mail' })).toBeVisible()
+		expect((await axe(page).analyze()).violations).toEqual([])
+	})
+
 	test('desbloqueio, lista, detalhe e formulário sem violações', async ({ page }) => {
 		await openApp(page)
 		expect((await axe(page).analyze()).violations, 'tela de desbloqueio').toEqual([])

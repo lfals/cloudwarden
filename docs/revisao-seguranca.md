@@ -35,6 +35,7 @@ Data: 2026-11-28. Revisão feita pelo próprio autor com ajuda de ferramentas au
 | Segredos no navegador | Tokens e chaves só em memória (Pinia); nada de senha mestra, token ou chave em `localStorage`/`sessionStorage`/cookies (só o identificador de dispositivo) | busca em `src/` por `localStorage`, `sessionStorage`, `indexedDB`, `document.cookie` |
 | Injeção | Nenhum `v-html`, `innerHTML`, `eval` ou `new Function` em `src/` | ESLint e greps |
 | Bloqueio | Prazo absoluto de 15 min, aba oculta, botão e logout; bloquear aborta login e salvamento em andamento e zera tokens | testes unitários e E2E (relógio simulado) |
+| 2FA por e-mail / dispositivo lembrado | A rota pública `send-email-login` é a única de 2FA na allowlist (as de ligar/desligar 2FA continuam fora); o token de "lembrar" só é guardado se o usuário marcar a opção, é apagado quando o servidor o recusa e não substitui a senha mestra; erros do servidor com IP não chegam à tela | `ProxyPolicyTest`, `session.spec.ts`, `transport.spec.ts`, E2E |
 | Servidor hostil | Parâmetros de KDF validados (piso e teto), EncString tipo 7 recusada antes de qualquer decifragem, chave de usuário ≠ 64 bytes recusada, MAC verificado com `crypto.subtle.verify` | `crypto.spec.ts`, `kdf` |
 
 ## Achados e correções
@@ -65,6 +66,9 @@ Data: 2026-11-28. Revisão feita pelo próprio autor com ajuda de ferramentas au
   bloquear. Se o navegador já concedeu `clipboard-read`, o app só apaga quando o conteúdo ainda é o segredo copiado e deixa em paz o que o usuário
   copiou depois. Sem essa permissão (o padrão em muitos navegadores; o app não a pede) não há como saber o conteúdo e o app limpa mesmo assim:
   preferimos apagar algo alheio a deixar uma senha lá. Copiar ou recortar dentro da página cancela a limpeza. Pode falhar se a aba perder o foco.
+- **Token de "lembrar este dispositivo" em `localStorage`.** Ao contrário dos tokens de sessão (que ficam só em memória, D11), este persiste por até 30 dias e é
+  legível por qualquer JavaScript da mesma origem (inclusive um XSS em outro app do Nextcloud). O impacto é limitado: ele só dispensa o segundo fator,
+  e o atacante ainda precisaria da senha mestra. É opt-in, por e-mail e por dispositivo.
 - **Chaves em memória não podem ser zeradas com garantia em JavaScript.** A mitigação é o bloqueio automático e o descarte das referências.
 - **Avisos do `npm audit` (minimatch/webdav, moderados):** vêm de dependências transitivas do `@nextcloud/vue` usadas pelo seletor de arquivos
   e pelo WebDAV, que o Cofre não importa. O "conserto" sugerido pelo npm é um downgrade absurdo (`@nextcloud/vue@4`), por isso não foi aplicado.

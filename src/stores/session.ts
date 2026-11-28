@@ -9,9 +9,13 @@ import { decrypt, symKeyFromBytes } from '../crypto/symmetric'
 import { pick } from '../api/endpoints'
 import * as api from '../api/proxyTransport'
 import { LoginCancelledError, StaleItemError, TwoFactorRequiredError, VaultLockedError } from '../api/errors'
+import { clearRememberedToken, getRememberedToken, setRememberedToken } from '../api/rememberDevice'
 import { decryptCipher, decryptFolderName, encryptCipherUpdate, encryptNewCipher, encryptText, type CipherDraft, type DecryptedCipher } from '../crypto/cipher'
 import { clearClipboardNow } from '../clipboard'
 import { useVault } from './vault'
+
+/** Segundo fator informado pelo usuário: 0 = app autenticador, 1 = e-mail. `remember`: lembrar este dispositivo. */
+export interface SecondFactorInput { provider: 0 | 1; code: string; remember?: boolean }
 
 /** `expires_in` válido (número finito > 0) em ms; qualquer outra coisa (string, true, NaN) cai em 1 h. */
 const expiresInMs = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 3600) * 1000
@@ -30,9 +34,13 @@ export const useSession = defineStore('session', () => {
 	let verification: { email: string; pre: KdfParams; wrapped: string } | null = null
 	let userKey: ReturnType<typeof symKeyFromBytes> | null = null
 
-	/** `twoFactorCode`: código do app autenticador, quando o servidor já pediu o segundo fator. */
-	async function login(email: string, password: string, twoFactorCode?: string): Promise<void> {
+	/**
+	 * `second`: o segundo fator, quando o servidor já o pediu. Uma string é o código do app autenticador.
+	 * Com `{ provider: 1, code: '' }` o servidor é solicitado a enviar (ou reenviar) o código por e-mail.
+	 */
+	async function login(email: string, password: string, second?: string | SecondFactorInput): Promise<void> {
 		const e = normalizeEmail(email)
+		const sf: SecondFactorInput | undefined = typeof second === 'string' ? { provider: 0, code: second } : second
 		const gen = generation // lock() durante o login (bloqueio/abandono) o cancela
 		loginAbort?.abort() // um login novo substitui o anterior
 		const ctrl = new AbortController()
@@ -51,21 +59,38 @@ export const useSession = defineStore('session', () => {
 			guard()
 			mk = await masterKey(password, e, pre, ctrl.signal)
 			guard()
-			const tf = twoFactorCode?.trim() ? { provider: 0, token: twoFactorCode.trim() } : undefined
+			const code = sf?.code.trim() ?? ''
+			const tf = code ? { provider: sf!.provider, token: code, remember: sf!.remember } : undefined
+			// Sem código na mão, tenta o token de "lembrar este dispositivo" (provedor 5), se houver um.
+			const remembered = tf ? null : getRememberedToken(e)
 			let res: Record<string, unknown>
+			const authHash = await masterPasswordHash(mk, password)
+			guard() // abandono durante o hash: não envia o token (nem o código 2FA) ao servidor
 			try {
-				const authHash = await masterPasswordHash(mk, password)
-				guard() // abandono durante o hash: não envia o token (nem o código 2FA) ao servidor
-				res = await api.token(e, authHash, tf)
+				res = await api.token(e, authHash, tf ?? (remembered ? { provider: 5, token: remembered } : undefined))
 			} catch (err) {
-				// Só o app autenticador (provedor 0) é suportado nesta fase.
-				if (err instanceof TwoFactorRequiredError && !err.providers.includes(0)) {
-					throw new Error(t('cofre', 'Esta conta exige um segundo fator que ainda não é suportado (apenas app autenticador).'), { cause: err })
+				if (!(err instanceof TwoFactorRequiredError)) throw err
+				if (remembered) clearRememberedToken(e) // expirou ou é de outro dispositivo: pede o código normalmente
+				const hasAuthenticator = err.providers.includes(0)
+				const hasEmail = err.providers.includes(1)
+				// Só app autenticador (0) e e-mail (1) são suportados.
+				if (!hasAuthenticator && !hasEmail) {
+					throw new Error(t('cofre', 'Esta conta exige um segundo fator que ainda não é suportado (app autenticador ou e-mail).'), { cause: err })
+				}
+				// O Vaultwarden só envia o e-mail quando o cliente pede. Envia sozinho se o e-mail é o único método;
+				// com os dois, só quando o usuário escolheu o e-mail.
+				if (hasEmail && (!hasAuthenticator || sf?.provider === 1)) {
+					guard()
+					await api.sendEmailCode(e, authHash)
+					throw new TwoFactorRequiredError(err.providers, err.emailHint, true)
 				}
 				throw err
 			}
 
 			guard()
+			// Token de "lembrar este dispositivo": o servidor só o devolve se o usuário pediu.
+			const rememberToken = pick<string>(res, 'TwoFactorToken')
+			if (sf?.remember && typeof rememberToken === 'string' && rememberToken) setRememberedToken(e, rememberToken)
 			const key = pick<string>(res, 'Key')
 			const priv = pick<string>(res, 'PrivateKey')
 			if (!key) throw new Error(t('cofre', 'Resposta sem chave de usuário'))

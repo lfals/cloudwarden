@@ -50,3 +50,21 @@ Pontos que valem para qualquer teste com o `bw`:
   autoassinado (`scripts/tls-proxy.mjs`) no mesmo container e aponta `NODE_EXTRA_CA_CERTS` para ele.
 - O container usa `--network container:<vaultwarden>` para falar com o Vaultwarden de dev sem publicar portas novas.
 
+## 2FA por e-mail e "lembrar este dispositivo" (observado no Vaultwarden 1.37.5)
+
+Capturado com SMTP de teste (Mailpit, `dev/compose.yaml`) e `scripts/dev-enable-2fa-email.mjs`.
+
+| Passo | Resposta |
+|---|---|
+| Login sem código, conta com e-mail | 400 `TwoFactorProviders: ["1"]`, `TwoFactorProviders2: {"1": {"Email": "e2*******@exemplo.com"}}`, `Two factor required.` **Nenhum e-mail é enviado.** |
+| `POST /api/two-factor/send-email-login {email, masterPasswordHash}` (público, sem token) | 200 vazio e o e-mail com o código de 6 dígitos sai. Senha errada ou e-mail inexistente: 400 `Username or password is incorrect` (não revela se a conta existe) |
+| Login com `twoFactorProvider=1&twoFactorToken=<código>` | 200 |
+| Código errado | 400 `Token is invalid! IP: …` (a mensagem traz o IP: nunca repassar à tela) |
+| Código sem ter pedido o envio | 400 `No token available! IP: …` |
+| `twoFactorRemember=1` com código certo | 200 com `TwoFactorToken` (um JWT) na resposta |
+| Login seguinte com `twoFactorProvider=5&twoFactorToken=<TwoFactorToken>` | 200, sem pedir código |
+| O mesmo token em **outro** `deviceIdentifier` | 400 `Two factor required` com a lista de provedores: o token é do dispositivo |
+
+Com mais de um método, o servidor lista todos em `TwoFactorProviders` e não envia nada sozinho. O app só envia o e-mail automaticamente quando ele é o único
+método suportado; com app autenticador e e-mail, só quando o usuário escolhe "Receber o código por e-mail".
+
