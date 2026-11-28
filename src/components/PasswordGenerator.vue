@@ -30,7 +30,7 @@
 			<NcCheckboxRadioSwitch v-model="ph.includeNumber">{{ t('cofre', 'Incluir um número') }}</NcCheckboxRadioSwitch>
 		</div>
 
-		<NcNoteCard v-if="error" type="error">{{ error }}</NcNoteCard>
+		<NcNoteCard v-if="error" type="error" show-alert>{{ error }}</NcNoteCard>
 		<template v-else>
 			<output class="gen__preview" aria-live="off">{{ preview }}</output>
 			<p class="gen__bits">{{ t('cofre', 'Força aproximada: {bits} bits', { bits }) }}</p>
