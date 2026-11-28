@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Luis Amorim
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Prepara o ambiente de dev para o E2E (issue 26): três contas no Vaultwarden (PBKDF2, Argon2id e
+# PBKDF2 com 2FA), cada uma com os itens do seed, e o idioma do admin do Nextcloud em pt_BR.
+# Idempotente: o segredo do 2FA fica em tests/e2e/.state.json (ignorado pelo git).
+# Uso: scripts/e2e-setup.sh   (com o ambiente de dev no ar: docker compose -f dev/compose.yaml up -d)
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+VW="${COFRE_VW_URL:-http://localhost:8222}"
+NC_CONTAINER="${NC_CONTAINER:-dev-nextcloud-1}"
+STATE="tests/e2e/.state.json"
+PW='E2e-Senha-Teste-1'
+mkdir -p tests/e2e
+
+account() { # email kdf(pbkdf2|argon2)
+	COFRE_EMAIL="$1" COFRE_PASSWORD="$PW" COFRE_KDF="$2" node scripts/dev-register.mjs "$VW" || true
+	COFRE_EMAIL="$1" COFRE_PASSWORD="$PW" node scripts/dev-seed.mjs "$VW"
+}
+account e2e-pbkdf2@exemplo.com pbkdf2
+account e2e-argon@exemplo.com argon2
+
+if [ ! -f "$STATE" ]; then
+	account e2e-2fa@exemplo.com pbkdf2
+	out="$(COFRE_EMAIL=e2e-2fa@exemplo.com COFRE_PASSWORD="$PW" node scripts/dev-enable-2fa.mjs "$VW")"
+	echo "$out"
+	secret="$(sed -n 's/.*Segredo TOTP (dev): //p' <<<"$out")"
+	[ -n "$secret" ] || { echo "não consegui ler o segredo do 2FA" >&2; exit 1; }
+	printf '{ "password": "%s", "totpSecret": "%s" }\n' "$PW" "$secret" >"$STATE"
+else
+	echo "2FA já configurado ($STATE)"
+fi
+
+docker exec -u www-data "$NC_CONTAINER" php occ user:setting admin core lang pt_BR
+echo "E2E pronto."

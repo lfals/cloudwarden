@@ -55,3 +55,40 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: fsfe/reuse-action@v5
+
+  e2e:
+    name: E2E (Playwright)
+    runs-on: ubuntu-latest
+    needs: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      # Nextcloud + Vaultwarden de dev, só em containers (dev/compose.yaml).
+      - run: docker compose -f dev/compose.yaml up -d
+      - name: Esperar o Nextcloud e o Vaultwarden
+        run: |
+          for i in $(seq 1 120); do curl -fsS http://localhost:8180/status.php | grep -q '"installed":true' && break; sleep 3; done
+          for i in $(seq 1 60); do curl -fsS http://localhost:8222/alive >/dev/null && break; sleep 2; done
+      - name: Habilitar e configurar o app
+        run: |
+          occ() { docker exec -u www-data dev-nextcloud-1 php occ "$@"; }
+          occ app:enable cofre
+          occ config:system:set debug --value=true --type=boolean
+          occ config:app:set cofre server_url --value=http://vw-dev:80
+      - run: scripts/e2e-setup.sh
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+      - run: docker compose -f dev/compose.yaml down -v
+        if: always()

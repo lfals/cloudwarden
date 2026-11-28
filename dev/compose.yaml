@@ -21,6 +21,9 @@ services:
     environment:
       DOMAIN: http://localhost:8222
       SIGNUPS_ALLOWED: "true"
+      # Só dev: o E2E faz muitos logins seguidos; o limite padrão (10 por minuto) devolveria 429.
+      LOGIN_RATELIMIT_MAX_BURST: "1000"
+      LOGIN_RATELIMIT_SECONDS: "1"
     volumes: [vw-data:/data]
     networks: [cofre-dev]
 networks:

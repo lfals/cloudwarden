@@ -7,3 +7,7 @@ assets/*.js
 assets/*.map
 build/
 .phpunit.result.cache
+tests/e2e/.state.json
+test-results/
+playwright-report/
+tests/e2e/.auth.json
