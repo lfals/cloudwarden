@@ -21,7 +21,7 @@ node scripts/dev-register.mjs                # cria conta de teste (veja o cabe�
 | Comando | O que cobre |
 |---|---|
 | `npm test` | Vitest: criptografia, sessão, proxy, i18n |
-| `npm run lint`, `npm run l10n:check`, `npm run check:security` | ESLint, traduções completas, proíbe `v-html`/`console.log` em `src/` |
+| `npm run lint`, `npm run typecheck`, `npm run l10n:check`, `npm run check:security` | ESLint, tipos (`tsc`), traduções completas, proíbe `v-html`/`console.log` em `src/` |
 | `vendor/bin/phpunit` | proxy PHP, política de rotas, configuração do admin |
 | `npm run e2e:setup && COFRE_E2E_CHANNEL=chrome npm run e2e` | Playwright no navegador real (login com PBKDF2, Argon2id e 2FA, TOTP, auto-lock, CRUD, axe); usa o Chrome instalado |
 | `COFRE_INTEGRATION=1 COFRE_EMAIL=… COFRE_PASSWORD=… npx vitest run tests/integration` | interop de escrita contra o Vaultwarden real |

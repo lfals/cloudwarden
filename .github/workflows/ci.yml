@@ -22,6 +22,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run lint
+      - run: npm run typecheck
       # D27: proíbe v-html e console.log em src/.
       - run: npm run check:security
       - run: npm run l10n:check

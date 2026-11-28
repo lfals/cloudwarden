@@ -27,7 +27,7 @@ const AMBIGUOUS = /[O0lI1|]/g
 type Rng = (maxExclusive: number) => number
 
 /** Inteiro uniforme em [0, max) por amostragem com rejeição (sem viés de módulo). */
-export function randomInt(max: number, source: (a: Uint32Array) => Uint32Array = (a) => crypto.getRandomValues(a)): number {
+export function randomInt(max: number, source: (a: Uint32Array<ArrayBuffer>) => Uint32Array<ArrayBuffer> = (a) => crypto.getRandomValues(a)): number {
 	if (!Number.isInteger(max) || max <= 0 || max > 2 ** 32) throw new RangeError('max inválido')
 	const limit = Math.floor(2 ** 32 / max) * max
 	const buf = new Uint32Array(1)

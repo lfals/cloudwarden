@@ -111,7 +111,7 @@ describe('encryptCipherUpdate (preserva o que o app não conhece)', () => {
 		const raw = await serverItem({ key: serializeEncString(await encrypt(itemRaw, userKey)) }, itemKey)
 		const d = draftFromCipher(await decryptCipher(raw, userKey)); d.name = 'Com chave'
 		const req = await encryptCipherUpdate(d, raw, userKey, USER, 'velha', 'now')
-		expect(req.key).toBe(raw.key)
+		expect((req as Record<string, unknown>).key).toBe((raw as Record<string, unknown>).key)
 		expect(await dec(req.name as string, itemKey)).toBe('Com chave')
 		await expect(dec(req.name as string, userKey)).rejects.toThrow() // NÃO foi cifrado com a chave do usuário
 	})

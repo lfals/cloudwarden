@@ -40,7 +40,7 @@ async function hmac(key: Uint8Array, data: Uint8Array): Promise<Uint8Array> {
 export async function hkdfExpand(prk: Uint8Array, info: string, length: number): Promise<Uint8Array> {
 	const infoB = enc.encode(info)
 	const out = new Uint8Array(length)
-	let prev = new Uint8Array(0)
+	let prev: Uint8Array = new Uint8Array(0)
 	for (let i = 1, pos = 0; pos < length; i++) {
 		const input = new Uint8Array(prev.length + infoB.length + 1)
 		input.set(prev); input.set(infoB, prev.length); input[input.length - 1] = i
