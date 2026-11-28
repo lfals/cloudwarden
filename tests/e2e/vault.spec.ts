@@ -93,6 +93,36 @@ test.describe('login e leitura', () => {
 	})
 })
 
+test.describe('refresh do token', () => {
+	test('access token perto de expirar é renovado com o refresh token no servidor real', async ({ page }) => {
+		// O Vaultwarden emite tokens de 2 h. Só o `expires_in` do login é reduzido (120 s); o refresh e todo o resto
+		// são reais. O relógio avança 90 s (dentro do auto-lock de 15 min), o app passa a ver o token como quase vencido.
+		await page.route('**/identity/connect/token**', async (route) => {
+			if (!route.request().postData()?.includes('grant_type=password')) return route.continue()
+			const res = await route.fetch()
+			const body = await res.json()
+			await route.fulfill({ response: res, json: { ...body, expires_in: 120 } })
+		})
+		await page.clock.install()
+		await unlock(page, ACCOUNTS.pbkdf2.email)
+		await itemButton(page, 'Sem TOTP').click()
+		await page.clock.fastForward('01:30')
+
+		const refreshRequest = page.waitForRequest((r) => r.postData()?.includes('grant_type=refresh_token') ?? false)
+		const refreshResponse = page.waitForResponse((r) => r.request().postData()?.includes('grant_type=refresh_token') ?? false)
+		await page.getByRole('button', { name: '☆ Favoritar' }).click() // uma escrita exige token válido
+		await refreshRequest
+		const res = await refreshResponse
+		expect(res.status()).toBe(200)
+		expect(typeof (await res.json()).access_token).toBe('string')
+		await expect(page.getByText('Adicionado aos favoritos.')).toBeVisible()
+
+		// Volta ao estado original, já com o token renovado.
+		await page.getByRole('button', { name: '★ Favorito' }).click()
+		await expect(page.getByText('Removido dos favoritos.')).toBeVisible()
+	})
+})
+
 test.describe('escrita', () => {
 	test('criar, editar, lixeira, restaurar e excluir definitivamente', async ({ page }) => {
 		const name = `e2e-${Date.now()}`
