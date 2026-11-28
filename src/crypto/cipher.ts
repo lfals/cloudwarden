@@ -6,7 +6,7 @@ import { parseEncString, toB64 } from './encString'
 import type { OrgContext } from './orgKeys'
 import { decrypt, symKeyFromBytes, type SymKey } from './symmetric'
 
-export const CipherType = { Login: 1, SecureNote: 2, Card: 3, Identity: 4 } as const
+export const CipherType = { Login: 1, SecureNote: 2, Card: 3, Identity: 4, SshKey: 5 } as const
 
 /** `type`: 0 texto, 1 oculto, 2 booleano, 3 vinculado. `rawIndex`: posição no item original (para preservar tipos 2/3 ao editar). */
 export interface DecryptedField { name: string; value: string; hidden: boolean; type: number; rawIndex: number | null }
@@ -29,11 +29,15 @@ export interface DecryptedCipher {
 	reprompt: number
 	/** Revisão do servidor com que este item foi lido (base de uma edição). */
 	revisionDate: string | null
+	/** Chave SSH (tipo 5): chave privada e pública em texto e impressão digital. Somente leitura nesta versão. */
+	sshKey?: { privateKey: string; publicKey: string; keyFingerprint: string }
 	/** Item de uma organização: lido com a chave da organização e somente leitura nesta versão. */
 	organizationId?: string
 	organizationName?: string
 	collectionIds?: string[]
 	readOnly?: boolean
+	/** Por que o item é somente leitura: `organization` (chave da organização) ou `type` (tipo de item sem edição, como chave SSH). */
+	readOnlyReason?: 'organization' | 'type'
 	/** Anexos do item (o nome é decifrado; o arquivo só é baixado e decifrado sob demanda). */
 	attachments?: DecryptedAttachment[]
 }
@@ -75,9 +79,9 @@ export async function decryptCipher(raw: Raw, userKey: SymKey, orgs?: ReadonlyMa
 		if (!org) return unavailable('Item de organização: a chave da organização não está disponível (convite pendente, organização desativada ou chave ilegível)')
 		owner = org.key
 		const collectionIds = (pick<unknown[]>(raw, 'collectionIds') ?? []).map(String)
-		orgInfo = { organizationId: orgId, organizationName: org.name, collectionIds, readOnly: true }
+		orgInfo = { organizationId: orgId, organizationName: org.name, collectionIds, readOnly: true, readOnlyReason: 'organization' }
 	}
-	if (![1, 2, 3, 4].includes(type)) return unavailable(`Tipo de item ${type} não suportado`)
+	if (![1, 2, 3, 4, 5].includes(type)) return unavailable(`Tipo de item ${type} não suportado`)
 
 	try {
 		let key = owner
@@ -112,6 +116,12 @@ export async function decryptCipher(raw: Raw, userKey: SymKey, orgs?: ReadonlyMa
 			out.card = await strings(pick<Raw>(raw, 'card'), CARD, key)
 		} else if (type === CipherType.Identity) {
 			out.identity = await strings(pick<Raw>(raw, 'identity'), IDENTITY, key)
+		} else if (type === CipherType.SshKey) {
+			// Só leitura: regravar a chave sem conferi-la contra um cliente oficial poderia corrompê-la.
+			const k = await strings(pick<Raw>(raw, 'sshKey'), ['privateKey', 'publicKey', 'keyFingerprint'], key)
+			out.sshKey = { privateKey: k.privateKey, publicKey: k.publicKey, keyFingerprint: k.keyFingerprint }
+			out.readOnly = true
+			out.readOnlyReason ??= 'type'
 		}
 		return out
 	} catch (e) {

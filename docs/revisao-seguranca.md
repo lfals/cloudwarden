@@ -77,6 +77,8 @@ Data: 2026-11-28. Revisão feita pelo próprio autor com ajuda de ferramentas au
 - **Anexos passam inteiros pela memória do PHP e do navegador.** O proxy lê o corpo e a resposta de uma vez (até 32 MiB), e o navegador mantém o arquivo
   em claro em memória até entregá-lo; depois ele é zerado. Isso limita o tamanho útil (25 MB) e deixa o upload dependente de `post_max_size`.
   O arquivo baixado vai para a pasta de downloads do usuário **em claro**, fora do controle do app.
+- **Chaves SSH (tipo 5) só de leitura.** A chave privada é decifrada e mantida em memória como os demais segredos (e some ao bloquear); o app a mostra
+  oculta por padrão e permite copiá-la, e a copia some da área de transferência como as outras. Nenhuma escrita sai para esse tipo.
 - **Chaves em memória não podem ser zeradas com garantia em JavaScript.** A mitigação é o bloqueio automático e o descarte das referências.
 - **Avisos do `npm audit` (minimatch/webdav, moderados):** vêm de dependências transitivas do `@nextcloud/vue` usadas pelo seletor de arquivos
   e pelo WebDAV, que o Cloudwarden não importa. O "conserto" sugerido pelo npm é um downgrade absurdo (`@nextcloud/vue@4`), por isso não foi aplicado.

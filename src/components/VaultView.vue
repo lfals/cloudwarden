@@ -90,7 +90,7 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { n, t } from '@nextcloud/l10n'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcActions from '@nextcloud/vue/components/NcActions'
@@ -126,15 +126,17 @@ const attachmentTarget = ref<DecryptedAttachment | null>(null)
 const nameOpen = ref(false)
 const folderTarget = ref<{ id: string; name: string } | null>(null)
 
-const typeFilters: { id: TypeFilter; label: string }[] = [
+// Chaves SSH só aparecem no menu quando o cofre tem alguma (não é um tipo que se cria aqui).
+const typeFilters = computed<{ id: TypeFilter; label: string }[]>(() => [
 	{ id: 'all', label: t('cloudwarden', 'Todos os itens') },
 	{ id: 'favorites', label: t('cloudwarden', 'Favoritos') },
 	{ id: 1, label: t('cloudwarden', 'Logins') },
 	{ id: 2, label: t('cloudwarden', 'Notas') },
 	{ id: 3, label: t('cloudwarden', 'Cartões') },
 	{ id: 4, label: t('cloudwarden', 'Identidades') },
+	...(vault.items.some((i) => i.type === 5) ? [{ id: 5 as TypeFilter, label: t('cloudwarden', 'Chaves SSH') }] : []),
 	{ id: 'trash', label: t('cloudwarden', 'Lixeira') },
-]
+])
 const newTypes = [1, 2, 3, 4].map((type) => ({ type, label: typeName(type) }))
 const isTypeActive = (id: TypeFilter) => vault.typeFilter === id && vault.folderFilter === null
 const isNarrow = () => window.matchMedia('(max-width: 900px)').matches
@@ -170,7 +172,7 @@ function subtitle(i: DecryptedCipher): string {
 	if (i.unavailable) return i.unavailable
 	const org = i.organizationName ? ` · ${i.organizationName}` : ''
 	if (i.reprompt) return typeName(i.type) + org
-	return (i.login?.username || i.login?.uris[0] || ({ 2: t('cloudwarden', 'Nota'), 3: t('cloudwarden', 'Cartão'), 4: t('cloudwarden', 'Identidade') } as Record<number, string>)[i.type] || '') + org
+	return (i.login?.username || i.login?.uris[0] || ({ 2: t('cloudwarden', 'Nota'), 3: t('cloudwarden', 'Cartão'), 4: t('cloudwarden', 'Identidade'), 5: t('cloudwarden', 'Chave SSH') } as Record<number, string>)[i.type] || '') + org
 }
 
 /** Executa uma operação de escrita com feedback (aviso para leitor de tela e erro visível). */

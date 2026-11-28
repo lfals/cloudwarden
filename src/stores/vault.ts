@@ -4,7 +4,7 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import type { DecryptedCipher } from '../crypto/cipher'
 
-export type TypeFilter = 'all' | 'favorites' | 'trash' | 1 | 2 | 3 | 4
+export type TypeFilter = 'all' | 'favorites' | 'trash' | 1 | 2 | 3 | 4 | 5
 
 /** Itens decifrados só em memória (D11); limpos ao bloquear. */
 export const useVault = defineStore('vault', () => {

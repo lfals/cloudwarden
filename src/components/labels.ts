@@ -22,5 +22,5 @@ export function cardLabels(): Record<string, string> {
 }
 
 export function typeName(type: number): string {
-	return ({ 1: t('cloudwarden', 'Login'), 2: t('cloudwarden', 'Nota segura'), 3: t('cloudwarden', 'Cartão'), 4: t('cloudwarden', 'Identidade') } as Record<number, string>)[type] ?? ''
+	return ({ 1: t('cloudwarden', 'Login'), 2: t('cloudwarden', 'Nota segura'), 3: t('cloudwarden', 'Cartão'), 4: t('cloudwarden', 'Identidade'), 5: t('cloudwarden', 'Chave SSH') } as Record<number, string>)[type] ?? ''
 }
