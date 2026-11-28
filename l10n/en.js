@@ -207,6 +207,13 @@ OC.L10N.register(
 		"Anexo “{nome}” adicionado.": "Attachment “{nome}” added.",
 		"Anexo removido.": "Attachment removed.",
 		"Cloudwarden": "Cloudwarden",
+		"Chave SSH": "SSH key",
+		"Chaves SSH": "SSH keys",
+		"Chave pública": "Public key",
+		"Impressão digital": "Fingerprint",
+		"Chave privada": "Private key",
+		"Chaves SSH são somente leitura nesta versão": "SSH keys are read-only in this version",
+		"Chaves SSH são somente leitura nesta versão.": "SSH keys are read-only in this version.",
 		"_Expira em %n segundo_::_Expira em %n segundos_": [
 			"Expires in %n second",
 			"Expires in %n seconds"

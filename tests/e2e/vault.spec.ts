@@ -168,6 +168,42 @@ test.describe('itens de organização', () => {
 	})
 })
 
+test.describe('chave SSH (tipo 5)', () => {
+	test('aparece no cofre, mostra as chaves, copia e é somente leitura', async ({ page }) => {
+		await unlock(page, ACCOUNTS.ssh.email)
+		await expect(page.getByText('7 itens')).toBeVisible() // 6 do seed + a chave SSH
+		await expect(page.getByText(/Tipo de item 5 não suportado/)).toHaveCount(0)
+
+		await page.getByRole('button', { name: 'Chaves SSH', exact: true }).click()
+		await expect(page.getByText('1 item')).toBeVisible()
+		const item = itemButton(page, 'Chave SSH (teste)')
+		await expect(item).toContainText('Chave SSH')
+		await item.click()
+		await expect(page.getByRole('heading', { name: 'Chave SSH (teste)' })).toBeVisible()
+		await expect(page.getByText('Chaves SSH são somente leitura nesta versão.')).toBeVisible()
+		for (const name of ['Editar', 'Mover para a lixeira', '☆ Favoritar']) await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0)
+
+		// Impressão digital e chave pública à vista; a privada fica oculta até pedir.
+		await expect(page.getByText(/^SHA256:/)).toBeVisible()
+		await expect(page.getByText(/^ssh-ed25519 /)).toBeVisible()
+		await expect(page.getByText('-----BEGIN')).toHaveCount(0)
+		await page.getByRole('button', { name: 'Mostrar Chave privada' }).click()
+		await expect(page.getByText(/-----BEGIN (OPENSSH )?PRIVATE KEY-----/)).toBeVisible()
+
+		await page.getByRole('button', { name: 'Copiar Chave pública' }).click()
+		await expect(page.getByRole('button', { name: 'Copiar Chave pública' })).toContainText('Copiado')
+		expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^ssh-ed25519 [A-Za-z0-9+/=]+$/)
+		await page.getByRole('button', { name: 'Copiar Chave privada' }).click()
+		expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^-----BEGIN (OPENSSH )?PRIVATE KEY-----/)
+		expect((await axe(page).analyze()).violations, 'detalhe da chave SSH').toEqual([])
+	})
+
+	test('o filtro de chaves SSH só existe quando o cofre tem alguma', async ({ page }) => {
+		await unlock(page, ACCOUNTS.pbkdf2.email)
+		await expect(page.getByRole('button', { name: 'Chaves SSH', exact: true })).toHaveCount(0)
+	})
+})
+
 test.describe('anexos', () => {
 	test('anexar, baixar com o conteúdo original e remover (pelo proxy do Nextcloud)', async ({ page }) => {
 		const content = Buffer.concat([Buffer.from('relatório ção ü\n'), Buffer.from(Array.from({ length: 300_000 }, (_, i) => i % 256))])

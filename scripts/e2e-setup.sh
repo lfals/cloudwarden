@@ -40,6 +40,10 @@ mkdir -p tests/e2e/.fixtures
 printf 'plano da equipe: rotacionar as chaves\n' >tests/e2e/.fixtures/plano-da-equipe.txt
 CLOUDWARDEN_EMAIL=e2e-org@exemplo.com CLOUDWARDEN_PASSWORD="$PW" node scripts/dev-attachment.mjs "Servidor de produção (org)" tests/e2e/.fixtures/plano-da-equipe.txt "$VW" >/dev/null
 
+# Chave SSH (tipo 5): conta própria, para as outras manterem 6 itens.
+account e2e-ssh@exemplo.com pbkdf2
+CLOUDWARDEN_EMAIL=e2e-ssh@exemplo.com CLOUDWARDEN_PASSWORD="$PW" node scripts/dev-seed-ssh.mjs "$VW" >/dev/null
+
 # 2FA por e-mail: o Vaultwarden precisa do SMTP de teste (Mailpit, no dev/compose.yaml).
 MAILPIT="${CLOUDWARDEN_MAILPIT_URL:-http://localhost:8025}"
 if [ ! -f tests/e2e/.email-2fa-enabled ]; then

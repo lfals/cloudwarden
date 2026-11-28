@@ -12,6 +12,7 @@ export const ACCOUNTS = {
 	twoFactor: { email: 'e2e-2fa@exemplo.com' },
 	emailTwoFactor: { email: 'e2e-email@exemplo.com' },
 	organization: { email: 'e2e-org@exemplo.com' },
+	ssh: { email: 'e2e-ssh@exemplo.com' },
 }
 
 const MAILPIT = process.env.CLOUDWARDEN_MAILPIT_URL ?? 'http://localhost:8025'

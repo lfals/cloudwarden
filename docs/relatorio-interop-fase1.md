@@ -55,7 +55,9 @@ done
 - Testado apenas contra o Vaultwarden 1.37.5 de dev. Confirmar a versão do servidor de produção (issue 6) antes de usar.
 - **Itens de organização** são lidos e decifrados (chave da organização por RSA-OAEP, itens e coleções), mas ficam **somente leitura**: editar,
   mover para a lixeira ou favoritar um item de organização é recusado, porque regravá-lo com a chave do usuário o corromperia. Organizações com convite
-  pendente ou desativadas, e tipos desconhecidos (chave SSH), aparecem como indisponíveis. A organização de teste foi criada pelo script
+  pendente ou desativadas, e tipos de item ainda não suportados (6 em diante: conta bancária, carteira de motorista, passaporte), aparecem como indisponíveis.
+- **Chaves SSH (tipo 5)** são lidas e decifradas (chave privada, pública e impressão digital) e ficam **somente leitura**: editar, favoritar, mover para a lixeira
+  ou anexar é recusado, porque regravar a chave sem conferi-la contra um cliente oficial poderia corrompê-la. Provado contra o Vaultwarden real e no navegador. A organização de teste foi criada pelo script
   `scripts/dev-seed-org.mjs` (mesmo formato dos clientes oficiais), não pelo web vault.
 
 ## Reestimativa do restante

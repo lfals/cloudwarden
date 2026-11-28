@@ -317,7 +317,11 @@ export const useSession = defineStore('session', () => {
 		const item = useVault().items.find((candidate) => candidate.id === id)
 		if (!item || item.unavailable) throw new Error(t('cloudwarden', 'Item indisponível'))
 		// Itens de organização foram lidos com a chave da organização: regravá-los com a do usuário os corromperia.
-		if (item.readOnly) throw new Error(t('cloudwarden', 'Itens de organização são somente leitura nesta versão'))
+		if (item.readOnly) {
+			throw new Error(item.readOnlyReason === 'type'
+				? t('cloudwarden', 'Chaves SSH são somente leitura nesta versão')
+				: t('cloudwarden', 'Itens de organização são somente leitura nesta versão'))
+		}
 		return item
 	}
 

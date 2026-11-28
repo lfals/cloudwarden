@@ -11,10 +11,11 @@
 			<NcNoteCard v-if="incorrect" type="error" show-alert>{{ t('cloudwarden', 'Não foi possível confirmar a senha mestra.') }}</NcNoteCard>
 		</form>
 		<template v-else>
-			<NcNoteCard v-if="cipher.readOnly" type="info">
+			<NcNoteCard v-if="cipher.readOnly && cipher.readOnlyReason === 'organization'" type="info">
 				{{ t('cloudwarden', 'Item da organização “{nome}”. Somente leitura nesta versão.', { nome: cipher.organizationName ?? '' }) }}
 				<template v-if="collectionNames">{{ ' ' + t('cloudwarden', 'Coleções: {lista}.', { lista: collectionNames }) }}</template>
 			</NcNoteCard>
+			<NcNoteCard v-else-if="cipher.readOnly" type="info">{{ t('cloudwarden', 'Chaves SSH são somente leitura nesta versão.') }}</NcNoteCard>
 			<div v-if="!cipher.unavailable && !cipher.readOnly" class="detail__actions" role="group" :aria-label="t('cloudwarden', 'Ações do item')">
 				<template v-if="cipher.deletedDate === null">
 					<NcButton v-if="!cipher.unavailable" variant="secondary" :disabled="busy" @click="$emit('edit')">{{ t('cloudwarden', 'Editar') }}</NcButton>
@@ -41,6 +42,11 @@
 					<CopyRow :label="t('cloudwarden', 'Número')" :value="cipher.card.number" secret />
 					<CopyRow :label="t('cloudwarden', 'Validade')" :value="[cipher.card.expMonth, cipher.card.expYear].filter(Boolean).join('/')" />
 					<CopyRow :label="t('cloudwarden', 'Código de segurança')" :value="cipher.card.code" secret />
+				</template>
+				<template v-if="cipher.sshKey">
+					<CopyRow :label="t('cloudwarden', 'Chave pública')" :value="cipher.sshKey.publicKey" />
+					<CopyRow :label="t('cloudwarden', 'Impressão digital')" :value="cipher.sshKey.keyFingerprint" />
+					<CopyRow :label="t('cloudwarden', 'Chave privada')" :value="cipher.sshKey.privateKey" secret />
 				</template>
 				<template v-if="cipher.identity">
 					<CopyRow v-for="[k, v] in identityRows" :key="k" :label="identityLabels[k] ?? k" :value="v" />

@@ -8,7 +8,7 @@ Compatível com o protocolo Bitwarden/Vaultwarden. **Não é afiliado à Bitward
 > Projeto pessoal e de aprendizado, **sem auditoria externa**. Veja `docs/revisao-e-issues.md` para decisões e `docs/issues/` para o roadmap.
 
 ## O que faz hoje
-Login (PBKDF2 e Argon2id, 2FA por app autenticador ou e-mail, com opção de lembrar o dispositivo), sincronização, lista com busca e filtros, detalhe com copiar, código TOTP dos itens, bloqueio automático, leitura de itens e coleções de organizações (somente leitura), anexos (enviar, baixar e remover, sempre cifrados), criar/editar/lixeira/favoritos, pastas, gerador de senha e frase, interface em português e inglês.
+Login (PBKDF2 e Argon2id, 2FA por app autenticador ou e-mail, com opção de lembrar o dispositivo), sincronização, lista com busca e filtros, detalhe com copiar, código TOTP dos itens, bloqueio automático, leitura de itens e coleções de organizações e de chaves SSH (somente leitura), anexos (enviar, baixar e remover, sempre cifrados), criar/editar/lixeira/favoritos, pastas, gerador de senha e frase, interface em português e inglês.
 
 ## Desenvolvimento
 ```bash
