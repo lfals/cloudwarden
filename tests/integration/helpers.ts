@@ -13,6 +13,7 @@ const HEADERS = { 'Bitwarden-Client-Version': '2026.10.1', 'Bitwarden-Client-Nam
 export interface Session {
 	base: string
 	token: string
+	refreshToken: string
 	userId: string
 	key: SymKey
 	call: (method: string, path: string, body?: Json) => Promise<{ status: number; data: Json }>
@@ -37,6 +38,7 @@ export async function connect(base: string, emailRaw: string, password: string, 
 	const tok = await r.json() as Json
 	if (r.status !== 200) throw new Error(`login falhou (${r.status}): ${JSON.stringify(tok).slice(0, 200)}`)
 	const token = tok.access_token as string
+	const refreshToken = tok.refresh_token as string
 	const stretched = { enc: await hkdfExpand(new Uint8Array(mk), 'enc', 32), mac: await hkdfExpand(new Uint8Array(mk), 'mac', 32) }
 	const key = symKeyFromBytes(await decrypt(parseEncString((tok.Key ?? tok.key) as string), stretched))
 
@@ -50,5 +52,5 @@ export async function connect(base: string, emailRaw: string, password: string, 
 	const sync = async () => (await call('GET', '/api/sync?excludeDomains=true')).data
 	const userId = ((await sync()).profile as Json).id as string
 	const enc = async (value: string) => serializeEncString(await encrypt(new TextEncoder().encode(value), key))
-	return { base, token, userId, key, call, sync, enc }
+	return { base, token, refreshToken, userId, key, call, sync, enc }
 }

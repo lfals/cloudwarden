@@ -85,6 +85,21 @@ describe.skipIf(!process.env.COFRE_INTEGRATION)('interoperabilidade com o Vaultw
 		expect(new TextDecoder().decode(await decrypt(parseEncString(hist[0].password as string), key))).toBe('velha')
 	})
 
+	it('refresh token: o servidor aceita o mesmo pedido que o app envia e devolve um access token que funciona', async () => {
+		expect(s.refreshToken, 'o servidor deve devolver refresh_token com o scope offline_access').toBeTruthy()
+		const r = await fetch(`${BASE}/identity/connect/token`, {
+			method: 'POST',
+			headers: { 'Bitwarden-Client-Version': '2026.10.1', 'Bitwarden-Client-Name': 'web', 'Device-Type': '14', 'Content-Type': 'application/x-www-form-urlencoded' },
+			body: new URLSearchParams({ grant_type: 'refresh_token', client_id: 'web', refresh_token: s.refreshToken }),
+		})
+		const body = await r.json() as Json
+		expect(r.status, JSON.stringify(body).slice(0, 200)).toBe(200)
+		expect(typeof body.access_token).toBe('string')
+		expect(typeof body.expires_in).toBe('number')
+		const sync = await fetch(`${BASE}/api/sync?excludeDomains=true`, { headers: { 'Bitwarden-Client-Version': '2026.10.1', Authorization: `Bearer ${body.access_token as string}` } })
+		expect(sync.status).toBe(200)
+	})
+
 	it('lixeira → restaurar → excluir definitivamente', async () => {
 		const r = await call('POST', '/api/ciphers', await encryptNewCipher({ type: 2, name: 'interop-lixeira', notes: 'x', favorite: false, folderId: null, fields: [] }, key, userId))
 		const id = r.data.id as string; created.push(id)
