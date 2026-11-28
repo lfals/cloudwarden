@@ -16,7 +16,7 @@ services:
       NEXTCLOUD_TRUSTED_DOMAINS: localhost
     networks: [cloudwarden-dev]
   vw-dev:
-    image: vaultwarden/server:1.37.5  # confirmar a versão do Magi (issue 6)
+    image: vaultwarden/server:1.37.5  # versão usada nos testes; fixe a do seu servidor
     ports: ["8222:80"]
     environment:
       DOMAIN: http://localhost:8222

@@ -2,34 +2,91 @@
 
 # Cloudwarden
 
-App Nextcloud que abre um cofre Vaultwarden, com criptografia no navegador (conhecimento zero no servidor).
-Compatível com o protocolo Bitwarden/Vaultwarden. **Não é afiliado à Bitwarden Inc.** e não usa sua marca.
+**Your Vaultwarden vault, inside Nextcloud.** Cloudwarden is a Nextcloud app that opens a [Vaultwarden](https://github.com/dani-garcia/vaultwarden)
+(Bitwarden-compatible) vault in the browser, with end-to-end encryption: the master password and the keys never leave the browser.
 
-> Projeto pessoal e de aprendizado, **sem auditoria externa**. Veja `docs/revisao-e-issues.md` para decisões e `docs/issues/` para o roadmap.
+*[Leia em português](README.pt-BR.md)*
 
-## O que faz hoje
-Login (PBKDF2 e Argon2id, 2FA por app autenticador ou e-mail, com opção de lembrar o dispositivo), sincronização, lista com busca e filtros, detalhe com copiar, código TOTP dos itens, bloqueio automático, leitura de itens e coleções de organizações e de chaves SSH (somente leitura), anexos (enviar, baixar e remover, sempre cifrados), criar/editar/lixeira/favoritos, pastas, gerador de senha e frase, interface em português e inglês.
+> Cloudwarden is an independent open source project. It is **not affiliated with Bitwarden Inc.** and does not use its brand.
+> It has **not had an external security audit** yet. Read [Security](#security) before trusting it with your passwords.
 
-## Desenvolvimento
-```bash
-npm install && npm test          # Vitest
-composer install && vendor/bin/phpunit
-docker compose -f dev/compose.yaml up -d   # Nextcloud (8180) + Vaultwarden (8222)
-node scripts/dev-register.mjs                # cria conta de teste (veja o cabeçalho do script)
+## Features
+
+- Sign in with PBKDF2 or Argon2id accounts, two-step login with an authenticator app or e-mail code, and optional "remember this device".
+- Search and filter logins, notes, cards, identities, folders, favorites and the trash. Copy any value, with the clipboard cleared after 30 seconds.
+- TOTP codes with a countdown, password and passphrase generator, automatic lock after 15 minutes of inactivity.
+- Create, edit, trash, restore and delete items and folders. Fields the app does not edit (custom field types, URI match rules, re-prompt, password history) are preserved.
+- Attachments: upload, download and remove, always encrypted in the browser.
+- Read items and collections of **organizations**, and **SSH keys** (read-only).
+- Interface in English and Portuguese (Brazil). Accessibility checked with axe (WCAG 2.2 AA).
+
+Not supported yet: accounts using the V2 encryption format (COSE), Duo / YubiKey / WebAuthn two-step login, editing organization items, and
+newer item types (bank account, driver's license, passport).
+
+## How it works
+
 ```
-### Testes
-| Comando | O que cobre |
+Browser ──(same origin)──▶ Nextcloud PHP proxy ──(HTTPS)──▶ Vaultwarden
+ │                          relays encrypted data and
+ └ all cryptography         authentication credentials
+   happens here             (never sees the master password or keys)
+```
+
+The browser derives the keys and encrypts and decrypts everything. The Nextcloud app only forwards requests to the Vaultwarden address set by the
+administrator, through a strict allowlist of routes. Tokens and keys stay in browser memory and disappear when the vault locks.
+
+## Requirements
+
+- Nextcloud 33–35 and PHP 8.3+, served over HTTPS (the browser needs WebCrypto).
+- A Vaultwarden reachable over HTTPS from the Nextcloud server. Tested with Vaultwarden 1.37.
+- A browser with WebCrypto and Web Workers.
+
+## Install
+
+There are no packaged releases yet; build the app from source:
+
+```bash
+npm install
+bash scripts/package.sh                    # creates build/cloudwarden-<version>.tar.gz
+tar -xzf build/cloudwarden-*.tar.gz -C /path/to/nextcloud/custom_apps/
+php occ app:enable cloudwarden
+```
+
+Then, as an administrator, open *Administration → Cloudwarden* and enter the HTTPS address of your Vaultwarden. Back up your Vaultwarden data
+**before** using the write features. The full guide (network, rate limits, IP forwarding, SMTP, backups) is in [`docs/IMPLANTACAO.md`](docs/IMPLANTACAO.md) (Portuguese).
+
+## Security
+
+- Independent reimplementation of the Bitwarden client protocol: no code was copied from other clients. Behavior was checked against a real Vaultwarden
+  and against the official `bw` CLI (alternating edits, attachments, backup and restore).
+- Threat model, what was reviewed and the accepted risks: [`docs/revisao-seguranca.md`](docs/revisao-seguranca.md) (Portuguese).
+- **No external audit.** If you control the Nextcloud server you control the JavaScript that runs the cryptography, so this is not a defense against a
+  compromised Nextcloud. Keep your own backups of the vault.
+- Found a vulnerability? Please follow [`SECURITY.md`](SECURITY.md) instead of opening a public issue.
+
+## Development
+
+```bash
+npm install && npm test                      # unit tests (Vitest)
+composer install && vendor/bin/phpunit      # PHP tests
+docker compose -f dev/compose.yaml up -d    # Nextcloud (8180), Vaultwarden (8222) and a test mail server (8025)
+npm run e2e:setup                           # test accounts and seed data
+```
+
+| Command | Covers |
 |---|---|
-| `npm test` | Vitest: criptografia, sessão, proxy, i18n |
-| `npm run lint`, `npm run typecheck`, `npm run l10n:check`, `npm run check:security` | ESLint, tipos (`tsc`), traduções completas, proíbe `v-html`/`console.log` em `src/` |
-| `vendor/bin/phpunit` | proxy PHP, política de rotas, configuração do admin |
-| `npm run e2e:setup && CLOUDWARDEN_E2E_CHANNEL=chrome npm run e2e` | Playwright no navegador real (login com PBKDF2, Argon2id e 2FA, TOTP, auto-lock, CRUD, axe); usa o Chrome instalado |
-| `CLOUDWARDEN_INTEGRATION=1 CLOUDWARDEN_EMAIL=… CLOUDWARDEN_PASSWORD=… npx vitest run tests/integration` | interop de escrita e de organização contra o Vaultwarden real (`node scripts/dev-seed-org.mjs` cria a organização de teste) |
-| `scripts/interop-bw.sh` | edições alternadas entre o app e o `bw` CLI oficial |
-| `scripts/backup-restore-test.sh` | backup frio e restauração comprovada |
+| `npm test` | cryptography, session, proxy transport, i18n |
+| `npm run lint`, `npm run typecheck`, `npm run l10n:check`, `npm run check:security` | ESLint, TypeScript, complete translations, no `v-html` / `console.log` in `src/` |
+| `vendor/bin/phpunit`, `composer psalm`, `composer psalm:taint` | PHP proxy, route policy, admin settings, static analysis |
+| `CLOUDWARDEN_E2E_CHANNEL=chrome npm run e2e` | Playwright in a real browser (logins, two-step, TOTP, auto-lock, CRUD, attachments, organizations, axe) |
+| `CLOUDWARDEN_INTEGRATION=1 CLOUDWARDEN_EMAIL=… CLOUDWARDEN_PASSWORD=… npx vitest run tests/integration` | write and organization interoperability against a real Vaultwarden |
+| `scripts/interop-bw.sh` | edits alternated between the app and the official `bw` CLI |
+| `scripts/backup-restore-test.sh` | cold backup and proven restore |
 
-Acessibilidade: `docs/acessibilidade.md`. Tudo roda em containers; nada de servidor no host.
+Everything runs in containers; nothing needs to be installed on the host. More: [`CONTRIBUTING.md`](CONTRIBUTING.md), [`docs/api-notes.md`](docs/api-notes.md)
+(observed Vaultwarden API), [`docs/acessibilidade.md`](docs/acessibilidade.md), [`docs/relatorio-interop-fase1.md`](docs/relatorio-interop-fase1.md).
 
-Implantação: `docs/IMPLANTACAO.md`. Notas da API: `docs/api-notes.md`. Decisões e roadmap: `docs/revisao-e-issues.md`.
+## License
 
-Licença: AGPL-3.0-or-later. Commits com DCO (`git commit -s`).
+[AGPL-3.0-or-later](LICENSES/AGPL-3.0-or-later.txt). Third-party material is listed in [`docs/THIRD-PARTY.md`](docs/THIRD-PARTY.md).
+Contributions are accepted under the [Developer Certificate of Origin](https://developercertificate.org/) (`git commit -s`).

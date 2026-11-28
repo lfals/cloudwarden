@@ -2,14 +2,14 @@
   SPDX-FileCopyrightText: 2026 Luis Amorim
   SPDX-License-Identifier: AGPL-3.0-or-later
 -->
-# Estudo das referências (issue 1)
+# Referências e abordagem de implementação
 
-Este documento registra **como** o protocolo foi aprendido e onde cada decisão e armadilha está documentada.
+Este documento registra **como** o protocolo foi implementado a partir de observação e onde cada decisão e armadilha está documentada.
 Não há trechos copiados de outros clientes.
 
 ## Abordagem
 
-A issue previa ler o Warden, o Vaultwarden e os crates `bitwarden-crypto` e anotar o aprendizado. O projeto seguiu outro caminho, mais
+A issue previa ler o Warden, o Vaultwarden e os crates `bitwarden-crypto` e anotar o que fosse relevante. O projeto seguiu outro caminho, mais
 seguro para a licença (AGPL-3.0-or-later, reimplementação independente, D17):
 
 1. **Observar o servidor real.** Tudo o que o app envia e espera foi conferido contra um Vaultwarden 1.37.5 de verdade

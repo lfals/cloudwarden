@@ -52,6 +52,19 @@ jobs:
       - run: composer psalm
       - run: composer psalm:taint
 
+  secrets:
+    name: Segredos (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # Varre todo o histórico. Falsos positivos conhecidos ficam em .gitleaksignore (chave de teste fictícia e o
+      # segredo de teste do RFC 6238).
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   reuse:
     name: REUSE (licenças)
     runs-on: ubuntu-latest
