@@ -24,7 +24,7 @@ export const useVault = defineStore('vault', () => {
 			.filter((i) => (trash ? (i.deletedDate ?? null) !== null : (i.deletedDate ?? null) === null))
 			.filter((i) => typeFilter.value === 'all' || trash || (typeFilter.value === 'favorites' ? i.favorite : i.type === typeFilter.value))
 			.filter((i) => folderFilter.value === null || i.folderId === folderFilter.value)
-			.filter((i) => !q || i.name.toLowerCase().includes(q) || (i.login?.username ?? '').toLowerCase().includes(q) || (i.login?.uris ?? []).some((u) => u.toLowerCase().includes(q)))
+			.filter((i) => !q || i.name.toLowerCase().includes(q) || (!i.reprompt && ((i.login?.username ?? '').toLowerCase().includes(q) || (i.login?.uris ?? []).some((u) => u.toLowerCase().includes(q)))))
 			.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
 	})
 	const selected = computed(() => items.value.find((i) => i.id === selectedId.value) ?? null)

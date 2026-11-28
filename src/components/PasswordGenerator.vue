@@ -11,23 +11,23 @@
 
 		<div v-if="mode === 'password'" class="gen__opts">
 			<label class="gen__num">{{ t('cofre', 'Tamanho') }}
-				<input v-model.number="pw.length" type="number" :min="PASSWORD_LENGTH.min" :max="PASSWORD_LENGTH.max" @change="regenerate">
+				<input v-model.number="pw.length" type="number" :min="PASSWORD_LENGTH.min" :max="PASSWORD_LENGTH.max">
 			</label>
-			<NcCheckboxRadioSwitch v-model="pw.lower" @update:model-value="regenerate">{{ t('cofre', 'Minúsculas (a-z)') }}</NcCheckboxRadioSwitch>
-			<NcCheckboxRadioSwitch v-model="pw.upper" @update:model-value="regenerate">{{ t('cofre', 'Maiúsculas (A-Z)') }}</NcCheckboxRadioSwitch>
-			<NcCheckboxRadioSwitch v-model="pw.digits" @update:model-value="regenerate">{{ t('cofre', 'Números (0-9)') }}</NcCheckboxRadioSwitch>
-			<NcCheckboxRadioSwitch v-model="pw.symbols" @update:model-value="regenerate">{{ t('cofre', 'Símbolos (!@#…)') }}</NcCheckboxRadioSwitch>
-			<NcCheckboxRadioSwitch v-model="pw.avoidAmbiguous" @update:model-value="regenerate">{{ t('cofre', 'Evitar caracteres ambíguos (O/0, l/1)') }}</NcCheckboxRadioSwitch>
+			<NcCheckboxRadioSwitch v-model="pw.lower">{{ t('cofre', 'Minúsculas (a-z)') }}</NcCheckboxRadioSwitch>
+			<NcCheckboxRadioSwitch v-model="pw.upper">{{ t('cofre', 'Maiúsculas (A-Z)') }}</NcCheckboxRadioSwitch>
+			<NcCheckboxRadioSwitch v-model="pw.digits">{{ t('cofre', 'Números (0-9)') }}</NcCheckboxRadioSwitch>
+			<NcCheckboxRadioSwitch v-model="pw.symbols">{{ t('cofre', 'Símbolos (!@#…)') }}</NcCheckboxRadioSwitch>
+			<NcCheckboxRadioSwitch v-model="pw.avoidAmbiguous">{{ t('cofre', 'Evitar caracteres ambíguos (O/0, l/1)') }}</NcCheckboxRadioSwitch>
 		</div>
 		<div v-else class="gen__opts">
 			<label class="gen__num">{{ t('cofre', 'Palavras') }}
-				<input v-model.number="ph.words" type="number" :min="PASSPHRASE_WORDS.min" :max="PASSPHRASE_WORDS.max" @change="regenerate">
+				<input v-model.number="ph.words" type="number" :min="PASSPHRASE_WORDS.min" :max="PASSPHRASE_WORDS.max">
 			</label>
 			<label class="gen__num">{{ t('cofre', 'Separador') }}
-				<input v-model="ph.separator" type="text" maxlength="3" @change="regenerate">
+				<input v-model="ph.separator" type="text" maxlength="3">
 			</label>
-			<NcCheckboxRadioSwitch v-model="ph.capitalize" @update:model-value="regenerate">{{ t('cofre', 'Primeira letra maiúscula') }}</NcCheckboxRadioSwitch>
-			<NcCheckboxRadioSwitch v-model="ph.includeNumber" @update:model-value="regenerate">{{ t('cofre', 'Incluir um número') }}</NcCheckboxRadioSwitch>
+			<NcCheckboxRadioSwitch v-model="ph.capitalize">{{ t('cofre', 'Primeira letra maiúscula') }}</NcCheckboxRadioSwitch>
+			<NcCheckboxRadioSwitch v-model="ph.includeNumber">{{ t('cofre', 'Incluir um número') }}</NcCheckboxRadioSwitch>
 		</div>
 
 		<NcNoteCard v-if="error" type="error">{{ error }}</NcNoteCard>
@@ -44,7 +44,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { watch, reactive, ref } from 'vue'
 import { t } from '@nextcloud/l10n'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
@@ -78,8 +78,8 @@ function regenerate() {
 		error.value = e instanceof Error ? e.message : t('cofre', 'Não foi possível gerar.')
 	}
 }
-function setMode(m: 'password' | 'phrase') { mode.value = m; regenerate() }
-onMounted(regenerate)
+function setMode(m: 'password' | 'phrase') { mode.value = m }
+watch([mode, pw, ph], regenerate, { immediate: true, deep: true, flush: 'sync' })
 </script>
 
 <style scoped>

@@ -6,7 +6,7 @@ import { useVault } from '../../src/stores/vault'
 import type { DecryptedCipher } from '../../src/crypto/cipher'
 
 const item = (id: string, name: string, extra: Partial<DecryptedCipher> = {}): DecryptedCipher =>
-	({ id, type: 1, name, folderId: null, favorite: false, notes: '', deletedDate: null, fields: [], login: { username: 'u', password: 'p', totp: 'SEGREDO', uris: [] }, ...extra })
+	({ id, type: 1, name, folderId: null, favorite: false, notes: '', deletedDate: null, reprompt: 0, revisionDate: null, fields: [], login: { username: 'u', password: 'p', totp: 'SEGREDO', uris: [], uriRawIndexes: [] }, ...extra })
 
 describe('vault store', () => {
 	beforeEach(() => setActivePinia(createPinia()))

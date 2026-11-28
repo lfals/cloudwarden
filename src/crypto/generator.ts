@@ -58,7 +58,7 @@ export function generatePassword(o: PasswordOptions = DEFAULT_PASSWORD_OPTIONS, 
 }
 
 export interface PassphraseOptions { words: number; separator: string; capitalize: boolean; includeNumber: boolean }
-export const DEFAULT_PASSPHRASE_OPTIONS: PassphraseOptions = { words: 5, separator: '-', capitalize: false, includeNumber: false }
+export const DEFAULT_PASSPHRASE_OPTIONS: PassphraseOptions = { words: 7, separator: '-', capitalize: false, includeNumber: false }
 export const PASSPHRASE_WORDS = { min: 3, max: 20 }
 
 export function generatePassphrase(o: PassphraseOptions = DEFAULT_PASSPHRASE_OPTIONS, rng: Rng = randomInt): string {

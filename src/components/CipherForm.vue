@@ -14,13 +14,13 @@
 				<NcPasswordField v-model="d.login.password" :label="t('cofre', 'Senha')" autocomplete="new-password" :disabled="busy" />
 				<NcButton variant="secondary" :aria-expanded="showGen" :disabled="busy" @click="showGen = !showGen">{{ t('cofre', 'Gerar') }}</NcButton>
 			</div>
-			<PasswordGenerator v-if="showGen" @use="usePassword" />
-			<NcTextField v-model="d.login.totp" :label="t('cofre', 'Chave do autenticador (TOTP)')" autocomplete="off" spellcheck="false" :disabled="busy" :error="totpInvalid" :helper-text="totpInvalid ? t('cofre', 'Chave inválida. Use o segredo base32 ou uma URI otpauth://.') : ''" />
+			<PasswordGenerator v-if="showGen && !busy" @use="usePassword" />
+			<NcPasswordField v-model="d.login.totp" :label="t('cofre', 'Chave do autenticador (TOTP)')" autocomplete="off" spellcheck="false" :disabled="busy" :error="totpInvalid" :helper-text="totpInvalid ? t('cofre', 'Chave inválida. Use o segredo base32 ou uma URI otpauth://.') : ''" />
 			<fieldset class="form__group">
 				<legend>{{ t('cofre', 'Endereços (URLs)') }}</legend>
 				<div v-for="(_, i) in d.login.uris" :key="i" class="form__row">
 					<NcTextField v-model="d.login.uris[i]" :label="t('cofre', 'Endereço {n}', { n: i + 1 })" type="url" autocomplete="off" spellcheck="false" :disabled="busy" />
-					<NcButton variant="tertiary" :aria-label="t('cofre', 'Remover endereço {n}', { n: i + 1 })" :disabled="busy" @click="d.login.uris.splice(i, 1)">{{ t('cofre', 'Remover') }}</NcButton>
+					<NcButton variant="tertiary" :aria-label="t('cofre', 'Remover endereço {n}', { n: i + 1 })" :disabled="busy" @click="removeUri(i)">{{ t('cofre', 'Remover') }}</NcButton>
 				</div>
 				<NcButton variant="tertiary" :disabled="busy" @click="d.login.uris.push('')">{{ t('cofre', 'Adicionar endereço') }}</NcButton>
 			</fieldset>
@@ -31,7 +31,7 @@
 		</template>
 
 		<template v-else-if="d.type === 4 && d.identity">
-			<NcTextField v-for="k in IDENTITY_KEYS" :key="k" v-model="d.identity[k]" :label="identityLabels()[k]" autocomplete="off" :disabled="busy" />
+			<NcTextField v-for="k in IDENTITY_KEYS" :key="k" v-model="d.identity[k]" :label="identityLabels()[k]" autocomplete="off" spellcheck="false" :disabled="busy" />
 		</template>
 
 		<label class="form__select">{{ t('cofre', 'Pasta') }}
@@ -63,7 +63,7 @@
 		<NcNoteCard v-if="error" type="error" show-alert>{{ error }}</NcNoteCard>
 
 		<div class="form__actions">
-			<NcButton type="submit" variant="primary" :disabled="busy">
+			<NcButton type="submit" variant="primary" :disabled="busy || stale">
 				<template v-if="busy" #icon><NcLoadingIcon :size="20" /></template>
 				{{ busy ? t('cofre', 'Salvando…') : t('cofre', 'Salvar') }}
 			</NcButton>
@@ -91,7 +91,7 @@ import { useSession } from '../stores/session'
 import { useVault } from '../stores/vault'
 
 const props = defineProps<{ cipher?: DecryptedCipher; newType?: number }>()
-const emit = defineEmits<{ saved: [c: DecryptedCipher]; cancel: [] }>()
+const emit = defineEmits<{ saved: [c: DecryptedCipher]; cancel: []; saving: [busy: boolean] }>()
 
 const session = useSession()
 const vault = useVault()
@@ -115,6 +115,7 @@ const folder = computed({ get: () => d.folderId ?? '', set: (v: string) => { d.f
 const title = computed(() => (props.cipher ? t('cofre', 'Editar {tipo}', { tipo: typeName(d.type).toLowerCase() }) : t('cofre', 'Novo item: {tipo}', { tipo: typeName(d.type).toLowerCase() })))
 const busy = ref(false)
 const error = ref('')
+const stale = ref(false)
 const touched = ref(false)
 const showGen = ref(false)
 const heading = ref<HTMLElement | null>(null)
@@ -128,15 +129,22 @@ const totpInvalid = computed(() => {
 
 onMounted(() => { void nextTick(() => heading.value?.focus()) })
 
+function removeUri(index: number) {
+	d.login?.uris.splice(index, 1)
+	d.login?.uriRawIndexes?.splice(index, 1)
+}
+
 function usePassword(v: string) {
 	if (d.login) d.login.password = v
 	showGen.value = false
 }
 
 async function submit() {
+	if (busy.value || stale.value) return
 	touched.value = true
 	if (!d.name.trim() || totpInvalid.value) return
 	busy.value = true
+	emit('saving', true)
 	error.value = ''
 	try {
 		const draft: CipherDraft = JSON.parse(JSON.stringify(d))
@@ -144,12 +152,14 @@ async function submit() {
 		const saved = await session.saveCipher(draft, props.cipher?.id)
 		emit('saved', saved)
 	} catch (e) {
-		error.value = e instanceof StaleItemError
-			? t('cofre', 'Este item foi alterado em outro lugar. A lista já foi atualizada com a versão atual; revise e tente salvar de novo, ou cancele para ver a versão atual.')
+		stale.value = e instanceof StaleItemError
+		error.value = stale.value
+			? t('cofre', 'Este item foi alterado em outro lugar. Cancele para abrir a versão atual e reaplicar suas alterações.')
 			: e instanceof Error && /bloqueado/i.test(e.message) ? e.message
 			: t('cofre', 'Não foi possível salvar. Tente novamente.')
 	} finally {
 		busy.value = false
+		emit('saving', false)
 	}
 }
 </script>

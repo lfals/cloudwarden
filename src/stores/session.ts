@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { masterKey, masterPasswordHash, normalizeEmail, stretchMasterKey } from '../crypto/kdf'
+import { masterKey, masterPasswordHash, normalizeEmail, stretchMasterKey, type KdfParams } from '../crypto/kdf'
 import { parseEncString } from '../crypto/encString'
 import { decrypt, symKeyFromBytes } from '../crypto/symmetric'
 import { pick } from '../api/endpoints'
@@ -25,6 +25,7 @@ export const useSession = defineStore('session', () => {
 	let generation = 0 // sobe a cada lock(): invalida refreshes em andamento
 	let inflight: Promise<string> | null = null
 	let loginAbort: AbortController | null = null // lock() o aborta: derivação do Argon2id e etapas seguintes
+	let verification: { email: string; pre: KdfParams; wrapped: string } | null = null
 	let userKey: ReturnType<typeof symKeyFromBytes> | null = null
 
 	/** `twoFactorCode`: código do app autenticador, quando o servidor já pediu o segundo fator. */
@@ -86,6 +87,7 @@ export const useSession = defineStore('session', () => {
 
 			guard() // cancelado no meio: não publica nada
 			// Só publica chave/token na store depois que TUDO deu certo.
+			verification = { email: e, pre, wrapped: key }
 			userKey = uk
 			userId = typeof profileId === 'string' ? profileId : ''
 			published = true
@@ -113,6 +115,7 @@ export const useSession = defineStore('session', () => {
 	function lock(): void {
 		loginAbort?.abort()
 		loginAbort = null
+		verification = null
 		generation++
 		inflight = null
 		accessToken = ''
@@ -125,6 +128,29 @@ export const useSession = defineStore('session', () => {
 		unlocked.value = false
 		itemCount.value = 0
 		useVault().clear()
+	}
+
+	async function verifyPassword(password: string): Promise<boolean> {
+		const account = verification
+		const gen = generation
+		if (!account || !userKey) return false
+		let mk: Uint8Array | undefined
+		let stretched: Awaited<ReturnType<typeof stretchMasterKey>> | undefined
+		let raw: Uint8Array | undefined
+		try {
+			mk = await masterKey(password, account.email, account.pre)
+			stretched = await stretchMasterKey(mk)
+			raw = await decrypt(parseEncString(account.wrapped), stretched)
+			return generation === gen && account === verification && raw.length === 64
+				&& raw.every((byte, i) => byte === (i < 32 ? userKey?.enc[i] : userKey?.mac[i - 32]))
+		} catch {
+			return false
+		} finally {
+			mk?.fill(0)
+			stretched?.enc.fill(0)
+			stretched?.mac.fill(0)
+			raw?.fill(0)
+		}
 	}
 
 	/** Access token válido: renova com o refresh token se faltar menos de 1 min para expirar. */
@@ -182,34 +208,55 @@ export const useSession = defineStore('session', () => {
 
 	/** Cria (sem `id`) ou edita um item. O servidor devolve o item com a nova revisão. */
 	async function saveCipher(draft: CipherDraft, id?: string): Promise<DecryptedCipher> {
-		const { key, uid, gen } = writeContext()
-		const vault = useVault()
-		const token = await freshAccessToken()
-		let res: Record<string, unknown>
-		if (id) {
-			const raw = vault.rawOf(id)
-			if (!raw) throw new Error('Item não encontrado')
-			const oldPassword = vault.items.find((i) => i.id === id)?.login?.password ?? ''
-			const body = await encryptCipherUpdate(draft, raw, key, uid, oldPassword, new Date().toISOString())
-			try {
-				res = await api.updateCipher(token, id, body)
-			} catch (e) {
-				if (e instanceof StaleItemError) await refreshVault() // outro cliente editou antes: traz a versão atual
-				throw e
+		const { key: sessionKey, uid, gen } = writeContext()
+		const key = { enc: sessionKey.enc.slice(), mac: sessionKey.mac.slice() }
+		try {
+			const vault = useVault()
+			const token = await freshAccessToken()
+			ensureSame(gen)
+			let res: Record<string, unknown>
+			if (id) {
+				const raw = vault.rawOf(id)
+				if (!raw) throw new Error('Item não encontrado')
+				const current = mutableItem(id)
+				if (draft.revisionDate !== undefined && draft.revisionDate !== current.revisionDate) throw new StaleItemError()
+				const oldPassword = current.login?.password ?? ''
+				const body = await encryptCipherUpdate(draft, raw, key, uid, oldPassword, new Date().toISOString())
+				try {
+					ensureSame(gen)
+					res = await api.updateCipher(token, id, body)
+				} catch (e) {
+					if (gen === generation && e instanceof StaleItemError) await refreshVault() // outro cliente editou antes: traz a versão atual
+					throw e
+				}
+			} else {
+				const body = await encryptNewCipher(draft, key, uid)
+				ensureSame(gen)
+				res = await api.createCipher(token, body)
 			}
-		} else {
-			res = await api.createCipher(token, await encryptNewCipher(draft, key, uid))
+			ensureSame(gen)
+			const dec = await decryptCipher(res, key)
+			ensureSame(gen)
+			vault.upsert(dec, res)
+			itemCount.value = vault.items.filter((i) => i.deletedDate === null).length
+			return dec
+		} finally {
+			key.enc.fill(0)
+			key.mac.fill(0)
 		}
-		ensureSame(gen)
-		const dec = await decryptCipher(res, key)
-		vault.upsert(dec, res)
-		itemCount.value = vault.items.filter((i) => i.deletedDate === null).length
-		return dec
+	}
+
+	function mutableItem(id: string) {
+		const item = useVault().items.find((candidate) => candidate.id === id)
+		if (!item || item.unavailable) throw new Error('Item indisponível')
+		return item
 	}
 
 	async function setTrashed(id: string, trashed: boolean): Promise<void> {
 		const { gen } = writeContext()
 		const token = await freshAccessToken()
+		ensureSame(gen)
+		mutableItem(id)
 		await (trashed ? api.trashCipher(token, id) : api.restoreCipher(token, id))
 		ensureSame(gen)
 		await refreshVault() // o servidor muda a data de revisão: sem isso a próxima edição daria conflito
@@ -219,7 +266,11 @@ export const useSession = defineStore('session', () => {
 
 	async function deleteCipherForever(id: string): Promise<void> {
 		const { gen } = writeContext()
-		await api.deleteCipher(await freshAccessToken(), id)
+		await refreshVault()
+		const token = await freshAccessToken()
+		ensureSame(gen)
+		if (!mutableItem(id).deletedDate) throw new Error('O item precisa estar na lixeira')
+		await api.deleteCipher(token, id)
 		ensureSame(gen)
 		const vault = useVault()
 		vault.remove(id)
@@ -231,6 +282,7 @@ export const useSession = defineStore('session', () => {
 		const { key, gen } = writeContext()
 		const token = await freshAccessToken()
 		const body = { name: await encryptText(name.trim(), key) }
+		ensureSame(gen)
 		if (id) await api.updateFolder(token, id, body)
 		else await api.createFolder(token, body)
 		ensureSame(gen)
@@ -239,12 +291,14 @@ export const useSession = defineStore('session', () => {
 
 	async function deleteFolder(id: string): Promise<void> {
 		const { gen } = writeContext()
-		await api.deleteFolder(await freshAccessToken(), id)
+		const token = await freshAccessToken()
+		ensureSame(gen)
+		await api.deleteFolder(token, id)
 		ensureSame(gen)
 		const vault = useVault()
 		if (vault.folderFilter === id) vault.folderFilter = null
 		await refreshVault() // os itens da pasta passam a ficar sem pasta no servidor
 	}
 
-	return { unlocked, itemCount, login, lock, freshAccessToken, hasKey: () => userKey !== null, refreshVault, saveCipher, trashCipher, restoreCipher, deleteCipherForever, saveFolder, deleteFolder }
+	return { unlocked, itemCount, login, verifyPassword, lock, freshAccessToken, hasKey: () => userKey !== null, refreshVault, saveCipher, trashCipher, restoreCipher, deleteCipherForever, saveFolder, deleteFolder }
 })

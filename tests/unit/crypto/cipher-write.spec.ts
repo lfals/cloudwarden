@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Luis Amorim
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { decryptCipher, draftFromCipher, encryptCipherUpdate, encryptNewCipher, type CipherDraft } from '../../../src/crypto/cipher'
 import { parseEncString, serializeEncString } from '../../../src/crypto/encString'
@@ -20,6 +21,11 @@ describe('encryptNewCipher', () => {
 		const back = await decryptCipher({ ...req, id: 'x' }, userKey)
 		expect(back).toMatchObject({ name: 'Site', notes: 'nota', favorite: true, folderId: 'pasta-1', login: { username: 'u', password: 'p1', totp: 'JBSWY3DPEHPK3PXP', uris: ['https://a.com', 'https://b.com'] } })
 		expect(back.fields[0]).toMatchObject({ name: 'pin', value: '1234', hidden: true })
+	})
+	it('preserva uma nota grande na ida e volta', async () => {
+		const notes = 'ç'.repeat(200_000)
+		const body = await encryptNewCipher({ ...loginDraft(), notes }, userKey, USER)
+		expect((await decryptCipher(body, userKey)).notes).toBe(notes)
 	})
 	it('campos vazios viram null (como os clientes oficiais)', async () => {
 		const d = loginDraft(); d.notes = ''; d.login!.totp = ''
@@ -61,12 +67,26 @@ describe('encryptCipherUpdate (preserva o que o app não conhece)', () => {
 		expect(await dec(login.password as string)).toBe('nova')
 		expect(login.fido2Credentials).toEqual([{ credentialId: 'zzz' }]) // intacto
 		const uri = (login.uris as Record<string, unknown>[])[0]
-		expect(uri.match).toBe(3); expect(uri.uriChecksum).toBeUndefined() // match preservado; checksum antigo descartado
+		expect(uri.match).toBe(3)
+		expect(await dec(uri.uriChecksum as string)).toBe(createHash('sha256').update('https://a.com').digest('base64'))
+		expect(login.passwordRevisionDate).toBe('2026-11-27T12:00:00Z')
 		expect(req.reprompt).toBe(1)
 		expect(req.campoDesconhecidoDoFuturo).toEqual({ x: 1 })
 		const fields = req.fields as Record<string, unknown>[]
 		expect(fields).toHaveLength(3); expect(fields[1]).toEqual(raw.fields[1]); expect(fields[2]).toEqual(raw.fields[2]) // booleano e vinculado idênticos
 		expect(req.lastKnownRevisionDate).toBe('2026-11-27T10:00:00.000000Z'); expect(req.encryptedFor).toBe(USER)
+	})
+	it('preserva arquivo e correspondência da URI sobrevivente, inclusive com lacunas', async () => {
+		const raw = await serverItem({ archivedDate: '2026-11-10T10:00:00Z' })
+		raw.login.uris.push({ uri: '', match: 0, uriChecksum: '' }, { uri: await enc('https://b.com'), match: 5, uriChecksum: '' })
+		const draft = draftFromCipher(await decryptCipher(raw, userKey))
+		draft.login!.uris.shift()
+		draft.login!.uriRawIndexes!.shift()
+		draft.login!.uris.push('https://c.com')
+		const req = await encryptCipherUpdate(draft, raw, userKey, USER, 'velha', 'now')
+		const uris = (req.login as { uris: { match?: number }[] }).uris
+		expect(uris.map((u) => u.match)).toEqual([5, undefined])
+		expect(req.archivedDate).toBe('2026-11-10T10:00:00Z')
 	})
 	it('remove os campos só de leitura do pedido', async () => {
 		const req = await encryptCipherUpdate(draftFromCipher(await decryptCipher(await serverItem(), userKey)), await serverItem(), userKey, USER, 'velha', 'now')

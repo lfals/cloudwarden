@@ -23,22 +23,22 @@ final class ProxyPolicy {
 		$id = self::UUID;
 		return [
 			'POST' => [
-				'#^identity/accounts/prelogin$#',
-				'#^identity/connect/token$#',
-				'#^api/ciphers$#',
-				'#^api/folders$#',
+				'#^identity/accounts/prelogin$#D',
+				'#^identity/connect/token$#D',
+				'#^api/ciphers$#D',
+				'#^api/folders$#D',
 			],
 			'GET' => [
-				'#^api/sync$#',
+				'#^api/sync$#D',
 			],
 			'PUT' => [
-				"#^api/ciphers/$id$#",
-				"#^api/ciphers/$id/(delete|restore)$#",
-				"#^api/folders/$id$#",
+				"#^api/ciphers/$id$#D",
+				"#^api/ciphers/$id/(delete|restore)$#D",
+				"#^api/folders/$id$#D",
 			],
 			'DELETE' => [
-				"#^api/ciphers/$id$#",
-				"#^api/folders/$id$#",
+				"#^api/ciphers/$id$#D",
+				"#^api/folders/$id$#D",
 			],
 		];
 	}

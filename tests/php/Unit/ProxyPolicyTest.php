@@ -36,6 +36,7 @@ final class ProxyPolicyTest extends TestCase {
 	public static function writeDenied(): array {
 		$id = self::ID;
 		return [
+			'quebra de linha final' => ['POST', "api/folders\n"],
 			'PUT sem id' => ['PUT', 'api/ciphers'],
 			'id inválido' => ['PUT', 'api/ciphers/not-a-uuid'],
 			'id com sufixo' => ['PUT', "api/ciphers/{$id}x"],

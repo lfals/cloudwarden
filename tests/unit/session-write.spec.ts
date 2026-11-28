@@ -101,12 +101,43 @@ describe('escrita na sessão', () => {
 		await s.restoreCipher('item-1')
 		expect(useVault().items[0].deletedDate).toBeNull(); expect(s.itemCount).toBe(1)
 	})
-	it('excluir definitivamente remove o item e não ressincroniza', async () => {
-		const s = await logged()
+	it('excluir definitivamente verifica a lixeira antes de remover', async () => {
+		const s = await logged([server({ deletedDate: 'ontem' })])
 		api.deleteCipher.mockResolvedValue({})
 		const before = api.sync.mock.calls.length
 		await s.deleteCipherForever('item-1')
-		expect(useVault().items).toHaveLength(0); expect(api.sync.mock.calls.length).toBe(before)
+		expect(useVault().items).toHaveLength(0); expect(api.sync.mock.calls.length).toBe(before + 1)
+	})
+	it('restauração em outro cliente impede a exclusão definitiva', async () => {
+		const s = await logged([server({ deletedDate: 'ontem' })])
+		api.sync.mockResolvedValue({ ciphers: [server()], folders: [] })
+		await expect(s.deleteCipherForever('item-1')).rejects.toThrow(/lixeira/)
+		expect(api.deleteCipher).not.toHaveBeenCalled()
+	})
+	it('rascunho da revisão anterior não sobrescreve a versão atualizada', async () => {
+		const s = await logged()
+		const d = { ...draft(), revisionDate: 'rev-1' }
+		api.sync.mockResolvedValue({ ciphers: [server({ revisionDate: 'rev-2' })] })
+		await s.refreshVault()
+		await expect(s.saveCipher(d, 'item-1')).rejects.toBeInstanceOf(StaleItemError)
+		expect(api.updateCipher).not.toHaveBeenCalled()
+	})
+	it('confirma a senha mestra localmente e invalida a confirmação após o bloqueio', async () => {
+		const s = await logged()
+		expect(await s.verifyPassword('incorreta')).toBe(false)
+		expect(await s.verifyPassword(PW)).toBe(true)
+		const pending = s.verifyPassword(PW)
+		s.lock()
+		expect(await pending).toBe(false)
+		expect(api.token).toHaveBeenCalledTimes(1)
+	})
+	it('bloqueio durante a cifragem impede o envio', async () => {
+		const s = await logged([])
+		const pending = s.saveCipher(draft())
+		await Promise.resolve()
+		s.lock()
+		await expect(pending).rejects.toThrow(/bloqueado/i)
+		expect(api.createCipher).not.toHaveBeenCalled()
 	})
 	it('pastas: criar e renomear cifram o nome; excluir ressincroniza e limpa o filtro', async () => {
 		const s = await logged()

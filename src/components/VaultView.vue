@@ -5,16 +5,20 @@
 <template>
 	<div class="vault">
 		<h1 class="sr-only">{{ t('cofre', 'Cofre') }}</h1>
+		<div v-if="status || error" class="vault__feedback">
+			<p role="status">{{ status }}</p>
+			<NcNoteCard v-if="error" type="error" show-alert>{{ error }}</NcNoteCard>
+		</div>
 		<nav class="vault__nav" :aria-label="t('cofre', 'Filtros')">
 			<NcButton class="vault__lock" @click="$emit('lock')">{{ t('cofre', 'Bloquear') }}</NcButton>
 			<NcButton v-for="f in typeFilters" :key="String(f.id)" class="nav" :class="{ 'nav--active': isTypeActive(f.id) }" variant="tertiary"
-				:aria-pressed="isTypeActive(f.id)" @click="setType(f.id)">
+				:disabled="busy" :aria-pressed="isTypeActive(f.id)" @click="setType(f.id)">
 				{{ f.label }}
 			</NcButton>
 			<h2 class="vault__nav-title">{{ t('cofre', 'Pastas') }}</h2>
 			<div v-for="fo in vault.folders" :key="fo.id" class="vault__folder">
 				<NcButton class="nav vault__folder-btn" :class="{ 'nav--active': vault.folderFilter === fo.id }" variant="tertiary"
-					:aria-pressed="vault.folderFilter === fo.id" @click="setFolder(fo.id)">
+					:disabled="busy" :aria-pressed="vault.folderFilter === fo.id" @click="setFolder(fo.id)">
 					{{ fo.name }}
 				</NcButton>
 				<NcActions :aria-label="t('cofre', 'Ações da pasta {nome}', { nome: fo.name })" :disabled="busy">
@@ -35,7 +39,7 @@
 			<p class="vault__count" aria-live="polite">{{ n('cofre', '%n item', '%n itens', vault.filtered.length) }}</p>
 			<ul v-if="vault.filtered.length" class="vault__items">
 				<li v-for="i in vault.filtered" :key="i.id">
-					<button type="button" class="item" :class="{ 'item--active': i.id === vault.selectedId }" :data-id="i.id"
+					<button type="button" class="item" :disabled="busy" :class="{ 'item--active': i.id === vault.selectedId }" :data-id="i.id"
 						:aria-current="i.id === vault.selectedId ? 'true' : undefined" @click="open(i.id)">
 						<span class="item__name">
 							{{ i.name }}
@@ -51,16 +55,14 @@
 		</section>
 
 		<section class="vault__detail" :class="{ 'vault__detail--visible': vault.selected || editing }" :aria-label="t('cofre', 'Detalhe do item')">
-			<p class="sr-only" role="status" aria-live="polite">{{ status }}</p>
-			<NcNoteCard v-if="error" type="error" show-alert>{{ error }}</NcNoteCard>
 
-			<CipherForm v-if="editing" :key="editing.cipher?.id ?? 'novo-' + editing.newType" :cipher="editing.cipher" :new-type="editing.newType" @saved="onSaved" @cancel="editing = null" />
+			<CipherForm v-if="editing" :key="editing.cipher?.id ?? 'novo-' + editing.newType" :cipher="editing.cipher" :new-type="editing.newType" @saved="onSaved" @cancel="cancelEditing" @saving="busy = $event" />
 			<template v-else>
-				<NcButton v-if="vault.selected" class="vault__back" variant="tertiary" @click="back">
+				<NcButton v-if="vault.selected" class="vault__back" variant="tertiary" :disabled="busy" @click="back">
 					<template #icon><span aria-hidden="true">←</span></template>
 					{{ t('cofre', 'Voltar') }}
 				</NcButton>
-				<CipherDetail v-if="vault.selected" ref="detail" :key="vault.selected.id" :cipher="vault.selected" :busy="busy"
+				<CipherDetail v-if="vault.selected" ref="detail" :key="JSON.stringify([vault.selected.id, vault.selected.revisionDate, vault.selected.reprompt])" :cipher="vault.selected" :busy="busy"
 					@edit="editing = { cipher: vault.selected! }" @favorite="toggleFavorite" @trash="trash" @restore="restore" @delete="confirmDelete = true" />
 				<NcEmptyContent v-else class="vault__placeholder" :name="t('cofre', 'Selecione um item')" />
 			</template>
@@ -134,15 +136,28 @@ async function back() {
 	const id = vault.selectedId
 	vault.selectedId = null
 	await nextTick()
-	document.querySelector<HTMLElement>(`.item[data-id="${id}"]`)?.focus()
+	focusList(id)
+}
+function focusList(id: string | null) {
+	const row = id && document.querySelector<HTMLElement>(`.item[data-id="${CSS.escape(id)}"]`)
+	const target = row || document.querySelector<HTMLElement>('.vault__list input')
+	target?.focus()
+}
+async function cancelEditing() {
+	editing.value = null
+	await nextTick()
+	if (vault.selected) detail.value?.focus?.()
+	else focusList(null)
 }
 function subtitle(i: DecryptedCipher): string {
 	if (i.unavailable) return i.unavailable
+	if (i.reprompt) return typeName(i.type)
 	return i.login?.username || i.login?.uris[0] || ({ 2: t('cofre', 'Nota'), 3: t('cofre', 'Cartão'), 4: t('cofre', 'Identidade') } as Record<number, string>)[i.type] || ''
 }
 
 /** Executa uma operação de escrita com feedback (aviso para leitor de tela e erro visível). */
 async function run(fn: () => Promise<unknown>, ok: string): Promise<boolean> {
+	if (busy.value) return false
 	busy.value = true
 	error.value = ''
 	status.value = ''
@@ -178,17 +193,17 @@ async function toggleFavorite() {
 async function trash() {
 	const c = vault.selected
 	if (!c) return
-	if (await run(() => session.trashCipher(c.id), t('cofre', 'Item movido para a lixeira.'))) vault.selectedId = null
+	if (await run(() => session.trashCipher(c.id), t('cofre', 'Item movido para a lixeira.'))) await back()
 }
 async function restore() {
 	const c = vault.selected
 	if (!c) return
-	if (await run(() => session.restoreCipher(c.id), t('cofre', 'Item restaurado.'))) vault.selectedId = null
+	if (await run(() => session.restoreCipher(c.id), t('cofre', 'Item restaurado.'))) await back()
 }
 async function deleteForever() {
 	const c = vault.selected
-	if (!c) return
-	await run(() => session.deleteCipherForever(c.id), t('cofre', 'Item excluído definitivamente.'))
+	if (!c?.deletedDate || c.unavailable) return
+	if (await run(() => session.deleteCipherForever(c.id), t('cofre', 'Item excluído definitivamente.'))) await back()
 }
 
 function openNewFolder() { folderTarget.value = null; nameOpen.value = true }
@@ -205,6 +220,8 @@ async function deleteFolder() {
 
 <style scoped>
 .vault { display: grid; grid-template-columns: 220px minmax(240px, 340px) 1fr; height: 100%; min-height: 0; color: var(--color-main-text); }
+.vault__feedback { grid-column: 1 / -1; padding-inline: 16px; }
+.vault:has(.vault__feedback) { grid-template-rows: auto 1fr; }
 .vault__nav, .vault__list, .vault__detail { padding: 16px; overflow-y: auto; box-sizing: border-box; min-height: 0; }
 .vault__nav { display: flex; flex-direction: column; gap: 4px; border-inline-end: 1px solid var(--color-border); }
 .vault__nav :deep(.button-vue) { width: 100%; }
@@ -234,6 +251,7 @@ async function deleteFolder() {
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
 @media (max-width: 900px) {
+	.vault:has(.vault__feedback) { grid-template-rows: auto auto 1fr; }
 	.vault { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
 	.vault__nav { flex-direction: row; align-items: center; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; padding: 8px 16px; border-inline-end: 0; border-block-end: 1px solid var(--color-border); }
 	.vault__nav :deep(.button-vue) { width: auto; flex-shrink: 0; }

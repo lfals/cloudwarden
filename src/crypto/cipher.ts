@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { sha256 } from '@noble/hashes/sha2.js'
 import { pick } from '../api/endpoints'
-import { parseEncString } from './encString'
+import { parseEncString, toB64 } from './encString'
 import { decrypt, symKeyFromBytes, type SymKey } from './symmetric'
 
 export const CipherType = { Login: 1, SecureNote: 2, Card: 3, Identity: 4 } as const
@@ -101,12 +101,13 @@ import { encrypt } from './symmetric'
 const te = new TextEncoder()
 
 export interface CipherDraft {
+	revisionDate?: string | null
 	type: number
 	name: string
 	notes: string
 	favorite: boolean
 	folderId: string | null
-	login?: { username: string; password: string; totp: string; uris: string[] }
+	login?: { username: string; password: string; totp: string; uris: string[]; uriRawIndexes?: number[] }
 	card?: Record<string, string>
 	identity?: Record<string, string>
 	fields: DecryptedField[]
@@ -118,12 +119,11 @@ async function enc(v: string | undefined | null, key: SymKey): Promise<string | 
 }
 
 /** Campos que o servidor calcula/entrega só para leitura: nunca voltam no pedido de escrita. */
-const READ_ONLY = ['object', 'revisionDate', 'creationDate', 'deletedDate', 'archivedDate', 'edit', 'viewPassword', 'permissions', 'organizationUseTotp', 'collectionIds', 'attachments']
+const READ_ONLY = ['object', 'revisionDate', 'creationDate', 'deletedDate', 'edit', 'viewPassword', 'permissions', 'organizationUseTotp', 'collectionIds', 'attachments']
 
-function stripReadOnly(o: Raw): Raw {
-	const out: Raw = {}
-	for (const [k, v] of Object.entries(o)) if (!READ_ONLY.some((r) => r.toLowerCase() === k.toLowerCase())) out[k] = v
-	return out
+function omitKeys(source: Raw, keys: string[]): Raw {
+	const omit = new Set(keys.map((name) => name.toLowerCase()))
+	return Object.fromEntries(Object.entries(source).filter(([name]) => !omit.has(name.toLowerCase())))
 }
 
 async function encFields(draft: CipherDraft, rawFields: Raw[], key: SymKey): Promise<Raw[]> {
@@ -146,18 +146,19 @@ async function applyTypeData(out: Raw, draft: CipherDraft, base: Raw, key: SymKe
 		for (let i = 0; i < draft.login.uris.length; i++) {
 			const u = draft.login.uris[i].trim()
 			if (!u) continue
-			const { uriChecksum: _c, UriChecksum: _C, ...keep } = (oldUris[i] ?? {}) as Raw // preserva `match`; o checksum antigo deixa de valer
-			uris.push({ ...keep, uri: await enc(u, key) })
+			const rawIndex = draft.login.uriRawIndexes?.[i] ?? -1
+			const keep = omitKeys(oldUris[rawIndex] ?? {}, ['uri', 'uriChecksum'])
+			uris.push({ ...keep, uri: await enc(u, key), uriChecksum: await enc(toB64(sha256(te.encode(u))), key) })
 		}
-		out.login = { ...old, username: await enc(draft.login.username, key), password: await enc(draft.login.password, key), totp: await enc(draft.login.totp, key), uris }
+		out.login = { ...omitKeys(old, ['username', 'password', 'totp', 'uris']), username: await enc(draft.login.username, key), password: await enc(draft.login.password, key), totp: await enc(draft.login.totp, key), uris }
 	} else if (draft.type === CipherType.SecureNote) {
 		out.secureNote = pick(base, 'secureNote') ?? { type: 0 }
 	} else if (draft.type === CipherType.Card && draft.card) {
-		const next: Raw = { ...((pick<Raw>(base, 'card') ?? {}) as Raw) }
+		const next = omitKeys(pick<Raw>(base, 'card') ?? {}, CARD)
 		for (const k of CARD) next[k] = await enc(draft.card[k], key)
 		out.card = next
 	} else if (draft.type === CipherType.Identity && draft.identity) {
-		const next: Raw = { ...((pick<Raw>(base, 'identity') ?? {}) as Raw) }
+		const next = omitKeys(pick<Raw>(base, 'identity') ?? {}, IDENTITY)
 		for (const k of IDENTITY) next[k] = await enc(draft.identity[k], key)
 		out.identity = next
 	}
@@ -185,7 +186,8 @@ export async function encryptCipherUpdate(draft: CipherDraft, rawOriginal: Raw, 
 	if (itemKey) key = symKeyFromBytes(await decrypt(parseEncString(itemKey), userKey)) // item com chave própria: reusa a mesma
 
 	const base = structuredClone(rawOriginal)
-	const out = stripReadOnly(base)
+	const out = omitKeys(base, [...READ_ONLY, 'name', 'notes', 'favorite', 'folderId', 'fields', 'encryptedFor', 'lastKnownRevisionDate',
+		(['login', 'secureNote', 'card', 'identity'] as const)[draft.type - 1]])
 	out.name = await enc(draft.name, key)
 	out.notes = await enc(draft.notes, key)
 	out.favorite = draft.favorite
@@ -196,8 +198,12 @@ export async function encryptCipherUpdate(draft: CipherDraft, rawOriginal: Raw, 
 	await applyTypeData(out, draft, base, key)
 
 	// Histórico de senhas, como os clientes oficiais: guarda a senha anterior quando ela muda.
+	if (draft.type === CipherType.Login && draft.login && oldPassword !== draft.login.password) {
+		out.login = { ...omitKeys(out.login as Raw, ['passwordRevisionDate']), passwordRevisionDate: nowIso }
+	}
 	if (draft.type === CipherType.Login && draft.login && oldPassword && oldPassword !== draft.login.password) {
 		const hist = ((pick<Raw[]>(base, 'passwordHistory') ?? []) as Raw[]).slice(0, 4)
+		delete out.PasswordHistory
 		out.passwordHistory = [{ password: await enc(oldPassword, key), lastUsedDate: nowIso }, ...hist]
 	}
 	return out
@@ -206,8 +212,8 @@ export async function encryptCipherUpdate(draft: CipherDraft, rawOriginal: Raw, 
 /** Rascunho editável a partir de um item decifrado. */
 export function draftFromCipher(c: DecryptedCipher): CipherDraft {
 	return {
-		type: c.type, name: c.name, notes: c.notes, favorite: c.favorite, folderId: c.folderId,
-		login: c.login ? { ...c.login, uris: [...c.login.uris] } : undefined,
+		revisionDate: c.revisionDate, type: c.type, name: c.name, notes: c.notes, favorite: c.favorite, folderId: c.folderId,
+		login: c.login ? { ...c.login, uris: [...c.login.uris], uriRawIndexes: [...c.login.uriRawIndexes] } : undefined,
 		card: c.card ? { ...c.card } : undefined,
 		identity: c.identity ? { ...c.identity } : undefined,
 		fields: c.fields.map((f) => ({ ...f })),
