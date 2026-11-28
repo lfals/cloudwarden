@@ -46,7 +46,12 @@ done
 - 2FA suportado: **app autenticador** e **e-mail** (com "lembrar este dispositivo"), ambos exercitados contra o Vaultwarden real (E2E, SMTP de teste).
   Duo, Yubikey e WebAuthn não são suportados.
 - **Anexos**: até 25 MB, carregados inteiros em memória; itens de organização só permitem baixar.
-- Contas V2 (EncString tipo 7) são recusadas com mensagem; não há fixture de um servidor V2 real.
+- **Contas V2 (EncString tipo 7, COSE/XChaCha20) continuam recusadas com mensagem clara, e isso é deliberado.** Para implementar e *provar* a decifragem
+  seria preciso uma conta V2 de verdade, e o Vaultwarden 1.37.5 de dev não consegue produzir uma: ele só repassa aos clientes as feature flags de uma lista fixa
+  (a tentativa de ligar `force-upgrade-v2-encryption` por `EXPERIMENTAL_CLIENT_FEATURE_FLAGS` foi descartada, `featureStates` não a listou) e não há
+  flag de registro V2 para contas pessoais. Escrever criptografia de um gerenciador de senhas sem um vetor real para conferir seria pior do que recusar: o
+  app mostra "criptografia V2 não é suportada" e não toca nos dados. Quando houver uma conta V2 (servidor oficial ou Vaultwarden mais novo), o caminho é
+  CBOR + COSE_Encrypt0 + XChaCha20-Poly1305 em `src/crypto/encString.ts`, conferido contra essa conta.
 - Testado apenas contra o Vaultwarden 1.37.5 de dev. Confirmar a versão do servidor de produção (issue 6) antes de usar.
 - **Itens de organização** são lidos e decifrados (chave da organização por RSA-OAEP, itens e coleções), mas ficam **somente leitura**: editar,
   mover para a lixeira ou favoritar um item de organização é recusado, porque regravá-lo com a chave do usuário o corromperia. Organizações com convite
@@ -55,6 +60,6 @@ done
 
 ## Reestimativa do restante
 
-Entregue: Fase 0, Fase 1, Fase 2 e as issues 22 a 26. Falta a issue 27 (Psalm e revisão de segurança) e, depois dela,
-o uso real em produção (implantação no Magi, issue 16, já documentada em `docs/IMPLANTACAO.md`). Fases 4 e 5
-(organizações e anexos) continuam no backlog.
+Entregue: Fases 0 a 3, interop de escrita com o `bw`, backup e restauração, E2E, Psalm e revisão de segurança, e agora também 2FA por e-mail com
+dispositivo lembrado, itens e coleções de organização (somente leitura) e anexos. Falta o uso real em produção (implantação no Magi, issue 16, já
+documentada em `docs/IMPLANTACAO.md`). Seguem fora: edição de itens de organização, contas V2 (COSE) e 2FA por Duo, Yubikey e WebAuthn.
