@@ -26,5 +26,10 @@
 			"OCP\\": "vendor/nextcloud/ocp/OCP/",
 			"NCU\\": "vendor/nextcloud/ocp/NCU/"
 		}
+	},
+	"config": {
+		"platform": {
+			"php": "8.3.16"
+		}
 	}
 }

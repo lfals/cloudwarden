@@ -14,7 +14,7 @@ const BAD_CODE = { message: 'Invalid TOTP code! Server time: 2026-11-27 23:31:32
 const BAD_PASSWORD = { message: 'Username or password is incorrect. Try again', errorModel: { message: 'Username or password is incorrect. Try again' } }
 
 describe('token()', () => {
-	beforeEach(() => { post.mockReset(); localStorage?.clear?.() })
+	beforeEach(() => { post.mockReset(); globalThis.localStorage?.clear?.() })
 
 	it('servidor pede 2FA → TwoFactorRequiredError com os provedores', async () => {
 		post.mockRejectedValue(httpError(400, REQUIRED))
