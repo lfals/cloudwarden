@@ -1,0 +1,15 @@
+node_modules/
+js/
+vendor/
+coverage/
+css/
+assets/*.js
+assets/*.map
+build/
+.phpunit.result.cache
+tests/e2e/.state.json
+tests/e2e/.email-2fa-enabled
+test-results/
+playwright-report/
+tests/e2e/.auth.json
+tests/e2e/.fixtures/

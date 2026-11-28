@@ -1,0 +1,45 @@
+# SPDX-FileCopyrightText: 2026 Luis Amorim
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Ambiente de dev (issue 3). Tudo em containers e volumes dedicados; sem nada instalado no host.
+# Web vault pelo navegador: http://localhost:8222 (contexto seguro). O Nextcloud fala com http://vw-dev.
+services:
+  nextcloud:
+    image: nextcloud:apache
+    ports: ["8180:80"]
+    volumes:
+      - nc-data:/var/www/html
+      - ..:/var/www/html/custom_apps/cofre:ro
+    environment:
+      SQLITE_DATABASE: nextcloud
+      NEXTCLOUD_ADMIN_USER: admin
+      NEXTCLOUD_ADMIN_PASSWORD: admin
+      NEXTCLOUD_TRUSTED_DOMAINS: localhost
+    networks: [cofre-dev]
+  vw-dev:
+    image: vaultwarden/server:1.37.5  # confirmar a versão do Magi (issue 6)
+    ports: ["8222:80"]
+    environment:
+      DOMAIN: http://localhost:8222
+      SIGNUPS_ALLOWED: "true"
+      # Só dev: o E2E faz muitos logins seguidos; o limite padrão (10 por minuto) devolveria 429.
+      LOGIN_RATELIMIT_MAX_BURST: "1000"
+      LOGIN_RATELIMIT_SECONDS: "1"
+      # O prelogin (e o cadastro) usam outro limite: por padrão rajada de 50 e depois 1 por minuto por IP.
+      UNAUTHENTICATED_RATELIMIT_MAX_BURST: "1000"
+      UNAUTHENTICATED_RATELIMIT_SECONDS: "1"
+      # SMTP de teste (Mailpit) para o 2FA por e-mail. Caixa de entrada em http://localhost:8025.
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_SECURITY: "off"
+      SMTP_FROM: vaultwarden@exemplo.com
+    volumes: [vw-data:/data]
+    networks: [cofre-dev]
+  mailpit:
+    image: axllent/mailpit:latest
+    ports: ["8025:8025"]
+    networks: [cofre-dev]
+networks:
+  cofre-dev: {}
+volumes:
+  nc-data: {}
+  vw-data: {}

@@ -1,0 +1,44 @@
+{
+  "name": "cofre",
+  "version": "0.0.1",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --mode development build --watch",
+    "build": "vite build",
+    "test": "vitest run",
+    "lint": "eslint src tests scripts",
+    "typecheck": "tsc --noEmit",
+    "l10n": "node scripts/gen-l10n.mjs",
+    "l10n:check": "node scripts/gen-l10n.mjs --check",
+    "e2e": "playwright test",
+    "e2e:setup": "scripts/e2e-setup.sh",
+    "check:security": "! grep -rnE 'v-html|console\\.log' src"
+  },
+  "dependencies": {
+    "@nextcloud/axios": "^2.6.0",
+    "@nextcloud/initial-state": "^3.0.0",
+    "@nextcloud/l10n": "^3.4.1",
+    "@nextcloud/router": "^3.2.0",
+    "@nextcloud/vue": "^9.14.1",
+    "@noble/hashes": "^2.4.0",
+    "otpauth": "^9.6.0",
+    "pinia": "^4.1.0",
+    "vue": "^3.5.46"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@nextcloud/eslint-config": "^9.0.1",
+    "@nextcloud/vite-config": "^2.5.4",
+    "@playwright/test": "^1.65.1",
+    "@types/node": "^26.6.11",
+    "@vue/test-utils": "^2.6.0",
+    "axe-core": "^4.14.1",
+    "eslint": "^10.16.0",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2",
+    "vue-eslint-parser": "^10.4.2"
+  }
+}

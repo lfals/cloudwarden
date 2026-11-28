@@ -1,0 +1,19 @@
+version = 1
+
+[[annotations]]
+path = ["README.md", "docs/**", "assets/**", "img/**", "package.json", "package-lock.json", "composer.json", "tsconfig.json", "**/*.md"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 Luis Amorim"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+[[annotations]]
+path = ["**"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 Luis Amorim"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+[[annotations]]
+path = ["src/crypto/data/wordlist.ts"]
+precedence = "override"
+SPDX-FileCopyrightText = "2016 Electronic Frontier Foundation"
+SPDX-License-Identifier = "CC-BY-3.0-US"

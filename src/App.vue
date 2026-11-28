@@ -1,0 +1,302 @@
+<!--
+  SPDX-FileCopyrightText: 2026 Luis Amorim
+  SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+<template>
+	<NcContent app-name="cofre" :class="{ 'cofre-locked': !session.unlocked }">
+		<NcAppContent>
+			<VaultView v-if="session.unlocked" @lock="lock" />
+			<div v-else class="cofre-page">
+				<div class="cofre">
+					<h1>{{ t('cofre', 'Cofre') }}</h1>
+
+					<form :aria-busy="busy" @submit.prevent="submit">
+						<template v-if="!needsCode">
+							<p class="hint">{{ t('cofre', 'Informe sua senha mestra para desbloquear.') }}</p>
+							<NcTextField
+								ref="emailField"
+								v-model="email"
+								:label="t('cofre', 'E-mail')"
+								type="email"
+								autocomplete="username"
+								autocapitalize="off"
+								spellcheck="false"
+								required
+								:disabled="busy"
+								:error="hasError"
+								@update:model-value="error = ''" />
+							<NcPasswordField
+								v-model="password"
+								:label="t('cofre', 'Senha mestra')"
+								autocomplete="current-password"
+								required
+								:disabled="busy"
+								:error="hasError"
+								@update:model-value="error = ''" />
+						</template>
+						<template v-else>
+							<p class="hint" role="status">{{ codeHint }}</p>
+							<NcTextField
+								ref="codeField"
+								v-model="code"
+								:label="t('cofre', 'Código de verificação')"
+								inputmode="numeric"
+								autocomplete="one-time-code"
+								spellcheck="false"
+								required
+								:disabled="busy"
+								:error="hasError"
+								@update:model-value="error = ''" />
+							<NcCheckboxRadioSwitch v-model="remember" :disabled="busy">{{ t('cofre', 'Lembrar este dispositivo por 30 dias') }}</NcCheckboxRadioSwitch>
+							<NcButton v-if="method === 1" wide variant="secondary" :disabled="busy" @click="requestEmailCode">{{ t('cofre', 'Reenviar código por e-mail') }}</NcButton>
+							<NcButton v-if="method === 0 && providers.includes(1)" wide variant="secondary" :disabled="busy" @click="requestEmailCode">{{ t('cofre', 'Receber o código por e-mail') }}</NcButton>
+							<NcButton v-if="method === 1 && providers.includes(0)" wide variant="secondary" :disabled="busy" @click="useAuthenticator">{{ t('cofre', 'Usar o app autenticador') }}</NcButton>
+						</template>
+						<NcNoteCard v-if="error" type="error" show-alert>{{ error }}</NcNoteCard>
+						<NcButton type="submit" variant="primary" wide :disabled="busy">
+							<template v-if="busy" #icon>
+								<NcLoadingIcon :size="20" />
+							</template>
+							{{ busy ? t('cofre', 'Desbloqueando…') : needsCode ? t('cofre', 'Verificar') : t('cofre', 'Desbloquear') }}
+						</NcButton>
+						<NcButton v-if="needsCode" wide variant="tertiary" :disabled="busy" @click="cancelCode">{{ t('cofre', 'Voltar') }}</NcButton>
+					</form>
+
+				</div>
+			</div>
+		</NcAppContent>
+	</NcContent>
+</template>
+
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { t } from '@nextcloud/l10n'
+import NcContent from '@nextcloud/vue/components/NcContent'
+import NcAppContent from '@nextcloud/vue/components/NcAppContent'
+import NcButton from '@nextcloud/vue/components/NcButton'
+import NcTextField from '@nextcloud/vue/components/NcTextField'
+import NcPasswordField from '@nextcloud/vue/components/NcPasswordField'
+import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
+import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
+import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
+import VaultView from './components/VaultView.vue'
+import { LoginCancelledError, TwoFactorInvalidError, TwoFactorRequiredError } from './api/errors'
+import { useSession } from './stores/session'
+import { startInactivityLock } from './stores/autolock'
+
+const session = useSession()
+const email = ref('')
+const password = ref('')
+const busy = ref(false)
+const error = ref('')
+const hasError = computed(() => error.value !== '')
+const code = ref('')
+const needsCode = ref(false)
+// Segundo fator: 0 = app autenticador, 1 = e-mail. `providers` são os métodos que a conta tem.
+const method = ref<0 | 1>(0)
+const providers = ref<number[]>([])
+const emailHint = ref('')
+const emailSentNow = ref(false)
+const remember = ref(false)
+const codeHint = computed(() => {
+	if (method.value === 0) return t('cofre', 'Informe o código de 6 dígitos do seu app autenticador.')
+	if (!emailHint.value) return t('cofre', 'Enviamos um código de 6 dígitos para o seu e-mail. Informe-o abaixo.')
+	return emailSentNow.value
+		? t('cofre', 'Enviamos um novo código para {email}. Informe-o abaixo.', { email: emailHint.value })
+		: t('cofre', 'Enviamos um código de 6 dígitos para {email}. Informe-o abaixo.', { email: emailHint.value })
+})
+const emailField = ref<{ focus?: () => void } | null>(null)
+const codeField = ref<{ focus?: () => void } | null>(null)
+
+onMounted(() => emailField.value?.focus?.())
+
+// Auto-lock por inatividade (15 min) enquanto o cofre estiver desbloqueado.
+let stopIdle: (() => void) | undefined
+watch(() => session.unlocked, (unlocked) => {
+	stopIdle?.()
+	stopIdle = unlocked ? startInactivityLock(() => { void lock() }) : undefined
+}, { immediate: true })
+onBeforeUnmount(() => stopIdle?.())
+
+let attemptSeq = 0
+let activeAttempt = 0 // só a tentativa ativa mexe no formulário; as canceladas são descartadas em silêncio
+const CODE_ABANDON_MS = 5 * 60_000
+let abandonTimer: ReturnType<typeof setTimeout> | undefined
+// Quem abandona o passo do código não deixa a senha mestra na memória indefinidamente.
+watch(needsCode, (on) => {
+	clearTimeout(abandonTimer)
+	if (on) abandonTimer = setTimeout(() => { void cancelCode() }, CODE_ABANDON_MS)
+})
+onBeforeUnmount(() => {
+	clearTimeout(abandonTimer)
+	activeAttempt = 0
+	if (busy.value) session.lock() // cancela um login em andamento
+	resetForm()
+})
+
+async function submit() {
+	let normalized: string | undefined
+	if (needsCode.value) {
+		normalized = code.value.replace(/\s+/g, '') // aceita "123 456", como os apps autenticadores exibem
+		if (!/^\d{6,8}$/.test(normalized)) {
+			error.value = t('cofre', 'Informe o código numérico de 6 dígitos.')
+			return
+		}
+	}
+	busy.value = true
+	error.value = ''
+	const my = ++attemptSeq
+	activeAttempt = my
+	try {
+		await session.login(email.value, password.value, normalized === undefined ? undefined : { provider: method.value, code: normalized, remember: remember.value })
+		resetForm()
+	} catch (e) {
+		if (e instanceof LoginCancelledError || my !== activeAttempt) {
+			return // o formulário foi reiniciado (abandono) durante a tentativa: nada a mostrar
+		} else if (e instanceof TwoFactorRequiredError && !needsCode.value) {
+			needsCode.value = true // mantém e-mail e senha em memória só para reenviar com o código
+			providers.value = e.providers
+			emailHint.value = e.emailHint
+			emailSentNow.value = false
+			method.value = e.emailSent || !e.providers.includes(0) ? 1 : 0
+		} else if (e instanceof TwoFactorInvalidError) {
+			error.value = method.value === 1
+				? t('cofre', 'Código inválido ou expirado. Peça um novo código por e-mail.')
+				: t('cofre', 'Código inválido ou expirado. Tente o próximo código do app.')
+			code.value = ''
+		} else {
+			const ax = e as { isAxiosError?: boolean; response?: { status?: number } }
+			const status = ax?.response?.status
+			const resetStep = status === 400 && needsCode.value // senha deixou de valer entre os passos
+			if (resetStep) resetForm() // volta ao início SEM reter senha nem código anteriores
+			error.value = status === 400 ? t('cofre', 'E-mail ou senha mestra incorretos.')
+				: status === 429 ? t('cofre', 'Muitas tentativas. Aguarde um instante.')
+				// Mensagens do próprio app já são traduzidas; erros de rede do axios vêm em inglês.
+				: e instanceof Error && !ax?.isAxiosError ? e.message : t('cofre', 'Não foi possível entrar. Tente novamente.')
+		}
+	} finally {
+		if (activeAttempt === my) busy.value = false // uma tentativa cancelada não mexe no estado de uma nova
+	}
+	// Com o campo já habilitado (busy=false) o foco funciona; antes, o input desabilitado o ignorava.
+	if (!session.unlocked && activeAttempt === my) {
+		await nextTick()
+		;(needsCode.value ? codeField : emailField).value?.focus?.()
+	}
+}
+
+/** Pede ao servidor que envie (ou reenvie) o código por e-mail e passa a esperar esse código. */
+async function requestEmailCode() {
+	busy.value = true
+	error.value = ''
+	const my = ++attemptSeq
+	activeAttempt = my
+	try {
+		await session.login(email.value, password.value, { provider: 1, code: '' })
+		resetForm() // não deveria acontecer (a conta pede 2FA), mas se o servidor desbloqueou, não há o que mostrar
+	} catch (e) {
+		if (e instanceof LoginCancelledError || my !== activeAttempt) return
+		if (e instanceof TwoFactorRequiredError && e.emailSent) {
+			method.value = 1
+			emailHint.value = e.emailHint || emailHint.value
+			emailSentNow.value = true
+			code.value = ''
+		} else {
+			const status = (e as { response?: { status?: number } })?.response?.status
+			error.value = status === 429 ? t('cofre', 'Muitas tentativas. Aguarde um instante.')
+				: status === 400 ? t('cofre', 'E-mail ou senha mestra incorretos.')
+				: t('cofre', 'Não foi possível enviar o código. Tente novamente.')
+		}
+	} finally {
+		if (activeAttempt === my) busy.value = false
+	}
+	if (!session.unlocked && activeAttempt === my) {
+		await nextTick()
+		codeField.value?.focus?.()
+	}
+}
+
+function useAuthenticator() {
+	method.value = 0
+	error.value = ''
+	code.value = ''
+	void nextTick(() => codeField.value?.focus?.())
+}
+
+function resetForm() {
+	password.value = ''
+	code.value = ''
+	needsCode.value = false
+	error.value = ''
+	method.value = 0
+	providers.value = []
+	emailHint.value = ''
+	emailSentNow.value = false
+	remember.value = false
+}
+
+async function cancelCode() {
+	activeAttempt = 0 // descarta o resultado da tentativa em andamento
+	if (busy.value) { session.lock(); busy.value = false } // cancela o login e libera o formulário já
+	resetForm() // descarta a senha digitada ao desistir do segundo fator
+	await nextTick()
+	emailField.value?.focus?.()
+}
+
+async function lock() {
+	session.lock()
+	await nextTick()
+	emailField.value?.focus?.()
+}
+</script>
+
+<style scoped>
+.cofre-page {
+	display: flex;
+	justify-content: center;
+	align-items: flex-start;
+	box-sizing: border-box;
+	width: 100%;
+	min-height: 100%;
+	padding: clamp(24px, 10vh, 96px) 16px 24px;
+}
+
+.cofre {
+	box-sizing: border-box;
+	width: 100%;
+	max-width: 400px;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 28px 24px;
+	background: var(--color-main-background);
+	color: var(--color-main-text);
+	border: 1px solid var(--color-border);
+	border-radius: var(--border-radius-large);
+	box-shadow: 0 2px 12px var(--color-box-shadow);
+}
+
+.cofre h1 {
+	margin: 0;
+	font-size: 28px;
+	font-weight: 600;
+}
+
+.cofre form {
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+}
+
+.cofre p { margin: 0; }
+.hint { color: var(--color-text-maxcontrast); }
+.cofre form .hint { margin-bottom: 4px; }
+</style>
+
+<style>
+/* Deixa o papel de parede do Nextcloud visível atrás do cartão (sem véu escuro nem blur). */
+#content-vue.app-cofre.cofre-locked,
+.app-cofre.cofre-locked #app-content-vue {
+	background: transparent;
+	backdrop-filter: none;
+}
+</style>

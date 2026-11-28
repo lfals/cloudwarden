@@ -1,0 +1,65 @@
+<?php
+
+declare(strict_types=1);
+// SPDX-FileCopyrightText: 2026 Luis Amorim
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+namespace OCA\Cofre\Controller;
+
+use OCA\Cofre\AppInfo\Application;
+use OCA\Cofre\Service\ProxyPolicy;
+use OCP\AppFramework\Controller;
+use OCP\AppFramework\Http;
+use OCP\AppFramework\Http\Attribute\PasswordConfirmationRequired;
+use OCP\AppFramework\Http\DataResponse;
+use OCP\IAppConfig;
+use OCP\IConfig;
+use OCP\IRequest;
+use OCP\IUserSession;
+use Psr\Log\LoggerInterface;
+
+/** Configuração do servidor Vaultwarden. Só administradores (sem #[NoAdminRequired]): a URL é definida pelo admin (D9/D20). */
+class SettingsController extends Controller {
+	public function __construct(
+		IRequest $request,
+		private IAppConfig $appConfig,
+		private IConfig $config,
+		private ProxyPolicy $policy,
+		private LoggerInterface $logger,
+		private IUserSession $userSession,
+	) {
+		parent::__construct(Application::APP_ID, $request);
+	}
+
+	/**
+	 * Exige a senha do admin de novo: essa URL recebe, via proxy, o hash de autenticação de todos os usuários.
+	 * Uma sessão de admin sequestrada não pode redirecioná-lo para um servidor do atacante sem a senha.
+	 */
+	#[PasswordConfirmationRequired]
+	public function setServerUrl(string $url): DataResponse {
+		$url = trim($url);
+		$old = $this->appConfig->getValueString(Application::APP_ID, 'server_url', '');
+		if ($url === '') { // limpar a configuração
+			$this->appConfig->deleteKey(Application::APP_ID, 'server_url');
+			$this->audit($old, '');
+			return new DataResponse(['serverUrl' => '']);
+		}
+		try {
+			$clean = $this->policy->validateBaseUrl($url, $this->config->getSystemValueBool('debug', false));
+		} catch (\InvalidArgumentException $e) {
+			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
+		}
+		$this->appConfig->setValueString(Application::APP_ID, 'server_url', $clean);
+		$this->audit($old, $clean);
+		return new DataResponse(['serverUrl' => $clean]);
+	}
+
+	private function audit(string $old, string $new): void {
+		$this->logger->warning('Cofre: URL do servidor Vaultwarden alterada', [
+			'app' => Application::APP_ID,
+			'user' => $this->userSession->getUser()?->getUID() ?? 'desconhecido',
+			'old' => $old,
+			'new' => $new,
+		]);
+	}
+}
