@@ -8,12 +8,12 @@
 
 ## Requisitos
 - Nextcloud 33–35, PHP 8.3+.
-- Um Vaultwarden alcançável **por HTTPS** a partir do servidor Nextcloud (conta pessoal V1, KDF PBKDF2 ou Argon2id; 2FA só por app autenticador).
+- Um Vaultwarden alcançável **por HTTPS** a partir do servidor Nextcloud (conta pessoal V1, KDF PBKDF2 ou Argon2id; 2FA por app autenticador ou por e-mail, este só se o Vaultwarden tiver SMTP).
 - Navegador com WebCrypto e Web Workers; o Nextcloud precisa ser servido em HTTPS (ou `localhost`) para o WebCrypto existir.
 
 ## Instalar
 ```bash
-bash scripts/package.sh                    # gera build/cofre-<versão>.tar.gz
+bash scripts/package.sh                    # gera build/cofre-<versão>.tar.gz (sem metadados do macOS)
 tar -xzf build/cofre-*.tar.gz -C /caminho/do/nextcloud/custom_apps/
 docker compose exec -u www-data nextcloud php occ app:enable cofre
 ```

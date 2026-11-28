@@ -15,6 +15,10 @@ cp -R appinfo lib templates img js css assets l10n LICENSES README.md REUSE.toml
 ls "$out"/assets/argon2.worker-*.js >/dev/null
 rm -rf "$out"/assets/*.map "$out"/js/*.map "$out"/assets/icon.svg
 
-tar -C build -czf "build/cofre-${version}.tar.gz" cofre
+# No macOS o tar grava metadados (._*) e xattrs no pacote; eles viram lixo dentro do Nextcloud.
+COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata -C build -czf "build/cofre-${version}.tar.gz" cofre 2>/dev/null \
+	|| COPYFILE_DISABLE=1 tar -C build -czf "build/cofre-${version}.tar.gz" cofre
 echo "build/cofre-${version}.tar.gz"
+# O pacote não pode conter arquivos de metadados do macOS.
+! tar -tzf "build/cofre-${version}.tar.gz" | grep -qE '(^|/)\._'
 tar -tzf "build/cofre-${version}.tar.gz" | grep -vE 'test-vectors|tests/|dev/|node_modules|\.map$' >/dev/null
