@@ -6,6 +6,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { ACCOUNTS, fillCredentials, openApp, password, totpCodes, totpSecret } from './helpers'
 
 const KEY = 'cloudwarden.lastEmail.admin'
+const NC_EMAIL = 'admin@exemplo.com' // e-mail do admin no Nextcloud (scripts/e2e-setup.sh), usado quando nada foi lembrado
 const stored = (page: Page) => page.evaluate(() => Object.fromEntries(Object.entries(localStorage).filter(([k]) => k.startsWith('cloudwarden.lastEmail.'))))
 const lockedUi = (page: Page) => page.getByRole('button', { name: 'Bloquear', exact: true })
 const appKeys = (page: Page) => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('cloudwarden.')).sort())
@@ -104,9 +105,18 @@ test.describe('lembrar e-mail', () => {
 	test('isolado por UID: o e-mail de outro usuário do Nextcloud não aparece', async ({ page }) => {
 		await page.addInitScript(() => localStorage.setItem('cloudwarden.lastEmail.outro', 'outro@exemplo.com'))
 		await openApp(page)
-		await expect(page.getByLabel('E-mail', { exact: true })).toHaveValue('')
-		await expect(page.getByLabel('E-mail', { exact: true })).toBeFocused()
+		await expect(page.getByLabel('E-mail', { exact: true })).toHaveValue(NC_EMAIL) // cai no e-mail do Nextcloud, nunca no do "outro"
+		await expect(page.getByLabel('Senha mestra')).toBeFocused()
 		await expect(remember(page)).not.toBeChecked()
+	})
+
+	test('prioridade: o e-mail lembrado vence o do Nextcloud, e o campo segue editável', async ({ page }) => {
+		await page.addInitScript((k) => localStorage.setItem(k, 'lembrado@exemplo.com'), KEY)
+		await openApp(page)
+		await expect(page.getByLabel('E-mail', { exact: true })).toHaveValue('lembrado@exemplo.com')
+		await expect(page.getByLabel('Senha mestra')).toBeFocused()
+		await page.getByLabel('E-mail', { exact: true }).fill(ACCOUNTS.argon2.email)
+		await expect(page.getByLabel('E-mail', { exact: true })).toHaveValue(ACCOUNTS.argon2.email)
 	})
 
 	test('localStorage bloqueado: a tela funciona normalmente, só sem lembrar', async ({ page }) => {
@@ -128,9 +138,9 @@ test.describe('lembrar e-mail', () => {
 		await expect(lockedUi(page)).toBeVisible({ timeout: 60_000 })
 		await lockedUi(page).click()
 		await expect(page.getByLabel('Senha mestra')).toBeVisible()
-		await page.reload() // nada foi lembrado: campo vazio com o foco, opção desmarcada
-		await expect(page.getByLabel('E-mail', { exact: true })).toHaveValue('')
-		await expect(page.getByLabel('E-mail', { exact: true })).toBeFocused()
+		await page.reload() // nada foi lembrado: volta o e-mail do Nextcloud, não o digitado; opção desmarcada
+		await expect(page.getByLabel('E-mail', { exact: true })).toHaveValue(NC_EMAIL)
+		await expect(page.getByLabel('Senha mestra')).toBeFocused()
 		await expect(remember(page)).not.toBeChecked()
 	})
 
