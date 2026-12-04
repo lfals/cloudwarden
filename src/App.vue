@@ -120,7 +120,7 @@ const passwordField = ref<{ focus?: () => void } | null>(null)
 const codeField = ref<{ focus?: () => void } | null>(null)
 const passwordField = ref<{ focus?: () => void } | null>(null)
 
-/** Com o e-mail já preenchido o foco vai para a senha mestra; sem e-mail, para o campo de e-mail. */
+/** Ao abrir e ao bloquear: com o e-mail já preenchido o foco vai para a senha mestra; sem e-mail, para o e-mail. */
 function focusLogin() {
 	(email.value.trim() ? passwordField : emailField).value?.focus?.()
 }
@@ -204,8 +204,7 @@ async function submit() {
 	// Com o campo já habilitado (busy=false) o foco funciona; antes, o input desabilitado o ignorava.
 	if (!session.unlocked && activeAttempt === my) {
 		await nextTick()
-		if (needsCode.value) codeField.value?.focus?.()
-		else focusLogin()
+		;(needsCode.value ? codeField : emailField).value?.focus?.()
 	}
 }
 
@@ -265,7 +264,7 @@ async function cancelCode() {
 	if (busy.value) { session.lock(); busy.value = false } // cancela o login e libera o formulário já
 	resetForm() // descarta a senha digitada ao desistir do segundo fator
 	await nextTick()
-	focusLogin()
+	emailField.value?.focus?.()
 }
 
 async function lock() {

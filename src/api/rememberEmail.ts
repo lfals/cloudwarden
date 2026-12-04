@@ -21,7 +21,7 @@ function key(): string | null {
 export function getRememberedEmail(): string | null {
 	try {
 		const k = key()
-		return k ? localStorage.getItem(k) || null : null
+		return k ? localStorage.getItem(k)?.trim() || null : null
 	} catch {
 		return null
 	}
@@ -30,7 +30,8 @@ export function getRememberedEmail(): string | null {
 export function setRememberedEmail(email: string): void {
 	try {
 		const k = key()
-		if (k && email) localStorage.setItem(k, email)
+		const v = email.trim()
+		if (k && v) localStorage.setItem(k, v)
 	} catch { /* armazenamento indisponível: o app só não lembra o e-mail */ }
 }
 
@@ -46,5 +47,5 @@ export function clearRememberedEmail(): void {
  * state da issue 28) > vazio.
  */
 export function pickInitialEmail(remembered: string | null, nextcloudEmail: string | null | undefined): string {
-	return remembered || nextcloudEmail || ''
+	return remembered?.trim() || nextcloudEmail?.trim() || ''
 }

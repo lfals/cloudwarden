@@ -54,16 +54,19 @@ describe('rememberEmail', () => {
 		expect(() => { setRememberedEmail('a@b.c'); clearRememberedEmail() }).not.toThrow()
 		expect(getRememberedEmail()).toBeNull()
 	})
-	it('e-mail vazio não grava', () => {
+	it('e-mail vazio ou só com espaços não grava nem é lido', () => {
 		setRememberedEmail('')
+		setRememberedEmail('   ')
 		expect(store.m.size).toBe(0)
+		store.m.set('cloudwarden.lastEmail.alice', '  ')
+		expect(getRememberedEmail()).toBeNull()
 	})
 	it('localStorage bloqueado ou ausente: nada lança, e lê como "sem e-mail"', () => {
 		const boom = () => { throw new DOMException('bloqueado', 'SecurityError') }
 		vi.stubGlobal('localStorage', { getItem: boom, setItem: boom, removeItem: boom })
 		expect(() => { setRememberedEmail('a@b.c'); clearRememberedEmail() }).not.toThrow()
 		expect(getRememberedEmail()).toBeNull()
-		vi.unstubAllGlobals() // sem localStorage definido (ReferenceError no node)
+		vi.unstubAllGlobals() // localStorage indefinido (node)
 		expect(() => { setRememberedEmail('a@b.c'); clearRememberedEmail() }).not.toThrow()
 		expect(getRememberedEmail()).toBeNull()
 	})
@@ -76,5 +79,6 @@ describe('pickInitialEmail (prioridade)', () => {
 		expect(pickInitialEmail('', 'nc@x.y')).toBe('nc@x.y')
 		expect(pickInitialEmail(null, '')).toBe('')
 		expect(pickInitialEmail(null, undefined)).toBe('')
+		expect(pickInitialEmail('  ', 'nc@x.y')).toBe('nc@x.y')
 	})
 })

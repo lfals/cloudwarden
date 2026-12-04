@@ -8,6 +8,7 @@ import { ACCOUNTS, fillCredentials, openApp, password, totpCodes, totpSecret } f
 const KEY = 'cloudwarden.lastEmail.admin'
 const stored = (page: Page) => page.evaluate(() => Object.fromEntries(Object.entries(localStorage).filter(([k]) => k.startsWith('cloudwarden.lastEmail.'))))
 const lockedUi = (page: Page) => page.getByRole('button', { name: 'Bloquear', exact: true })
+const appKeys = (page: Page) => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('cloudwarden.')).sort())
 const remember = (page: Page) => page.getByLabel('Lembrar e-mail neste dispositivo')
 
 test.describe('lembrar e-mail', () => {
@@ -20,6 +21,8 @@ test.describe('lembrar e-mail', () => {
 		await remember(page).check({ force: true })
 		await page.getByRole('button', { name: 'Desbloquear', exact: true }).click()
 		await expect(lockedUi(page)).toBeVisible({ timeout: 60_000 })
+		// Além do identificador de dispositivo que o login já guardava, a única chave nova é a do e-mail.
+		expect(await appKeys(page)).toEqual(['cloudwarden.deviceIdentifier', KEY])
 		expect(await stored(page)).toEqual({ [KEY]: ACCOUNTS.pbkdf2.email }) // só o e-mail, normalizado; nada mais
 
 		await lockedUi(page).click()
@@ -76,9 +79,17 @@ test.describe('lembrar e-mail', () => {
 		expect(await stored(page)).toEqual({}) // passo do código: ainda não houve login
 
 		// Concluído o segundo fator, aí sim grava.
-		await page.getByLabel('Código de verificação').fill(totpCodes(totpSecret())[1])
-		await page.getByRole('button', { name: 'Verificar' }).click()
-		await expect(lockedUi(page)).toBeVisible({ timeout: 60_000 })
+		// Janela atual, anterior e seguinte: o código pode ter sido usado por outro teste na mesma janela (replay).
+		const [prev, now, next] = totpCodes(totpSecret())
+		let ok = false
+		for (const code of [now, prev, next]) {
+			await page.getByLabel('Código de verificação').fill(code)
+			await page.getByRole('button', { name: 'Verificar', exact: true }).click()
+			ok = await lockedUi(page).waitFor({ timeout: 30_000 }).then(() => true, () => false)
+			if (ok) break
+			expect(await stored(page)).toEqual({}) // código recusado: segue sem gravar
+		}
+		expect(ok).toBe(true)
 		expect(await stored(page)).toEqual({ [KEY]: ACCOUNTS.twoFactor.email })
 	})
 
@@ -109,6 +120,10 @@ test.describe('lembrar e-mail', () => {
 		await expect(lockedUi(page)).toBeVisible({ timeout: 60_000 })
 		await lockedUi(page).click()
 		await expect(page.getByLabel('Senha mestra')).toBeVisible()
+		await page.reload() // nada foi lembrado: campo vazio com o foco, opção desmarcada
+		await expect(page.getByLabel('E-mail', { exact: true })).toHaveValue('')
+		await expect(page.getByLabel('E-mail', { exact: true })).toBeFocused()
+		await expect(remember(page)).not.toBeChecked()
 	})
 
 	test('acessibilidade (axe) com a opção na tela', async ({ page }) => {
