@@ -223,6 +223,24 @@
 		"Chave privada": "Private key",
 		"Chaves SSH são somente leitura nesta versão": "SSH keys are read-only in this version",
 		"Chaves SSH são somente leitura nesta versão.": "SSH keys are read-only in this version.",
-		"Lembrar e-mail neste dispositivo": "Remember email on this device"
+		"Lembrar e-mail neste dispositivo": "Remember email on this device",
+		"Seu cofre ainda não foi criado. Use seu e-mail institucional para começar.": "Your vault has not been created yet. Use your institutional email to get started.",
+		"Enviamos um link de confirmação ao seu e-mail. Copie o endereço completo do link e cole abaixo, sem abrir a página de cadastro.": "We sent a confirmation link to your email. Copy the entire link address and paste it below without opening the registration page.",
+		"Link de confirmação": "Confirmation link",
+		"Escolha uma senha mestra longa e exclusiva, com pelo menos 16 caracteres. Uma frase de cinco palavras aleatórias é uma boa opção. Memorize-a: o administrador não pode recuperar sua senha mestra nem o conteúdo do cofre.": "Choose a long, unique master password of at least 16 characters. A phrase of five random words is a good option. Memorize it: the administrator cannot recover your master password or the contents of your vault.",
+		"Confirme a senha mestra": "Confirm master password",
+		"Confirmar e criar meu cofre": "Confirm and create my vault",
+		"Criar meu cofre": "Create my vault",
+		"Reenviar link de confirmação": "Resend confirmation link",
+		"Não foi possível enviar o link. Verifique com o administrador ou tente novamente mais tarde.": "Could not send the link. Check with your administrator or try again later.",
+		"O link de confirmação não corresponde ao seu e-mail.": "The confirmation link does not match your email.",
+		"A senha mestra precisa ter pelo menos 16 caracteres e coincidir com a confirmação.": "Your master password must have at least 16 characters and match the confirmation.",
+		"Não foi possível criar o cofre. O link pode ter expirado ou a conta já pode existir. Recarregue a página antes de tentar novamente.": "Could not create the vault. The link may have expired or the account may already exist. Reload the page before trying again.",
+		"Solicite ao administrador um e-mail institucional válido e gerenciado para usar o cofre.": "Ask your administrator for a valid managed institutional email to use the vault.",
+		"Não foi possível verificar sua conta. Recarregue a página ou procure o administrador.": "Could not check your account. Reload the page or contact your administrator.",
+		"Criação automática de contas com o e-mail institucional do Nextcloud": "Automatic account creation using the Nextcloud institutional email",
+		"Ao acessar o app, usuários sem cofre poderão criá-lo; usuários existentes informarão a senha mestra. O e-mail deve ser gerenciado pelo administrador.": "When opening the app, new users can create a vault; existing users enter their master password. The email must be managed by the administrator.",
+		"Configure a credencial de integração e a URL vinculada no config.php e um cache distribuído. Consulte o guia de implantação. O token administrativo nunca é enviado ao navegador.": "Configure the integration credential and bound URL in config.php and a distributed cache. See the deployment guide. The administrative token is never sent to the browser.",
+		"Salvar criação automática": "Save automatic account creation"
 	}
 }

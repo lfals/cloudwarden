@@ -7,6 +7,7 @@ declare(strict_types=1);
 namespace OCA\Cloudwarden\Controller;
 
 use OCA\Cloudwarden\AppInfo\Application;
+use OCA\Cloudwarden\Service\ProvisioningService;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
@@ -22,6 +23,7 @@ class PageController extends Controller {
 		IRequest $request,
 		private IUserSession $userSession,
 		private IInitialState $initialState,
+		private ProvisioningService $provisioning,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -35,12 +37,14 @@ class PageController extends Controller {
 		$response = new TemplateResponse(Application::APP_ID, 'main');
 
 		$response->setContentSecurityPolicy(self::contentSecurityPolicy());
+		$response->addHeader('Cache-Control', 'no-store');
 		return $response;
 	}
 
-	/** Só o e-mail (nunca credenciais): vai no initial state da página do próprio usuário, que a rota já exige logado. Separado para ser testado sem o servidor. */
+	/** Somente e-mail e estado de cadastro (nunca credenciais): vão no initial state da página do próprio usuário, que a rota já exige logado. Separado para ser testado sem o servidor. */
 	public function provideLoginState(): void {
-		$this->initialState->provideInitialState('login', ['email' => $this->loginEmail()]);
+		$state = $this->provisioning->enabled() ? $this->provisioning->state() : ['email' => $this->loginEmail()];
+		$this->initialState->provideInitialState('login', $state);
 	}
 
 	/** E-mail do Nextcloud; sem ele, o UID se for um e-mail válido; senão vazio (o campo de e-mail começa em branco). */
