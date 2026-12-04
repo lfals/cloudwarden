@@ -281,7 +281,8 @@ async function cancelCode() {
 	if (busy.value) { session.lock(); busy.value = false } // cancela o login e libera o formulário já
 	resetForm() // descarta a senha digitada ao desistir do segundo fator
 	await nextTick()
-	focusLogin()
+	// Conta gerenciada: o e-mail é fixo e só falta a senha; no login convencional, volta ao e-mail.
+	;(mode.value === 'login' ? passwordField : emailField).value?.focus?.()
 }
 
 async function lock() {
