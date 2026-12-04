@@ -110,11 +110,13 @@ final class ProvisioningService {
 				$res = $this->clients->newClient()->post($base . '/admin/', $this->options() + [
 					'form_params' => ['token' => $token],
 				]);
-				if ($res->getStatusCode() !== 200 || preg_match('/(?:^|,\s*)VW_ADMIN=([A-Za-z0-9_.-]+)(?:;|$)/', $res->getHeader('Set-Cookie'), $match) !== 1 || !self::validToken($match[1])) {
+				$cookie = $res->getStatusCode() === 200 ? self::adminCookie($res) : null;
+				if ($cookie === null) {
 					return ['email' => $email, 'mode' => 'unavailable'];
 				}
-				$cookie = $match[1];
 				$cache->set($key, $cookie, 600);
+				// Successful login: release the guard so a later cookie loss can re-login at once.
+				$cache->remove($key . ':attempt');
 			}
 
 			$res = $this->clients->newClient()->get($base . '/admin/users/by-mail/' . rawurlencode($email), $this->options([
@@ -156,6 +158,21 @@ final class ProvisioningService {
 			'connect_timeout' => 3,
 			'nextcloud' => ['allow_local_address' => true],
 		];
+	}
+
+	/** IResponse::getHeader() returns only the first Set-Cookie; a proxy cookie may come before VW_ADMIN. */
+	private static function adminCookie(IResponse $res): ?string {
+		foreach ($res->getHeaders() as $name => $values) {
+			if (strtolower((string)$name) !== 'set-cookie') {
+				continue;
+			}
+			foreach ((array)$values as $value) {
+				if (preg_match('/^\s*VW_ADMIN=([A-Za-z0-9_.-]+)(?:;|$)/', (string)$value, $m) === 1 && self::validToken($m[1])) {
+					return $m[1];
+				}
+			}
+		}
+		return null;
 	}
 
 	public static function validToken(string $token): bool {
