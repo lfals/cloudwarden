@@ -71,22 +71,30 @@ test.describe('lembrar e-mail', () => {
 		await page.getByRole('button', { name: 'Desbloquear', exact: true }).click()
 		await expect(page.getByText('E-mail ou senha mestra incorretos.')).toBeVisible({ timeout: 60_000 })
 		expect(await stored(page)).toEqual({})
+		await expect(page.getByLabel('E-mail', { exact: true })).toBeFocused() // após o erro o foco volta ao e-mail
 
 		await page.getByLabel('E-mail', { exact: true }).fill(ACCOUNTS.twoFactor.email)
 		await page.getByLabel('Senha mestra').fill(password())
 		await page.getByRole('button', { name: 'Desbloquear', exact: true }).click()
 		await expect(page.getByLabel('Código de verificação')).toBeVisible({ timeout: 60_000 })
 		expect(await stored(page)).toEqual({}) // passo do código: ainda não houve login
+		await page.getByRole('button', { name: 'Voltar', exact: true }).click()
+		await expect(page.getByLabel('E-mail', { exact: true })).toBeFocused() // "Voltar" devolve o foco ao e-mail
+		expect(await stored(page)).toEqual({})
+		await page.getByLabel('Senha mestra').fill(password())
+		await page.getByRole('button', { name: 'Desbloquear', exact: true }).click()
+		await expect(page.getByLabel('Código de verificação')).toBeVisible({ timeout: 60_000 })
 
 		// Concluído o segundo fator, aí sim grava.
 		// Janela atual, anterior e seguinte: o código pode ter sido usado por outro teste na mesma janela (replay).
 		const [prev, now, next] = totpCodes(totpSecret())
+		const invalid = page.getByText('Código inválido ou expirado.')
 		let ok = false
-		for (const code of [now, prev, next]) {
+		for (const code of [now, next, prev]) { // um código já usado (replay) falha: tenta a janela seguinte antes da anterior
 			await page.getByLabel('Código de verificação').fill(code)
 			await page.getByRole('button', { name: 'Verificar', exact: true }).click()
-			ok = await lockedUi(page).waitFor({ timeout: 30_000 }).then(() => true, () => false)
-			if (ok) break
+			await expect(lockedUi(page).or(invalid)).toBeVisible({ timeout: 30_000 })
+			if (await lockedUi(page).isVisible()) { ok = true; break }
 			expect(await stored(page)).toEqual({}) // código recusado: segue sem gravar
 		}
 		expect(ok).toBe(true)
