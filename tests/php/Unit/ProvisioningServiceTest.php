@@ -17,6 +17,7 @@ use OCP\IConfig;
 use OCP\IMemcache;
 use OCP\IUser;
 use OCP\IUserSession;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -36,6 +37,7 @@ final class ProvisioningServiceTest extends TestCase {
 	private string $boundUrl = self::BASE;
 	private bool $editable = false;
 	private string $email = self::EMAIL;
+	private ?string $cached = 'aaa.bbb.ccc';
 
 	protected function setUp(): void {
 		$this->tokenFile = tempnam(sys_get_temp_dir(), 'cw-test-') ?: throw new \RuntimeException('temp file');
@@ -60,7 +62,7 @@ final class ProvisioningServiceTest extends TestCase {
 		$this->clients = $this->createMock(IClientService::class);
 		$this->clients->method('newClient')->willReturn($this->client);
 		$this->cache = $this->createMock(IMemcache::class);
-		$this->cache->method('get')->willReturn('aaa.bbb.ccc');
+		$this->cache->method('get')->willReturnCallback(fn () => $this->cached);
 		$this->caches = $this->createMock(ICacheFactory::class);
 		$this->caches->method('isAvailable')->willReturn(true);
 		$this->caches->method('createDistributed')->willReturn($this->cache);
@@ -71,11 +73,17 @@ final class ProvisioningServiceTest extends TestCase {
 		unlink($this->tokenFile);
 	}
 
-	private function response(int $status, string $body = ''): IResponse {
+	/** @param array<string,list<string>> $headers */
+	private function response(int $status, string $body = '', array $headers = []): IResponse {
 		$r = $this->createMock(IResponse::class);
 		$r->method('getStatusCode')->willReturn($status);
 		$r->method('getBody')->willReturn($body);
+		$r->method('getHeaders')->willReturn($headers);
 		return $r;
+	}
+
+	private function cacheKey(): string {
+		return hash('sha256', self::BASE . "\0" . 'test-only-admin-credential');
 	}
 
 	private function absent(): IResponse {
@@ -123,9 +131,54 @@ final class ProvisioningServiceTest extends TestCase {
 		$this->assertFalse($this->service->start());
 	}
 
-	public function testGeneric404AndUnauthorizedAreNotMissingAccount(): void {
-		$this->client->method('get')->willReturnOnConsecutiveCalls($this->response(404, '<html>not found</html>'), $this->response(401));
+	public function testGeneric404IsNotMissingAccount(): void {
+		$this->client->method('get')->willReturn($this->response(404, '<html>not found</html>'));
 		$this->assertSame('unavailable', $this->service->state()['mode']);
+	}
+
+	/** @return array<string,array{int}> */
+	public static function rejectedSessions(): array {
+		return ['unauthorized' => [401], 'forbidden' => [403]];
+	}
+
+	#[DataProvider('rejectedSessions')]
+	public function testRejectedAdminSessionIsDroppedFromCache(int $status): void {
+		$this->client->method('get')->willReturn($this->response($status));
+		$this->cache->expects($this->once())->method('remove')->with($this->cacheKey());
+		$this->assertSame('unavailable', $this->service->state()['mode']);
+	}
+
+	public function testColdCacheLogsInPicksVwAdminCookieAndReleasesGuard(): void {
+		$this->cached = null;
+		$this->cache->expects($this->once())->method('add')->with($this->cacheKey() . ':attempt', true, 60)->willReturn(true);
+		$this->cache->expects($this->once())->method('set')->with($this->cacheKey(), 'aaa.bbb.ccc', 600);
+		$this->cache->expects($this->once())->method('remove')->with($this->cacheKey() . ':attempt');
+		$this->client->expects($this->once())->method('post')->with(
+			self::BASE . '/admin/',
+			$this->callback(fn (array $options): bool => $options['form_params'] === ['token' => 'test-only-admin-credential'] && $options['allow_redirects'] === false)
+		)->willReturn($this->response(200, '', ['Set-Cookie' => ['__cf_bm=zzz; Path=/', 'VW_ADMIN=aaa.bbb.ccc; Path=/admin; HttpOnly']]));
+		$this->client->expects($this->once())->method('get')->with(
+			$this->anything(),
+			$this->callback(fn (array $options): bool => $options['headers']['Cookie'] === 'VW_ADMIN=aaa.bbb.ccc')
+		)->willReturn($this->absent());
+		$this->assertSame('create', $this->service->state()['mode']);
+	}
+
+	public function testLoginWithoutVwAdminCookieIsUnavailableAndKeepsGuard(): void {
+		$this->cached = null;
+		$this->cache->method('add')->willReturn(true);
+		$this->cache->expects($this->never())->method('set');
+		$this->cache->expects($this->never())->method('remove');
+		$this->client->expects($this->never())->method('get');
+		$this->client->method('post')->willReturn($this->response(200, '', ['Set-Cookie' => ['__cf_bm=zzz; Path=/']]));
+		$this->assertSame('unavailable', $this->service->state()['mode']);
+	}
+
+	public function testHeldLoginGuardSkipsAdminLogin(): void {
+		$this->cached = null;
+		$this->cache->method('add')->willReturn(false);
+		$this->client->expects($this->never())->method('post');
+		$this->client->expects($this->never())->method('get');
 		$this->assertSame('unavailable', $this->service->state()['mode']);
 	}
 
@@ -159,6 +212,32 @@ final class ProvisioningServiceTest extends TestCase {
 			self::BASE . '/identity/accounts/register/verification-email-clicked',
 			$this->anything()
 		)->willReturn($this->response(400));
+		$this->assertFalse($this->service->finish('aaa.bbb.ccc', base64_encode(str_repeat('a', 32)), '2.YQ==|YQ==|YQ==', 'YQ==', '2.YQ==|YQ==|YQ=='));
+	}
+
+	/** @return array<string,array{string,string,string,string}> */
+	public static function malformedKeyMaterial(): array {
+		$hash = base64_encode(str_repeat('a', 32));
+		$enc = '2.YQ==|YQ==|YQ==';
+		return [
+			'hash not base64' => ['not base64!', $enc, 'YQ==', $enc],
+			'hash wrong size' => [str_repeat('A', 48), $enc, 'YQ==', $enc],
+			'key not an enc string' => [$hash, 'YQ==', 'YQ==', $enc],
+			'public key not base64' => [$hash, $enc, '***', $enc],
+			'private key not an enc string' => [$hash, $enc, 'YQ==', 'plain'],
+		];
+	}
+
+	#[DataProvider('malformedKeyMaterial')]
+	public function testMalformedKeyMaterialNeverReachesVaultwarden(string $hash, string $key, string $publicKey, string $privateKey): void {
+		$this->client->method('get')->willReturn($this->absent());
+		$this->client->expects($this->never())->method('post');
+		$this->assertFalse($this->service->finish('aaa.bbb.ccc', $hash, $key, $publicKey, $privateKey));
+	}
+
+	public function testFinishIsRefusedWhenTheAccountAlreadyExists(): void {
+		$this->client->method('get')->willReturn($this->response(200, '{"email":"managed@example.test","userEnabled":true,"_status":0}'));
+		$this->client->expects($this->never())->method('post');
 		$this->assertFalse($this->service->finish('aaa.bbb.ccc', base64_encode(str_repeat('a', 32)), '2.YQ==|YQ==|YQ==', 'YQ==', '2.YQ==|YQ==|YQ=='));
 	}
 }

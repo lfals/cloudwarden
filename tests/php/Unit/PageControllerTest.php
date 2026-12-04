@@ -98,4 +98,26 @@ final class PageControllerTest extends TestCase {
 
 		(new PageController($this->createMock(IRequest::class), $session, $initialState, $this->disabledProvisioning($session)))->provideLoginState();
 	}
+
+	public function testEnabledProvisioningProvidesTheModeToTheFrontend(): void {
+		$user = $this->createMock(IUser::class);
+		$user->method('isEnabled')->willReturn(true);
+		$user->method('canChangeEmail')->willReturn(true); // user-editable email is not a managed identity
+		$session = $this->createMock(IUserSession::class);
+		$session->method('getUser')->willReturn($user);
+		$appConfig = $this->createMock(IAppConfig::class);
+		$appConfig->method('getValueBool')->willReturn(true);
+		$provisioning = new ProvisioningService(
+			$appConfig,
+			$this->createMock(IConfig::class),
+			$session,
+			$this->createMock(IClientService::class),
+			$this->createMock(ICacheFactory::class),
+			new ProxyPolicy(),
+		);
+		$initialState = $this->createMock(IInitialState::class);
+		$initialState->expects($this->once())->method('provideInitialState')->with('login', ['email' => '', 'mode' => 'missing_email']);
+
+		(new PageController($this->createMock(IRequest::class), $session, $initialState, $provisioning))->provideLoginState();
+	}
 }
