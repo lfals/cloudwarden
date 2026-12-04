@@ -11,9 +11,10 @@
 					<h1>{{ t('cloudwarden', 'Cloudwarden') }}</h1>
 
 					<RegistrationView v-if="mode === 'create'" :email="email" @created="created" />
-					<NcNoteCard v-else-if="mode === 'missing_email'" type="warning">{{ t('cloudwarden', 'Solicite ao administrador um e-mail institucional válido e gerenciado para usar o cofre.') }}</NcNoteCard>
-					<NcNoteCard v-else-if="mode === 'unavailable'" type="error">{{ t('cloudwarden', 'Não foi possível verificar sua conta. Recarregue a página ou procure o administrador.') }}</NcNoteCard>
 					<form v-else :aria-busy="busy" @submit.prevent="submit">
+						<!-- Sem criação possível o login convencional continua disponível: o desbloqueio não depende da credencial administrativa. -->
+						<NcNoteCard v-if="mode === 'missing_email'" type="warning">{{ t('cloudwarden', 'Para criar um cofre novo, solicite ao administrador um e-mail institucional válido e gerenciado. Se você já tem um cofre, entre normalmente.') }}</NcNoteCard>
+						<NcNoteCard v-else-if="mode === 'unavailable'" type="warning">{{ t('cloudwarden', 'Não foi possível verificar se você já tem um cofre. Se tiver, entre normalmente; para criar um novo, recarregue a página ou procure o administrador.') }}</NcNoteCard>
 						<template v-if="!needsCode">
 							<p class="hint">{{ t('cloudwarden', 'Informe sua senha mestra para desbloquear.') }}</p>
 							<NcTextField
