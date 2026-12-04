@@ -60,4 +60,6 @@ docker exec -u www-data "$NC_CONTAINER" php occ app:disable firstrunwizard || tr
 # só no Nextcloud de teste a proteção de rate limit fica desligada (produção não é tocada).
 docker exec -u www-data "$NC_CONTAINER" php occ config:system:set ratelimit.protection.enabled --value=false --type=boolean
 docker exec -u www-data "$NC_CONTAINER" php occ user:setting admin core lang pt_BR
+# O admin de teste tem e-mail no Nextcloud: o login do app o pré-preenche (tests/e2e/login-email.spec.ts).
+docker exec -u www-data "$NC_CONTAINER" php occ user:setting admin settings email admin@exemplo.com
 echo "E2E pronto."

@@ -12,23 +12,49 @@ use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
 use OCP\AppFramework\Http\ContentSecurityPolicy;
 use OCP\AppFramework\Http\TemplateResponse;
+use OCP\AppFramework\Services\IInitialState;
 use OCP\IRequest;
+use OCP\IUserSession;
 use OCP\Util;
 
 class PageController extends Controller {
-	public function __construct(IRequest $request) {
+	public function __construct(
+		IRequest $request,
+		private IUserSession $userSession,
+		private IInitialState $initialState,
+	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
 
 	#[NoAdminRequired]
 	#[NoCSRFRequired]
 	public function index(): TemplateResponse {
+		$this->provideLoginState();
 		Util::addScript(Application::APP_ID, 'cloudwarden-main');
 		Util::addStyle(Application::APP_ID, 'cloudwarden-main');
 		$response = new TemplateResponse(Application::APP_ID, 'main');
 
 		$response->setContentSecurityPolicy(self::contentSecurityPolicy());
 		return $response;
+	}
+
+	/** Só o e-mail (nunca credenciais): vai no initial state da página do próprio usuário, que a rota já exige logado. Separado para ser testado sem o servidor. */
+	public function provideLoginState(): void {
+		$this->initialState->provideInitialState('login', ['email' => $this->loginEmail()]);
+	}
+
+	/** E-mail do Nextcloud; sem ele, o UID se for um e-mail válido; senão vazio (o campo de e-mail começa em branco). */
+	private function loginEmail(): string {
+		$user = $this->userSession->getUser();
+		if ($user === null) {
+			return '';
+		}
+		$email = trim((string)$user->getEMailAddress());
+		if ($email !== '') {
+			return $email;
+		}
+		$uid = $user->getUID();
+		return filter_var($uid, FILTER_VALIDATE_EMAIL) !== false ? $uid : '';
 	}
 
 	/** CSP estrito: sem unsafe-eval; worker do KDF só em 'self' (D7/D23). Separado para ser testado sem o servidor. */

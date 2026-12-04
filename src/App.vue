@@ -26,6 +26,7 @@
 								:error="hasError"
 								@update:model-value="error = ''" />
 							<NcPasswordField
+								ref="passwordField"
 								v-model="password"
 								:label="t('cloudwarden', 'Senha mestra')"
 								autocomplete="current-password"
@@ -71,6 +72,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { t } from '@nextcloud/l10n'
+import { loadState } from '@nextcloud/initial-state'
 import NcContent from '@nextcloud/vue/components/NcContent'
 import NcAppContent from '@nextcloud/vue/components/NcAppContent'
 import NcButton from '@nextcloud/vue/components/NcButton'
@@ -85,7 +87,8 @@ import { useSession } from './stores/session'
 import { startInactivityLock } from './stores/autolock'
 
 const session = useSession()
-const email = ref('')
+// E-mail do Nextcloud (initial state): só facilita; segue editável e passa por normalizeEmail no login.
+const email = ref(loadState<{ email: string }>('cloudwarden', 'login', { email: '' }).email)
 const password = ref('')
 const busy = ref(false)
 const error = ref('')
@@ -107,8 +110,10 @@ const codeHint = computed(() => {
 })
 const emailField = ref<{ focus?: () => void } | null>(null)
 const codeField = ref<{ focus?: () => void } | null>(null)
+const passwordField = ref<{ focus?: () => void } | null>(null)
 
-onMounted(() => emailField.value?.focus?.())
+// Com o e-mail já preenchido, só falta a senha mestra.
+onMounted(() => (email.value ? passwordField : emailField).value?.focus?.())
 
 // Auto-lock por inatividade (15 min) enquanto o cofre estiver desbloqueado.
 let stopIdle: (() => void) | undefined
