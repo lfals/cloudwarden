@@ -10,7 +10,8 @@
 				<div class="cloudwarden">
 					<h1>{{ t('cloudwarden', 'Cloudwarden') }}</h1>
 
-					<RegistrationView v-if="mode === 'create'" :email="email" @created="created" />
+					<SsoLogin v-if="mode === 'sso' && initial.vaultUrl" :email="email" :vault-url="initial.vaultUrl" />
+					<RegistrationView v-else-if="mode === 'create'" :email="email" @created="created" />
 					<form v-else :aria-busy="busy" @submit.prevent="submit">
 						<!-- Sem criação possível o login convencional continua disponível: o desbloqueio não depende da credencial administrativa. -->
 						<NcNoteCard v-if="mode === 'missing_email'" type="warning">{{ t('cloudwarden', 'Para criar um cofre novo, solicite ao administrador um e-mail institucional válido e gerenciado. Se você já tem um cofre, entre normalmente.') }}</NcNoteCard>
@@ -89,6 +90,8 @@ import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import VaultView from './components/VaultView.vue'
 import RegistrationView from './components/RegistrationView.vue'
+import SsoLogin from './components/SsoLogin.vue'
+import { clearSsoAttempt } from './api/ssoFlow'
 import { LoginCancelledError, TwoFactorInvalidError, TwoFactorRequiredError } from './api/errors'
 import { useSession } from './stores/session'
 import { startInactivityLock } from './stores/autolock'
@@ -96,10 +99,11 @@ import { clearRememberedEmail, getRememberedEmail, pickInitialEmail, setRemember
 import { normalizeEmail } from './crypto/kdf'
 
 const session = useSession()
-// Contas gerenciadas (cadastro integrado) usam o e-mail institucional e não o lembrado neste dispositivo.
-const initial = loadState<{ email: string; mode?: 'create' | 'login' | 'missing_email' | 'unavailable' }>('cloudwarden', 'login', { email: '' })
+// Contas gerenciadas (cadastro integrado/SSO) usam o e-mail institucional e não o lembrado neste dispositivo.
+const initial = loadState<{ email: string; mode?: 'create' | 'login' | 'missing_email' | 'unavailable' | 'sso'; vaultUrl?: string }>('cloudwarden', 'login', { email: '' })
 const mode = ref(initial.mode)
-const managed = initial.mode === 'create' || initial.mode === 'login'
+if (initial.mode !== 'sso') clearSsoAttempt()
+const managed = initial.mode === 'create' || initial.mode === 'login' || initial.mode === 'sso'
 const rememberedEmail = getRememberedEmail()
 // Prioridade (login convencional): e-mail lembrado neste dispositivo > e-mail do Nextcloud > vazio.
 const email = ref(managed ? initial.email : pickInitialEmail(rememberedEmail, initial.email))

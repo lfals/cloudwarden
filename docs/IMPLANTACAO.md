@@ -121,3 +121,124 @@ A integração depende dos endpoints administrativos e de registro da versão
 testada do Vaultwarden; valide-os antes de atualizar. Não altera contas ou
 cofres já existentes, nem vincula automaticamente uma organização ou coleções.
 Ao desativar a opção, o login convencional volta a funcionar.
+
+## Autenticação nativa por SSO (OpenID Connect)
+
+Selecione **SSO nativo (OpenID Connect)** em **Modo de autenticação** apenas
+após configurar o provedor de identidade e a ponte de retorno abaixo. Os três
+modos são mutuamente exclusivos; o modo padrão permanece e-mail/senha mestra.
+O modo SSO não utiliza a credencial administrativa do modo de cadastro integrado.
+A configuração existente de cadastro integrado é preservada como padrão de
+migração quando a chave `authentication_mode` não existe.
+
+### Vaultwarden e provedor de identidade
+
+O contrato de API desta implementação foi conferido no Vaultwarden 1.37.5.
+Configure um cliente OIDC confidencial no provedor (por exemplo, o app Nextcloud
+OIDC Identity Provider), com algoritmo RS256, callback exato
+`https://vault.example.test/identity/connect/oidc-signin` e escopos
+`openid email profile offline_access`. O provedor precisa emitir identidade
+estável e `email_verified=true` para endereços efetivamente verificados.
+Restrinja o cliente aos grupos autorizados e não permita endereços de sistema
+editáveis ou duplicados. Não fabrique o claim de verificação de e-mail.
+
+Exemplo de configuração do Vaultwarden (valores fictícios; use o emissor indicado
+na descoberta OIDC do provedor, não o endpoint de autorização):
+
+```dotenv
+SSO_ENABLED=true
+SSO_ONLY=false
+SSO_SIGNUPS_ALLOWED=true
+SSO_SIGNUPS_MATCH_EMAIL=false
+SSO_ALLOW_UNKNOWN_EMAIL_VERIFICATION=false
+SSO_AUTHORITY=https://cloud.example.test
+SSO_PKCE=true
+SSO_SCOPES=email profile offline_access
+SSO_AUTH_ONLY_NOT_SESSION=false
+SIGNUPS_ALLOWED=false
+SIGNUPS_DOMAINS_WHITELIST=example.test
+```
+
+Defina também `SSO_CLIENT_ID` e `SSO_CLIENT_SECRET` no Vaultwarden mediante
+o mecanismo de segredos da instalação. Não os coloque no Nextcloud ou no
+navegador. Só habilite `SSO_ONLY=true` após validar o primeiro acesso e os
+clientes oficiais. Não habilite associação automática por e-mail a contas
+existentes sem uma política de migração revisada.
+
+### Retorno do navegador
+
+O Vaultwarden 1.37.5 não permite uma redirect URI web arbitrária: para o
+cliente `web`, sempre usa `DOMAIN/sso-connector.html`. Por isso uma integração
+cross-origin precisa de uma pequena configuração explícita no proxy reverso
+do Vaultwarden. Não altere o domínio de origem do web vault nem o exponha como
+conteúdo ativo no domínio Nextcloud.
+
+Exemplo para Nginx, dentro do vhost HTTPS do Vaultwarden (adapte o upstream
+`vaultwarden:80` e o caminho público do Nextcloud; para instalação em subpasta,
+inclua a subpasta também no match da location):
+
+```nginx
+location = /sso-connector.html {
+    access_log off;
+    add_header Cache-Control "no-store" always;
+    add_header Referrer-Policy "no-referrer" always;
+    if ($arg_state ~ "^cw1-[A-Za-z0-9_-]{43}$") {
+        return 303 "https://cloud.example.test/index.php/apps/cloudwarden/#cloudwarden-sso?$args";
+    }
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_pass http://vaultwarden:80;
+}
+```
+
+O destino é **fixo**, nunca derivado de parâmetros do usuário. O prefixo
+`cw1-` separa os fluxos iniciados pelo Cloudwarden dos clientes oficiais.
+A rota normal continua encaminhada ao web vault. O código de autorização
+chega ao navegador Nextcloud no fragmento da URL, que não vai ao servidor;
+o cliente apaga o fragmento imediatamente e verifica state, PKCE, emissor,
+escopo, e-mail e prazo antes de trocar o código. Evite registrar query strings
+e referers dos endpoints de autorização/callback no proxy e no Vaultwarden.
+Não habilite `SSO_DEBUG_TOKENS`.
+
+Depois de validar o proxy, confirme o vínculo no `config.php` do Nextcloud:
+
+```php
+'allow_user_to_change_email' => false,
+'cloudwarden_sso_vault_url' => 'https://vault.example.test',
+```
+
+A URL deve ser a mesma salva na configuração do Cloudwarden, acessível pelo
+navegador e pelo servidor Nextcloud, e corresponder ao `DOMAIN` do Vaultwarden.
+Mantenha o locking do Nextcloud habilitado; a inicialização usa um lock
+exclusivo por conta para evitar dois cadastros concorrentes pelo Cloudwarden.
+O servidor Vaultwarden continua responsável por rejeitar inicialização de
+contas existentes, inclusive pelos clientes oficiais.
+
+### Fluxo e limites
+
+- Se o modo SSO estiver selecionado mas o vínculo `cloudwarden_sso_vault_url`
+  não corresponder à URL salva, ou o e-mail de sistema não for válido, o app
+  mostra um aviso e mantém o login convencional por e-mail e senha mestra,
+  como no modo de cadastro integrado. Em um Vaultwarden com `SSO_ONLY=true`
+  esse login não funciona: corrija o vínculo ou o modo.
+- O navegador inicia autorização na mesma aba com state aleatório e PKCE S256;
+  apenas o verifier temporário e os dados da transação ficam no sessionStorage
+  por até cinco minutos. Tokens do cofre, senha mestra e chaves ficam em memória.
+- A troca do código é feita pela API nativa do Vaultwarden. Antes de apresentar
+  a tela de senha mestra, o app valida o e-mail do perfil autenticado contra o
+  e-mail de sistema da sessão Nextcloud e exige endereço verificado.
+- Para conta provisionada pelo SSO ainda sem senha, o navegador gera as chaves
+  com Argon2id e a API autenticada `/api/accounts/set-password` inicializa o cofre.
+  O backend revalida o perfil e nunca aceita e-mail fornecido pelo formulário.
+  Para conta existente, a senha mestra serve apenas à decifragem local.
+- O 2FA TOTP do Vaultwarden está implementado no fluxo SSO; outros fatores
+  exigem o web vault oficial nesta versão. Não são desativados nem contornados.
+- Bloquear o cofre limpa tokens e chaves locais. O próximo desbloqueio inicia
+  novo SSO; a sessão ativa do provedor pode evitar nova digitação de credenciais.
+  SSO não garante revogação imediata de tokens existentes nem recuperação da
+  senha mestra. Planeje revogação no provedor e no Vaultwarden.
+- Antes de produção, execute um teste completo em HTTPS com o provedor real,
+  primeiro acesso, retorno de uma conta existente, 2FA, e-mail divergente,
+  conta desativada, expiração, repetição e migração. Não ative com discovery
+  ou callback não testados.

@@ -60,6 +60,9 @@ final class ProxyPolicyTest extends TestCase {
 		$this->assertSame('identity/accounts/prelogin', $this->p->resolve('POST', 'identity/accounts/prelogin'));
 		$this->assertSame('identity/connect/token', $this->p->resolve('POST', '/identity/connect/token'));
 		$this->assertSame('api/sync', $this->p->resolve('GET', 'api/sync'));
+		$this->assertSame('api/accounts/profile', $this->p->resolve('GET', 'api/accounts/profile'));
+		$this->assertNull($this->p->resolve('POST', 'api/accounts/set-password'));
+		$this->assertNull($this->p->resolve('PUT', 'api/accounts/profile'));
 	}
 
 	public function testAllowsOnlyThePublicEmailTwoFactorSendRoute(): void {

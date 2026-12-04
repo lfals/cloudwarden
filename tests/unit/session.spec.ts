@@ -34,6 +34,28 @@ describe('session.login', () => {
 		const s = useSession(); await s.login(EMAIL, PW)
 		expect(s.unlocked).toBe(true); expect(s.hasKey()).toBe(true)
 	})
+	it('SSO unlocks the verified account locally without sending the master password hash to the token endpoint', async () => {
+		api.prelogin.mockClear()
+		api.token.mockClear()
+		api.sync.mockResolvedValue({ profile: { email: EMAIL, id: 'fixture-id' }, ciphers: [], folders: [] })
+		const session = useSession()
+		await session.unlockSso(EMAIL, PW, { Key: encType2(userKey, stretched), access_token: 'tok', Kdf: 0, KdfIterations: 100_000 })
+		expect(session.unlocked).toBe(true)
+		expect(api.prelogin).not.toHaveBeenCalled()
+		expect(api.token).not.toHaveBeenCalled()
+		expect(await session.verifyPassword(PW)).toBe(true)
+		session.lock()
+		expect(session.hasKey()).toBe(false)
+	})
+
+	it('SSO rejects an unexpected authenticated profile before publishing decrypted data', async () => {
+		api.sync.mockResolvedValue({ profile: { email: 'other@example.test' }, ciphers: [], folders: [] })
+		const session = useSession()
+		await expect(session.unlockSso(EMAIL, PW, { Key: encType2(userKey, stretched), access_token: 'tok', Kdf: 0, KdfIterations: 100_000 })).rejects.toThrow()
+		expect(session.unlocked).toBe(false)
+		expect(session.hasKey()).toBe(false)
+	})
+
 	it('falha no sync: nada de chave nem token retidos, cofre continua bloqueado', async () => {
 		api.sync.mockRejectedValue(new Error('rede'))
 		const s = useSession()

@@ -32,7 +32,7 @@ final class ProvisioningService {
 	}
 
 	public function enabled(): bool {
-		return $this->appConfig->getValueBool(Application::APP_ID, 'auto_create_accounts', false);
+		return AuthenticationMode::get($this->appConfig) === AuthenticationMode::PROVISIONING;
 	}
 
 	private function base(): string {
@@ -234,12 +234,12 @@ final class ProvisioningService {
 		return $res->getStatusCode() === 200;
 	}
 
-	private static function validBase64(string $s, int $max): bool {
+	public static function validBase64(string $s, int $max): bool {
 		return $s !== '' && strlen($s) <= $max && base64_decode($s, true) !== false
 			&& preg_match('/^[A-Za-z0-9+\/]+={0,2}$/D', $s) === 1;
 	}
 
-	private static function validEncryptedKey(string $s, int $max): bool {
+	public static function validEncryptedKey(string $s, int $max): bool {
 		return strlen($s) <= $max && preg_match('/^2\.[A-Za-z0-9+\/]+=*\|[A-Za-z0-9+\/]+=*\|[A-Za-z0-9+\/]+=*$/D', $s) === 1;
 	}
 }

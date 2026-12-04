@@ -46,6 +46,7 @@ final class ProxyPolicy {
 			],
 			'GET' => [
 				'#^api/sync$#D',
+				'#^api/accounts/profile$#D',
 				"#^api/ciphers/$id/attachment/$att$#D",
 				"#^attachments/$id/$att$#D",
 			],
