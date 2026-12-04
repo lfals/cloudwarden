@@ -75,8 +75,11 @@ Pré-requisitos do operador:
 
 - E-mails de sistema administrados (no backend local do Nextcloud,
   `allow_user_to_change_email=false`). Endereços ausentes, inválidos ou editáveis
-  bloqueiam o fluxo gerenciado. Não se usa o e-mail adicional/preferido nem se
-  inventa um endereço a partir do UID.
+  bloqueiam o fluxo gerenciado (a criação do cofre). Não se usa o e-mail
+  adicional/preferido nem se inventa um endereço a partir do UID. O login
+  convencional continua disponível nesses casos e também quando a consulta
+  administrativa está indisponível: o desbloqueio de um cofre existente não
+  depende da credencial administrativa.
 - Vaultwarden 1.37.5, SMTP funcionando e `SIGNUPS_VERIFY=true`. Configure a
   lista de domínios permitidos conforme a política da instalação.
 - Cache distribuído confiável (Redis recomendado), para reutilizar a sessão

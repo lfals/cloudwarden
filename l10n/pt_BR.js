@@ -2,8 +2,8 @@ OC.L10N.register(
 	"cloudwarden",
 	{
 		"Cloudwarden": "Cloudwarden",
-		"Solicite ao administrador um e-mail institucional válido e gerenciado para usar o cofre.": "Solicite ao administrador um e-mail institucional válido e gerenciado para usar o cofre.",
-		"Não foi possível verificar sua conta. Recarregue a página ou procure o administrador.": "Não foi possível verificar sua conta. Recarregue a página ou procure o administrador.",
+		"Para criar um cofre novo, solicite ao administrador um e-mail institucional válido e gerenciado. Se você já tem um cofre, entre normalmente.": "Para criar um cofre novo, solicite ao administrador um e-mail institucional válido e gerenciado. Se você já tem um cofre, entre normalmente.",
+		"Não foi possível verificar se você já tem um cofre. Se tiver, entre normalmente; para criar um novo, recarregue a página ou procure o administrador.": "Não foi possível verificar se você já tem um cofre. Se tiver, entre normalmente; para criar um novo, recarregue a página ou procure o administrador.",
 		"Informe sua senha mestra para desbloquear.": "Informe sua senha mestra para desbloquear.",
 		"E-mail": "E-mail",
 		"Senha mestra": "Senha mestra",
