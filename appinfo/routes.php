@@ -11,6 +11,9 @@ return [
 		['name' => 'proxy#forward', 'url' => '/proxy/{path}', 'verb' => 'POST', 'requirements' => ['path' => '.+']],
 		['name' => 'proxy#forwardPut', 'url' => '/proxy/{path}', 'verb' => 'PUT', 'requirements' => ['path' => '.+']],
 		['name' => 'proxy#forwardDelete', 'url' => '/proxy/{path}', 'verb' => 'DELETE', 'requirements' => ['path' => '.+']],
+		['name' => 'provisioning#configure', 'url' => '/settings/provisioning', 'verb' => 'POST'],
+		['name' => 'provisioning#start', 'url' => '/provisioning/start', 'verb' => 'POST'],
+		['name' => 'provisioning#finish', 'url' => '/provisioning/finish', 'verb' => 'POST'],
 		['name' => 'settings#setServerUrl', 'url' => '/settings/server-url', 'verb' => 'POST'],
 	],
 ];

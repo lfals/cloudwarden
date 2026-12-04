@@ -25,6 +25,16 @@
 				</NcButton>
 			</div>
 		</form>
+		<form class="cloudwarden-admin provisioning-settings" @submit.prevent="saveProvisioning">
+			<NcCheckboxRadioSwitch v-model="autoCreate" :disabled="provisioningBusy || (!provisioningConfigured && !autoCreate)">
+				{{ t('cloudwarden', 'Criação automática de contas com o e-mail institucional do Nextcloud') }}
+			</NcCheckboxRadioSwitch>
+			<p>{{ t('cloudwarden', 'Ao acessar o app, usuários sem cofre poderão criá-lo; usuários existentes informarão a senha mestra. O e-mail deve ser gerenciado pelo administrador.') }}</p>
+			<NcNoteCard v-if="!provisioningConfigured" type="warning">{{ t('cloudwarden', 'Configure a credencial de integração e a URL vinculada no config.php e um cache distribuído. Consulte o guia de implantação. O token administrativo nunca é enviado ao navegador.') }}</NcNoteCard>
+			<NcNoteCard v-if="provisioningStatus === 'ok'" type="success">{{ t('cloudwarden', 'Configuração salva.') }}</NcNoteCard>
+			<NcNoteCard v-if="provisioningStatus === 'error'" type="error">{{ t('cloudwarden', 'Não foi possível salvar.') }}</NcNoteCard>
+			<NcButton type="submit" variant="primary" :disabled="provisioningBusy || (!provisioningConfigured && autoCreate)">{{ t('cloudwarden', 'Salvar criação automática') }}</NcButton>
+		</form>
 	</NcSettingsSection>
 </template>
 
@@ -35,14 +45,35 @@ import { loadState } from '@nextcloud/initial-state'
 import { t } from '@nextcloud/l10n'
 import { generateUrl } from '@nextcloud/router'
 import NcButton from '@nextcloud/vue/components/NcButton'
+import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcSettingsSection from '@nextcloud/vue/components/NcSettingsSection'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import { confirmPassword, PasswordConfirmationCancelled } from './confirmPassword'
 
-const initial = loadState<{ serverUrl: string; debug: boolean; valid: boolean }>('cloudwarden', 'admin', { serverUrl: '', debug: false, valid: true })
+const initial = loadState<{ serverUrl: string; debug: boolean; valid: boolean; autoCreateAccounts?: boolean; provisioningConfigured?: boolean }>('cloudwarden', 'admin', { serverUrl: '', debug: false, valid: true })
 const url = ref(initial.serverUrl)
+const autoCreate = ref(initial.autoCreateAccounts ?? false)
+const provisioningConfigured = ref(initial.provisioningConfigured ?? false)
+const provisioningBusy = ref(false)
+const provisioningStatus = ref<'idle' | 'ok' | 'error'>('idle')
+
+async function saveProvisioning() {
+	if (provisioningBusy.value) return
+	provisioningBusy.value = true
+	provisioningStatus.value = 'idle'
+	try {
+		await confirmPassword()
+		const response = await axios.post<{ enabled: boolean }>(generateUrl('/apps/cloudwarden/settings/provisioning'), { enabled: autoCreate.value })
+		autoCreate.value = response.data.enabled
+		provisioningStatus.value = 'ok'
+	} catch (e) {
+		if (!(e instanceof PasswordConfirmationCancelled)) provisioningStatus.value = 'error'
+	} finally {
+		provisioningBusy.value = false
+	}
+}
 const debug = initial.debug
 const valid = ref(initial.valid)
 const busy = ref(false)
@@ -57,6 +88,7 @@ async function save() {
 	try {
 		await confirmPassword() // trocar a URL redireciona o hash de autenticação de todos os usuários: pede a senha do admin
 		const r = await axios.post<{ serverUrl: string }>(generateUrl('/apps/cloudwarden/settings/server-url'), { url: url.value })
+		if (r.data.serverUrl !== initial.serverUrl) provisioningConfigured.value = false
 		url.value = r.data.serverUrl
 		valid.value = true
 		status.value = 'ok'
@@ -76,5 +108,6 @@ async function save() {
 </script>
 
 <style scoped>
+.provisioning-settings { margin-top: 24px; }
 .cloudwarden-admin { display: flex; flex-direction: column; gap: 12px; max-width: 520px; }
 </style>

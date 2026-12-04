@@ -62,3 +62,59 @@ O Cloudwarden aceita o 2FA por app autenticador e por e-mail. Para o e-mail, o *
 
 ## Não afiliação
 Compatível com o protocolo Bitwarden/Vaultwarden. **Não é afiliado à Bitwarden Inc.** e não usa sua marca.
+
+## Cadastro integrado opcional
+
+A opção **Criação automática de contas com o e-mail institucional do Nextcloud**
+(administração do Cloudwarden) fica desligada por padrão. Ao ativá-la, o app consulta
+somente a conta correspondente ao e-mail de sistema da sessão Nextcloud; o e-mail
+não pode ser editado na tela de cadastro. Uma indisponibilidade do Vaultwarden
+não é tratada como ausência de conta.
+
+Pré-requisitos do operador:
+
+- E-mails de sistema administrados (no backend local do Nextcloud,
+  `allow_user_to_change_email=false`). Endereços ausentes, inválidos ou editáveis
+  bloqueiam o fluxo gerenciado. Não se usa o e-mail adicional/preferido nem se
+  inventa um endereço a partir do UID.
+- Vaultwarden 1.37.5, SMTP funcionando e `SIGNUPS_VERIFY=true`. Configure a
+  lista de domínios permitidos conforme a política da instalação.
+- Cache distribuído confiável (Redis recomendado), para reutilizar a sessão
+  administrativa e limitar as tentativas de autenticação concorrentes.
+- O token administrativo **original**, não seu hash Argon2id, em arquivo de
+  segredo fora da raiz web, legível somente pelo processo PHP/administrador.
+  Essa credencial tem poderes administrativos amplos no Vaultwarden. Habilite
+  apenas se o Nextcloud e seu cache estiverem no mesmo perímetro de confiança.
+  O app usa exclusivamente o login administrativo e a consulta de uma conta por
+  e-mail; não oferece proxy para rotas administrativas e não entrega token,
+  cookie ou resposta administrativa ao navegador.
+
+No `config.php` do Nextcloud, acrescente os valores abaixo (exemplo; monte o
+arquivo de segredo separadamente):
+
+```php
+'allow_user_to_change_email' => false,
+'cloudwarden_provisioning_url' => 'https://vault.example.test',
+'cloudwarden_provisioning_token_file' => '/run/secrets/cloudwarden-vaultwarden-admin',
+```
+
+A URL deve corresponder exatamente à URL normalizada salva na configuração do
+Cloudwarden. Alterá-la invalida a integração até o operador ajustar o vínculo.
+Não grave o token em scripts, variáveis de initial state ou relatórios.
+Configure o armazenamento seguro do arquivo de segredo e restrinja o acesso
+administrativo à rede confiável sempre que possível.
+
+Na primeira visita, o usuário seleciona **Criar meu cofre**, recebe o link de
+verificação nativo do Vaultwarden, copia o endereço do link para o formulário do
+Cloudwarden e define uma senha mestra exclusiva, com pelo menos 16 caracteres.
+A verificação continua obrigatória mesmo com o endereço institucional gerenciado.
+As chaves Argon2id, simétrica e RSA são geradas no navegador. O servidor recebe
+o hash de autenticação e as chaves cifradas, nunca a senha mestra em claro.
+Após o registro, o app tenta desbloquear o cofre; nas próximas visitas, somente
+a tela de desbloqueio é exibida. Contas convidadas mas não inicializadas também
+podem ser cadastradas quando a política de domínio permitir.
+
+A integração depende dos endpoints administrativos e de registro da versão
+testada do Vaultwarden; valide-os antes de atualizar. Não altera contas ou
+cofres já existentes, nem vincula automaticamente uma organização ou coleções.
+Ao desativar a opção, o login convencional volta a funcionar.

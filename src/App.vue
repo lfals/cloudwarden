@@ -10,7 +10,10 @@
 				<div class="cloudwarden">
 					<h1>{{ t('cloudwarden', 'Cloudwarden') }}</h1>
 
-					<form :aria-busy="busy" @submit.prevent="submit">
+					<RegistrationView v-if="mode === 'create'" :email="email" @created="created" />
+					<NcNoteCard v-else-if="mode === 'missing_email'" type="warning">{{ t('cloudwarden', 'Solicite ao administrador um e-mail institucional válido e gerenciado para usar o cofre.') }}</NcNoteCard>
+					<NcNoteCard v-else-if="mode === 'unavailable'" type="error">{{ t('cloudwarden', 'Não foi possível verificar sua conta. Recarregue a página ou procure o administrador.') }}</NcNoteCard>
+					<form v-else :aria-busy="busy" @submit.prevent="submit">
 						<template v-if="!needsCode">
 							<p class="hint">{{ t('cloudwarden', 'Informe sua senha mestra para desbloquear.') }}</p>
 							<NcTextField
@@ -23,6 +26,7 @@
 								spellcheck="false"
 								required
 								:disabled="busy"
+								:readonly="mode === 'login'"
 								:error="hasError"
 								@update:model-value="error = ''" />
 							<NcPasswordField
@@ -83,6 +87,7 @@ import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwit
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import VaultView from './components/VaultView.vue'
+import RegistrationView from './components/RegistrationView.vue'
 import { LoginCancelledError, TwoFactorInvalidError, TwoFactorRequiredError } from './api/errors'
 import { useSession } from './stores/session'
 import { startInactivityLock } from './stores/autolock'
@@ -90,11 +95,13 @@ import { clearRememberedEmail, getRememberedEmail, pickInitialEmail, setRemember
 import { normalizeEmail } from './crypto/kdf'
 
 const session = useSession()
-// E-mail do Nextcloud (initial state): só facilita; segue editável e passa por normalizeEmail no login.
-const nextcloudEmail = loadState<{ email: string }>('cloudwarden', 'login', { email: '' }).email
+// Contas gerenciadas (cadastro integrado) usam o e-mail institucional e não o lembrado neste dispositivo.
+const initial = loadState<{ email: string; mode?: 'create' | 'login' | 'missing_email' | 'unavailable' }>('cloudwarden', 'login', { email: '' })
+const mode = ref(initial.mode)
+const managed = initial.mode === 'create' || initial.mode === 'login'
 const rememberedEmail = getRememberedEmail()
-// Prioridade: e-mail lembrado neste dispositivo > e-mail do Nextcloud > vazio.
-const email = ref(pickInitialEmail(rememberedEmail, nextcloudEmail))
+// Prioridade (login convencional): e-mail lembrado neste dispositivo > e-mail do Nextcloud > vazio.
+const email = ref(managed ? initial.email : pickInitialEmail(rememberedEmail, initial.email))
 const rememberEmail = ref(rememberedEmail !== null)
 const password = ref('')
 const busy = ref(false)
@@ -156,6 +163,12 @@ onBeforeUnmount(() => {
 	resetForm()
 })
 
+async function created(masterPassword: string) {
+	mode.value = 'login'
+	password.value = masterPassword
+	await submit()
+}
+
 async function submit() {
 	let normalized: string | undefined
 	if (needsCode.value) {
@@ -203,7 +216,7 @@ async function submit() {
 	// Com o campo já habilitado (busy=false) o foco funciona; antes, o input desabilitado o ignorava.
 	if (!session.unlocked && activeAttempt === my) {
 		await nextTick()
-		;(needsCode.value ? codeField : emailField).value?.focus?.()
+		;(needsCode.value ? codeField : mode.value === 'login' ? passwordField : emailField).value?.focus?.()
 	}
 }
 
@@ -263,7 +276,7 @@ async function cancelCode() {
 	if (busy.value) { session.lock(); busy.value = false } // cancela o login e libera o formulário já
 	resetForm() // descarta a senha digitada ao desistir do segundo fator
 	await nextTick()
-	emailField.value?.focus?.()
+	focusLogin()
 }
 
 async function lock() {
