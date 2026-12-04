@@ -7,12 +7,12 @@ import { t } from '@nextcloud/l10n'
  * `emailHint` é o e-mail mascarado ("e2*******@exemplo.com") e `emailSent` diz se o código por e-mail já foi enviado.
  */
 export class TwoFactorRequiredError extends Error {
-	constructor(public readonly providers: number[], public readonly emailHint: string = '', public readonly emailSent: boolean = false) { super('Segundo fator necessário') }
+	constructor(public readonly providers: number[], public readonly emailHint: string = '', public readonly emailSent: boolean = false) { super('Second factor required') }
 }
 
 /** O código de segundo fator informado foi recusado. */
 export class TwoFactorInvalidError extends Error {
-	constructor() { super('Código de verificação inválido') }
+	constructor() { super('Invalid verification code') }
 }
 
 /** O login foi cancelado (bloqueio ou abandono do formulário) enquanto estava em andamento. */

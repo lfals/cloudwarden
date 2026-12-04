@@ -49,6 +49,6 @@ describe('symmetric', () => {
 	it('MAC inválido falha antes de decifrar', async () => {
 		const e = await encrypt(new Uint8Array([1, 2, 3]), key)
 		e.mac![0] ^= 1
-		await expect(decrypt(e, key)).rejects.toThrow('MAC inválido')
+		await expect(decrypt(e, key)).rejects.toThrow('Invalid MAC')
 	})
 })

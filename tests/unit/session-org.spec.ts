@@ -68,7 +68,7 @@ describe('itens de organização na sessão', () => {
 		api.token.mockResolvedValue({ Key: encWith(userKey, stretched), PrivateKey: null, access_token: 'tok', refresh_token: 'r', expires_in: 3600 })
 		const s = useSession(); await s.login(EMAIL, PW)
 		expect(s.unlocked).toBe(true)
-		expect(useVault().items.find((i) => i.id === 'o1')!.unavailable).toMatch(/chave da organização/i)
+		expect(useVault().items.find((i) => i.id === 'o1')!.unavailable).toMatch(/organization key/i)
 		expect(useVault().items.find((i) => i.id === 'p1')!.name).toBe('Minha nota')
 	})
 

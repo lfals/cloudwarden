@@ -41,12 +41,12 @@ describe('anexos: criptografia', () => {
 	it('adulteração é detectada: byte do arquivo, MAC, chave errada e chave do anexo errada', async () => {
 		const p = await prepareAttachment(text('dados'), 'f', userKey)
 		const tampered = p.file.slice(); tampered[tampered.length - 1] ^= 1
-		await expect(decryptAttachmentFile({ key: p.meta.key }, userKey, tampered)).rejects.toThrow('MAC inválido')
+		await expect(decryptAttachmentFile({ key: p.meta.key }, userKey, tampered)).rejects.toThrow('Invalid MAC')
 		const badMac = p.file.slice(); badMac[20] ^= 1
-		await expect(decryptAttachmentFile({ key: p.meta.key }, userKey, badMac)).rejects.toThrow('MAC inválido')
-		await expect(decryptAttachmentFile({ key: p.meta.key }, symKeyFromBytes(randomBytes(64)), p.file)).rejects.toThrow('MAC inválido')
+		await expect(decryptAttachmentFile({ key: p.meta.key }, userKey, badMac)).rejects.toThrow('Invalid MAC')
+		await expect(decryptAttachmentFile({ key: p.meta.key }, symKeyFromBytes(randomBytes(64)), p.file)).rejects.toThrow('Invalid MAC')
 		const other = await prepareAttachment(text('outro'), 'f', userKey)
-		await expect(decryptAttachmentFile({ key: other.meta.key }, userKey, p.file)).rejects.toThrow('MAC inválido')
+		await expect(decryptAttachmentFile({ key: other.meta.key }, userKey, p.file)).rejects.toThrow('Invalid MAC')
 	})
 
 	it('anexo antigo, sem chave própria, usa a chave do item', async () => {
@@ -57,9 +57,9 @@ describe('anexos: criptografia', () => {
 	})
 
 	it('parseEncBuffer recusa arquivo curto e tipos que não são AES-CBC+HMAC (2)', () => {
-		expect(() => parseEncBuffer(new Uint8Array(10))).toThrow(/curto/)
+		expect(() => parseEncBuffer(new Uint8Array(10))).toThrow(/too short/)
 		const valid = new Uint8Array(1 + 16 + 32 + 16)
-		for (const t of [0, 1, 7, 255]) { valid[0] = t; expect(() => parseEncBuffer(valid), `tipo ${t}`).toThrow(/não é suportado/) }
+		for (const t of [0, 1, 7, 255]) { valid[0] = t; expect(() => parseEncBuffer(valid), `tipo ${t}`).toThrow(/is not supported/) }
 		valid[0] = 2
 		expect(parseEncBuffer(valid).type).toBe(2)
 	})
@@ -92,7 +92,7 @@ describe('cipherKeyOf', () => {
 		expect(Buffer.concat([k.enc, k.mac])).toEqual(raw)
 	})
 	it('organização sem chave disponível falha, em vez de usar a chave do usuário', async () => {
-		await expect(cipherKeyOf({ organizationId: 'x' }, userKey, orgs)).rejects.toThrow(/organização/i)
-		await expect(cipherKeyOf({ organizationId: 'o' }, userKey)).rejects.toThrow(/organização/i)
+		await expect(cipherKeyOf({ organizationId: 'x' }, userKey, orgs)).rejects.toThrow(/organization/i)
+		await expect(cipherKeyOf({ organizationId: 'o' }, userKey)).rejects.toThrow(/organization/i)
 	})
 })

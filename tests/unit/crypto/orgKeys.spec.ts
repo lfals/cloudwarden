@@ -45,7 +45,7 @@ describe('chaves de organização (RSA-OAEP)', () => {
 	})
 
 	it('chave privada cifrada com a chave errada falha antes de importar', async () => {
-		await expect(importUserPrivateKey(encPrivate, symKeyFromBytes(randomBytes(64)))).rejects.toThrow('MAC inválido')
+		await expect(importUserPrivateKey(encPrivate, symKeyFromBytes(randomBytes(64)))).rejects.toThrow('Invalid MAC')
 	})
 
 	it('parseRsaEncString recusa tipos AES, COSE e RSA com MAC (5 e 6)', () => {

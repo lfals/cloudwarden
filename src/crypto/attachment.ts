@@ -4,6 +4,7 @@ import { pick } from '../api/endpoints'
 import { EncType, parseEncString, serializeEncString, UnsupportedEncStringError, type EncString } from './encString'
 import type { OrgContext } from './orgKeys'
 import { decrypt, encrypt, symKeyFromBytes, type SymKey } from './symmetric'
+import { t } from '@nextcloud/l10n'
 
 /** Tamanho máximo de um anexo em claro. O proxy limita o arquivo cifrado a 32 MiB (cifrar acrescenta ~49 bytes). */
 export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024
@@ -19,7 +20,7 @@ export async function cipherKeyOf(raw: Raw, userKey: SymKey, orgs?: ReadonlyMap<
 	let owner = userKey
 	if (orgId) {
 		const org = orgs?.get(orgId)
-		if (!org) throw new Error('Chave da organização indisponível')
+		if (!org) throw new Error(t('cloudwarden', 'Organization key unavailable'))
 		owner = org.key
 	}
 	const itemKey = pick<string | null>(raw, 'key')
@@ -28,13 +29,13 @@ export async function cipherKeyOf(raw: Raw, userKey: SymKey, orgs?: ReadonlyMap<
 
 /** Arquivo cifrado do Bitwarden: `[tipo 2][iv 16][mac 32][dados]`. */
 export function parseEncBuffer(buf: Uint8Array): EncString {
-	if (buf.length < 1 + 16 + 32 + 16) throw new UnsupportedEncStringError('Arquivo de anexo curto demais')
-	if (buf[0] !== EncType.AesCbc256_HmacSha256_B64) throw new UnsupportedEncStringError(`Anexo com criptografia tipo ${buf[0]} não é suportado`)
+	if (buf.length < 1 + 16 + 32 + 16) throw new UnsupportedEncStringError(t('cloudwarden', 'Attachment file is too short'))
+	if (buf[0] !== EncType.AesCbc256_HmacSha256_B64) throw new UnsupportedEncStringError(t('cloudwarden', 'Attachment with encryption type {type} is not supported', { type: buf[0] }))
 	return { type: 2, iv: buf.slice(1, 17), mac: buf.slice(17, 49), data: buf.slice(49) }
 }
 
 export function serializeEncBuffer(e: EncString): Uint8Array {
-	if (!e.mac) throw new Error('Anexo sem MAC')
+	if (!e.mac) throw new Error(t('cloudwarden', 'Attachment without MAC'))
 	const out = new Uint8Array(1 + 16 + 32 + e.data.length)
 	out[0] = 2
 	out.set(e.iv, 1); out.set(e.mac, 17); out.set(e.data, 49)

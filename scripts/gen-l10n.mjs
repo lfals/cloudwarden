@@ -42,6 +42,7 @@ walkPhp(path.join(root, 'templates'))
 const missing = [...keys].filter((k) => !(k in pt.strings))
 for (const [s] of plurals) if (!(s in pt.plurals)) missing.push(s)
 const stale = Object.keys(pt.strings).filter((k) => !keys.has(k))
+for (const s of Object.keys(pt.plurals)) if (!plurals.has(s)) stale.push(s)
 if (missing.length || stale.length) {
 	for (const k of missing) console.error(`missing translation: ${k}`)
 	for (const k of stale) console.error(`unused translation: ${k}`)

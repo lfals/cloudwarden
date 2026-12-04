@@ -12,8 +12,8 @@ describe('l10n', () => {
 		expect(() => execFileSync('node', ['scripts/gen-l10n.mjs', '--check'], { stdio: 'pipe' })).not.toThrow()
 	})
 
-	it('en.json mantém os mesmos placeholders da string-fonte', () => {
-		for (const [source, translated] of Object.entries(load('en').translations)) {
+	it.each(['en', 'pt_BR'])('%s.json mantém os mesmos placeholders da string-fonte', (lang) => {
+		for (const [source, translated] of Object.entries(load(lang).translations)) {
 			const forms = Array.isArray(translated) ? translated : [translated]
 			const src = source.startsWith('_') ? source.slice(1, -1).split('_::_') : [source]
 			for (const form of forms) {

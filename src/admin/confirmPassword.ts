@@ -9,7 +9,7 @@ interface OcPasswordConfirmation {
 }
 
 export class PasswordConfirmationCancelled extends Error {
-	constructor() { super('Confirmação de senha cancelada') }
+	constructor() { super('Password confirmation cancelled') }
 }
 
 /**

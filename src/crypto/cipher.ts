@@ -69,19 +69,19 @@ export async function decryptCipher(raw: Raw, userKey: SymKey, orgs?: ReadonlyMa
 	const id = String(pick(raw, 'id') ?? '')
 	const type = Number(pick(raw, 'type'))
 	const base = { id, type, folderId: (pick<string | null>(raw, 'folderId') ?? null) as string | null, favorite: Boolean(pick(raw, 'favorite')), deletedDate: (pick<string | null>(raw, 'deletedDate') ?? null) as string | null, reprompt: Number(pick(raw, 'reprompt') ?? 0), revisionDate: (pick<string | null>(raw, 'revisionDate') ?? null) as string | null, fields: [] as DecryptedField[] }
-	const unavailable = (why: string): DecryptedCipher => ({ ...base, name: '(indisponível)', notes: '', unavailable: why })
+	const unavailable = (why: string): DecryptedCipher => ({ ...base, name: t('cloudwarden', '(unavailable)'), notes: '', unavailable: why })
 
 	const orgId = pick<string | null>(raw, 'organizationId') || null
 	let owner = userKey
 	let orgInfo: Partial<DecryptedCipher> = {}
 	if (orgId) {
 		const org = orgs?.get(orgId)
-		if (!org) return unavailable('Item de organização: a chave da organização não está disponível (convite pendente, organização desativada ou chave ilegível)')
+		if (!org) return unavailable(t('cloudwarden', 'Organization item: the organization key is not available (pending invitation, disabled organization or unreadable key)'))
 		owner = org.key
 		const collectionIds = (pick<unknown[]>(raw, 'collectionIds') ?? []).map(String)
 		orgInfo = { organizationId: orgId, organizationName: org.name, collectionIds, readOnly: true, readOnlyReason: 'organization' }
 	}
-	if (![1, 2, 3, 4, 5].includes(type)) return unavailable(`Tipo de item ${type} não suportado`)
+	if (![1, 2, 3, 4, 5].includes(type)) return unavailable(t('cloudwarden', 'Item type {type} is not supported', { type }))
 
 	try {
 		let key = owner
@@ -102,7 +102,7 @@ export async function decryptCipher(raw: Raw, userKey: SymKey, orgs?: ReadonlyMa
 				// Um nome ilegível não esconde o anexo: ele ainda pode ser baixado (só o nome fica genérico).
 				let name = ''
 				try { name = await str(pick(a, 'fileName'), key) } catch { /* nome ilegível */ }
-				out.attachments.push({ id: String(pick(a, 'id') ?? ''), name: name || '(sem nome)', size: Number(pick(a, 'size') ?? 0) || 0, sizeName: String(pick(a, 'sizeName') ?? '') })
+				out.attachments.push({ id: String(pick(a, 'id') ?? ''), name: name || t('cloudwarden', '(unnamed)'), size: Number(pick(a, 'size') ?? 0) || 0, sizeName: String(pick(a, 'sizeName') ?? '') })
 			}
 		}
 		if (type === CipherType.Login) {
@@ -125,7 +125,7 @@ export async function decryptCipher(raw: Raw, userKey: SymKey, orgs?: ReadonlyMa
 		}
 		return out
 	} catch (e) {
-		return unavailable(e instanceof Error ? e.message : 'Falha ao decifrar')
+		return unavailable(e instanceof Error ? e.message : t('cloudwarden', 'Failed to decrypt'))
 	}
 }
 
@@ -139,7 +139,7 @@ export async function decryptCollection(raw: Raw, orgs: ReadonlyMap<string, OrgC
 }
 
 export async function decryptFolderName(raw: Raw, userKey: SymKey): Promise<{ id: string; name: string }> {
-	try { return { id: String(pick(raw, 'id')), name: await str(pick(raw, 'name'), userKey) } } catch { return { id: String(pick(raw, 'id')), name: '(pasta indisponível)' } }
+	try { return { id: String(pick(raw, 'id')), name: await str(pick(raw, 'name'), userKey) } } catch { return { id: String(pick(raw, 'id')), name: t('cloudwarden', '(unavailable folder)') } }
 }
 
 
@@ -148,6 +148,7 @@ export async function decryptFolderName(raw: Raw, userKey: SymKey): Promise<{ id
 
 import { serializeEncString } from './encString'
 import { encrypt } from './symmetric'
+import { t } from '@nextcloud/l10n'
 
 const te = new TextEncoder()
 

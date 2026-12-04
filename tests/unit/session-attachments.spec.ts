@@ -88,7 +88,7 @@ describe('anexos na sessão', () => {
 		const s = await logged([withFile])
 		const bad = fileWith(Buffer.from('x'), attKey); bad[bad.length - 1] ^= 1
 		api.downloadAttachment.mockResolvedValue(bad)
-		await expect(s.downloadAttachment('c1', 'att00001aaaa')).rejects.toThrow('MAC inválido')
+		await expect(s.downloadAttachment('c1', 'att00001aaaa')).rejects.toThrow('Invalid MAC')
 	})
 
 	it('anexo inexistente é recusado sem chamar o servidor', async () => {

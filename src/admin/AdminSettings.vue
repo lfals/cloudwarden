@@ -13,7 +13,7 @@
 				type="url"
 				autocomplete="off"
 				spellcheck="false"
-				placeholder="https://vault.exemplo.ts.net"
+				placeholder="https://vault.example.ts.net"
 				@update:model-value="status = 'idle'" />
 			<NcNoteCard v-if="debug" type="warning">{{ t('cloudwarden', 'Nextcloud debug mode is on: http:// addresses are accepted. In production, always use HTTPS.') }}</NcNoteCard>
 			<NcNoteCard v-if="!valid && status === 'idle'" type="error">{{ t('cloudwarden', 'The saved URL is not valid in the current mode (for example, http:// with debug off). The vault stays unavailable until you save an HTTPS URL.') }}</NcNoteCard>

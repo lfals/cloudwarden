@@ -47,7 +47,7 @@ describe('chaves SSH (tipo 5) na sessão', () => {
 		const ssh = v.items.find((i) => i.id === 'ssh1')!
 		expect(ssh).toMatchObject({ name: 'Servidor git', readOnly: true, sshKey: { privateKey: 'PRIVADA', publicKey: 'ssh-ed25519 AAAA', keyFingerprint: 'SHA256:xyz' } })
 		expect(ssh.unavailable).toBeUndefined()
-		expect(v.items.find((i) => i.id === 'f1')!.unavailable).toMatch(/Tipo de item 6 não suportado/)
+		expect(v.items.find((i) => i.id === 'f1')!.unavailable).toMatch(/Item type 6 is not supported/)
 	})
 
 	it('o filtro por tipo 5 mostra só as chaves SSH', async () => {
