@@ -26,14 +26,19 @@
 			</div>
 		</form>
 		<form class="cloudwarden-admin provisioning-settings" @submit.prevent="saveProvisioning">
-			<NcCheckboxRadioSwitch v-model="autoCreate" :disabled="provisioningBusy || (!provisioningConfigured && !autoCreate)">
-				{{ t('cloudwarden', 'Criação automática de contas com o e-mail institucional do Nextcloud') }}
-			</NcCheckboxRadioSwitch>
+			<label for="cloudwarden-auth-mode">{{ t('cloudwarden', 'Modo de autenticação') }}</label>
+			<select id="cloudwarden-auth-mode" v-model="authMode" :disabled="provisioningBusy">
+				<option value="password">{{ t('cloudwarden', 'E-mail e senha mestra') }}</option>
+				<option value="provisioning" :disabled="!provisioningConfigured">{{ t('cloudwarden', 'Criação automática de contas com o e-mail institucional do Nextcloud') }}</option>
+				<option value="sso" :disabled="!ssoConfigured">{{ t('cloudwarden', 'SSO nativo (OpenID Connect)') }}</option>
+			</select>
 			<p>{{ t('cloudwarden', 'Ao acessar o app, usuários sem cofre poderão criá-lo; usuários existentes informarão a senha mestra. O e-mail deve ser gerenciado pelo administrador.') }}</p>
 			<NcNoteCard v-if="!provisioningConfigured" type="warning">{{ t('cloudwarden', 'Configure a credencial de integração e a URL vinculada no config.php e um cache distribuído. Consulte o guia de implantação. O token administrativo nunca é enviado ao navegador.') }}</NcNoteCard>
+			<NcNoteCard v-if="!ssoConfigured" type="info">{{ t('cloudwarden', 'Para habilitar SSO, configure OpenID Connect no Vaultwarden e o retorno fixo no proxy reverso conforme o guia de implantação. SSO não usa token administrativo.') }}</NcNoteCard>
+			<NcNoteCard v-if="(authMode === 'sso' && !ssoConfigured) || (authMode === 'provisioning' && !provisioningConfigured)" type="error">{{ t('cloudwarden', 'O modo selecionado não está configurado para a URL atual e está inativo: os usuários voltam ao login por e-mail e senha mestra. Corrija a configuração ou escolha "E-mail e senha mestra" e salve.') }}</NcNoteCard>
 			<NcNoteCard v-if="provisioningStatus === 'ok'" type="success">{{ t('cloudwarden', 'Configuração salva.') }}</NcNoteCard>
 			<NcNoteCard v-if="provisioningStatus === 'error'" type="error">{{ t('cloudwarden', 'Não foi possível salvar.') }}</NcNoteCard>
-			<NcButton type="submit" variant="primary" :disabled="provisioningBusy || (!provisioningConfigured && autoCreate)">{{ t('cloudwarden', 'Salvar criação automática') }}</NcButton>
+			<NcButton type="submit" variant="primary" :disabled="provisioningBusy || (authMode === 'provisioning' && !provisioningConfigured) || (authMode === 'sso' && !ssoConfigured)">{{ t('cloudwarden', 'Salvar modo de autenticação') }}</NcButton>
 		</form>
 	</NcSettingsSection>
 </template>
@@ -45,16 +50,17 @@ import { loadState } from '@nextcloud/initial-state'
 import { t } from '@nextcloud/l10n'
 import { generateUrl } from '@nextcloud/router'
 import NcButton from '@nextcloud/vue/components/NcButton'
-import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcSettingsSection from '@nextcloud/vue/components/NcSettingsSection'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
+import type { AuthenticationMode } from '../api/ssoFlow'
 import { confirmPassword, PasswordConfirmationCancelled } from './confirmPassword'
 
-const initial = loadState<{ serverUrl: string; debug: boolean; valid: boolean; autoCreateAccounts?: boolean; provisioningConfigured?: boolean }>('cloudwarden', 'admin', { serverUrl: '', debug: false, valid: true })
+const initial = loadState<{ serverUrl: string; debug: boolean; valid: boolean; authenticationMode?: AuthenticationMode; provisioningConfigured?: boolean; ssoConfigured?: boolean }>('cloudwarden', 'admin', { serverUrl: '', debug: false, valid: true })
 const url = ref(initial.serverUrl)
-const autoCreate = ref(initial.autoCreateAccounts ?? false)
+const authMode = ref<AuthenticationMode>(initial.authenticationMode ?? 'password')
+const ssoConfigured = ref(initial.ssoConfigured ?? false)
 const provisioningConfigured = ref(initial.provisioningConfigured ?? false)
 const provisioningBusy = ref(false)
 const provisioningStatus = ref<'idle' | 'ok' | 'error'>('idle')
@@ -65,8 +71,8 @@ async function saveProvisioning() {
 	provisioningStatus.value = 'idle'
 	try {
 		await confirmPassword()
-		const response = await axios.post<{ enabled: boolean }>(generateUrl('/apps/cloudwarden/settings/provisioning'), { enabled: autoCreate.value })
-		autoCreate.value = response.data.enabled
+		const response = await axios.post<{ mode: AuthenticationMode }>(generateUrl('/apps/cloudwarden/settings/authentication-mode'), { mode: authMode.value })
+		authMode.value = response.data.mode
 		provisioningStatus.value = 'ok'
 	} catch (e) {
 		if (!(e instanceof PasswordConfirmationCancelled)) provisioningStatus.value = 'error'
@@ -88,7 +94,10 @@ async function save() {
 	try {
 		await confirmPassword() // trocar a URL redireciona o hash de autenticação de todos os usuários: pede a senha do admin
 		const r = await axios.post<{ serverUrl: string }>(generateUrl('/apps/cloudwarden/settings/server-url'), { url: url.value })
-		if (r.data.serverUrl !== initial.serverUrl) provisioningConfigured.value = false
+		// The bindings in config.php match only the URL they were checked against at page load.
+		const unchanged = r.data.serverUrl === initial.serverUrl
+		provisioningConfigured.value = unchanged && (initial.provisioningConfigured ?? false)
+		ssoConfigured.value = unchanged && (initial.ssoConfigured ?? false)
 		url.value = r.data.serverUrl
 		valid.value = true
 		status.value = 'ok'

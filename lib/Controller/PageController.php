@@ -8,6 +8,7 @@ namespace OCA\Cloudwarden\Controller;
 
 use OCA\Cloudwarden\AppInfo\Application;
 use OCA\Cloudwarden\Service\ProvisioningService;
+use OCA\Cloudwarden\Service\SsoService;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
@@ -24,6 +25,7 @@ class PageController extends Controller {
 		private IUserSession $userSession,
 		private IInitialState $initialState,
 		private ProvisioningService $provisioning,
+		private SsoService $sso,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -43,7 +45,8 @@ class PageController extends Controller {
 
 	/** Somente e-mail e estado de cadastro (nunca credenciais): vão no initial state da página do próprio usuário, que a rota já exige logado. Separado para ser testado sem o servidor. */
 	public function provideLoginState(): void {
-		$state = $this->provisioning->enabled() ? $this->provisioning->state() : ['email' => $this->loginEmail()];
+		$state = $this->sso->enabled() ? $this->sso->state()
+			: ($this->provisioning->enabled() ? $this->provisioning->state() : ['email' => $this->loginEmail()]);
 		$this->initialState->provideInitialState('login', $state);
 	}
 

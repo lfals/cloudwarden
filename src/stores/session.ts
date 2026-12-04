@@ -68,7 +68,7 @@ export const useSession = defineStore('session', () => {
 	 * `second`: o segundo fator, quando o servidor já o pediu. Uma string é o código do app autenticador.
 	 * Com `{ provider: 1, code: '' }` o servidor é solicitado a enviar (ou reenviar) o código por e-mail.
 	 */
-	async function login(email: string, password: string, second?: string | SecondFactorInput): Promise<void> {
+	async function login(email: string, password: string, second?: string | SecondFactorInput, ssoResponse?: Record<string, unknown>): Promise<void> {
 		const e = normalizeEmail(email)
 		const sf: SecondFactorInput | undefined = typeof second === 'string' ? { provider: 0, code: second } : second
 		const gen = generation // lock() durante o login (bloqueio/abandono) o cancela
@@ -86,36 +86,46 @@ export const useSession = defineStore('session', () => {
 		let decrypted: Awaited<ReturnType<typeof decryptSync>> | undefined
 		try {
 			// Dentro do try: se o prelogin falhar DEPOIS de um cancelamento, o erro vira LoginCancelledError.
-			const pre = await api.prelogin(e) // o piso/teto do KDF é validado em masterKey()
+			const pre: KdfParams = ssoResponse ? {
+				kdf: pick<number>(ssoResponse, 'Kdf') ?? -1,
+				kdfIterations: pick<number>(ssoResponse, 'KdfIterations') ?? -1,
+				kdfMemory: pick<number>(ssoResponse, 'KdfMemory'),
+				kdfParallelism: pick<number>(ssoResponse, 'KdfParallelism'),
+			} : await api.prelogin(e) // o piso/teto do KDF é validado em masterKey()
 			guard()
 			mk = await masterKey(password, e, pre, ctrl.signal)
 			guard()
-			const code = sf?.code.trim() ?? ''
-			const tf = code ? { provider: sf!.provider, token: code, remember: sf!.remember } : undefined
-			// Sem código na mão, tenta o token de "lembrar este dispositivo" (provedor 5), se houver um.
-			const remembered = tf ? null : getRememberedToken(e)
 			let res: Record<string, unknown>
-			const authHash = await masterPasswordHash(mk, password)
-			guard() // abandono durante o hash: não envia o token (nem o código 2FA) ao servidor
-			try {
-				res = await api.token(e, authHash, tf ?? (remembered ? { provider: 5, token: remembered } : undefined))
-			} catch (err) {
-				if (!(err instanceof TwoFactorRequiredError)) throw err
-				if (remembered) clearRememberedToken(e) // expirou ou é de outro dispositivo: pede o código normalmente
-				const hasAuthenticator = err.providers.includes(0)
-				const hasEmail = err.providers.includes(1)
-				// Só app autenticador (0) e e-mail (1) são suportados.
-				if (!hasAuthenticator && !hasEmail) {
-					throw new Error(t('cloudwarden', 'Esta conta exige um segundo fator que ainda não é suportado (app autenticador ou e-mail).'), { cause: err })
+			if (ssoResponse) {
+				// SSO already authenticated the user; the master password is only used locally to decrypt.
+				res = ssoResponse
+			} else {
+				const code = sf?.code.trim() ?? ''
+				const tf = code ? { provider: sf!.provider, token: code, remember: sf!.remember } : undefined
+				// Sem código na mão, tenta o token de "lembrar este dispositivo" (provedor 5), se houver um.
+				const remembered = tf ? null : getRememberedToken(e)
+				const authHash = await masterPasswordHash(mk, password)
+				guard() // abandono durante o hash: não envia o token (nem o código 2FA) ao servidor
+				try {
+					res = await api.token(e, authHash, tf ?? (remembered ? { provider: 5, token: remembered } : undefined))
+				} catch (err) {
+					if (!(err instanceof TwoFactorRequiredError)) throw err
+					if (remembered) clearRememberedToken(e) // expirou ou é de outro dispositivo: pede o código normalmente
+					const hasAuthenticator = err.providers.includes(0)
+					const hasEmail = err.providers.includes(1)
+					// Só app autenticador (0) e e-mail (1) são suportados.
+					if (!hasAuthenticator && !hasEmail) {
+						throw new Error(t('cloudwarden', 'Esta conta exige um segundo fator que ainda não é suportado (app autenticador ou e-mail).'), { cause: err })
+					}
+					// O Vaultwarden só envia o e-mail quando o cliente pede. Envia sozinho se o e-mail é o único método;
+					// com os dois, só quando o usuário escolheu o e-mail.
+					if (hasEmail && (!hasAuthenticator || sf?.provider === 1)) {
+						guard()
+						await api.sendEmailCode(e, authHash)
+						throw new TwoFactorRequiredError(err.providers, err.emailHint, true)
+					}
+					throw err
 				}
-				// O Vaultwarden só envia o e-mail quando o cliente pede. Envia sozinho se o e-mail é o único método;
-				// com os dois, só quando o usuário escolheu o e-mail.
-				if (hasEmail && (!hasAuthenticator || sf?.provider === 1)) {
-					guard()
-					await api.sendEmailCode(e, authHash)
-					throw new TwoFactorRequiredError(err.providers, err.emailHint, true)
-				}
-				throw err
 			}
 
 			guard()
@@ -132,13 +142,18 @@ export const useSession = defineStore('session', () => {
 			raw = await decrypt(parseEncString(key), stretched)
 			uk = symKeyFromBytes(raw) // rejeita ≠ 64 B (D26)
 			const key2 = uk
-			const token = String(pick(res, 'access_token'))
+			const token = pick<string>(res, 'access_token')
+			if (typeof token !== 'string' || !token) throw new Error(t('cloudwarden', 'Resposta sem chave de usuário'))
 			const refresh = String(pick(res, 'refresh_token') ?? '')
 
 			guard()
 			const data = await api.sync(token)
 			guard()
-			const profileId = pick<string>((pick<Record<string, unknown>>(data, 'profile') ?? {}), 'id')
+			const profile = pick<Record<string, unknown>>(data, 'profile') ?? {}
+			if (ssoResponse && normalizeEmail(pick<string>(profile, 'email') ?? '') !== e) {
+				throw new Error(t('cloudwarden', 'A conta autenticada não corresponde ao e-mail institucional.'))
+			}
+			const profileId = pick<string>(profile, 'id')
 			const privEnc = typeof priv === 'string' ? priv : undefined
 			decrypted = await decryptSync(data, key2, privEnc, null)
 			const { raws, items, folders } = decrypted
@@ -174,6 +189,8 @@ export const useSession = defineStore('session', () => {
 			raw?.fill(0)
 		}
 	}
+
+	const unlockSso = (email: string, password: string, response: Record<string, unknown>) => login(email, password, undefined, response)
 
 	function lock(): void {
 		loginAbort?.abort()
@@ -424,5 +441,5 @@ export const useSession = defineStore('session', () => {
 		await refreshVault() // os itens da pasta passam a ficar sem pasta no servidor
 	}
 
-	return { unlocked, itemCount, login, verifyPassword, lock, freshAccessToken, hasKey: () => userKey !== null, refreshVault, saveCipher, trashCipher, restoreCipher, deleteCipherForever, downloadAttachment, addAttachment, removeAttachment, saveFolder, deleteFolder }
+	return { unlocked, itemCount, login, unlockSso, verifyPassword, lock, freshAccessToken, hasKey: () => userKey !== null, refreshVault, saveCipher, trashCipher, restoreCipher, deleteCipherForever, downloadAttachment, addAttachment, removeAttachment, saveFolder, deleteFolder }
 })

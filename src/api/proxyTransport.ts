@@ -79,6 +79,46 @@ export async function token(normalizedEmail: string, passwordHash: string, twoFa
 	}
 }
 
+/** Native Vaultwarden OIDC code exchange. The issuer verifies PKCE and the IdP session. */
+export async function ssoToken(code: string, verifier: string, totp?: string): Promise<Record<string, unknown>> {
+	const form = new URLSearchParams({
+		grant_type: 'authorization_code', code, code_verifier: verifier,
+		scope: 'api offline_access', client_id: CLIENT_NAME,
+		deviceType: String(DEVICE_TYPE), deviceIdentifier: deviceIdentifier(), deviceName: 'cloudwarden',
+	})
+	if (totp) {
+		form.set('twoFactorProvider', '0')
+		form.set('twoFactorToken', totp)
+		form.set('twoFactorRemember', '0')
+	}
+	try {
+		return (await axios.post(url('identity/connect/token'), form.toString(), {
+			headers: { ...base, 'Content-Type': 'application/x-www-form-urlencoded' },
+		})).data
+	} catch (e) {
+		const res = (e as { response?: { status?: number; data?: unknown } })?.response
+		if (res?.status === 400) {
+			const providers = twoFactorProviders(res.data)
+			if (providers) throw new TwoFactorRequiredError(providers, emailHint(res.data))
+			if (totp && isTotpRejection(res.data)) throw new TwoFactorInvalidError()
+		}
+		throw e
+	}
+}
+
+export async function ssoProfile(token: string): Promise<Record<string, unknown>> {
+	return (await axios.get(url('api/accounts/profile'), {
+		headers: { ...base, 'X-Cloudwarden-Authorization': `Bearer ${token}` },
+	})).data
+}
+
+export async function initializeSso(token: string, keys: { hash: string; key: string; publicKey: string; privateKey: string }, signal?: AbortSignal): Promise<void> {
+	await axios.post(generateUrl('/apps/cloudwarden/sso/initialize'), keys, {
+		headers: { 'X-Cloudwarden-Authorization': `Bearer ${token}` },
+		signal,
+	})
+}
+
 /** Pede ao Vaultwarden que envie o código do 2FA por e-mail (rota pública; ele só envia quando o cliente pede). */
 export async function sendEmailCode(normalizedEmail: string, passwordHash: string): Promise<void> {
 	await axios.post(url('api/two-factor/send-email-login'), { email: normalizedEmail, masterPasswordHash: passwordHash }, { headers: base })

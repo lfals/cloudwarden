@@ -44,7 +44,7 @@ final class ProvisioningServiceTest extends TestCase {
 		file_put_contents($this->tokenFile, 'test-only-admin-credential');
 		$this->appConfig = $this->createMock(IAppConfig::class);
 		$this->appConfig->method('getValueBool')->willReturnCallback(fn () => $this->enabled);
-		$this->appConfig->method('getValueString')->willReturn(self::BASE);
+		$this->appConfig->method('getValueString')->willReturnCallback(fn (string $app, string $key, string $default): string => $key === 'server_url' ? self::BASE : $default);
 		$this->config = $this->createMock(IConfig::class);
 		$this->config->method('getSystemValueString')->willReturnCallback(fn (string $key): string => match ($key) {
 			'cloudwarden_provisioning_url' => $this->boundUrl,

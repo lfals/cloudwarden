@@ -11,28 +11,16 @@ use OCA\Cloudwarden\Service\ProvisioningService;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
-use OCP\AppFramework\Http\Attribute\PasswordConfirmationRequired;
 use OCP\AppFramework\Http\Attribute\UserRateLimit;
 use OCP\AppFramework\Http\DataResponse;
-use OCP\IAppConfig;
 use OCP\IRequest;
 
 final class ProvisioningController extends Controller {
 	public function __construct(
 		IRequest $request,
 		private ProvisioningService $provisioning,
-		private IAppConfig $appConfig,
 	) {
 		parent::__construct(Application::APP_ID, $request);
-	}
-
-	#[PasswordConfirmationRequired]
-	public function configure(bool $enabled): DataResponse {
-		if ($enabled && !$this->provisioning->configured()) {
-			return new DataResponse([], Http::STATUS_BAD_REQUEST);
-		}
-		$this->appConfig->setValueBool(Application::APP_ID, 'auto_create_accounts', $enabled);
-		return new DataResponse(['enabled' => $enabled]);
 	}
 
 	#[NoAdminRequired]
