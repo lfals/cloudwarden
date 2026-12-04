@@ -57,7 +57,7 @@ export async function openApp(page: Page): Promise<void> {
 }
 
 export async function fillCredentials(page: Page, email: string): Promise<void> {
-	await page.getByLabel('E-mail').fill(email)
+	await page.getByLabel('E-mail', { exact: true }).fill(email)
 	await page.getByLabel('Senha mestra').fill(password())
 	await page.getByRole('button', { name: 'Desbloquear', exact: true }).click()
 }
