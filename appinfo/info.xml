@@ -9,7 +9,7 @@
 	<name>Cloudwarden</name>
 	<summary>Cliente do Vaultwarden para o Nextcloud, com criptografia no navegador</summary>
 	<description>Cofre de senhas com criptografia no navegador, compatível com o protocolo Bitwarden/Vaultwarden. Não afiliado à Bitwarden Inc.</description>
-	<version>0.0.2</version>
+	<version>0.1.0</version>
 	<licence>AGPL-3.0-or-later</licence>
 	<author>Luis Amorim</author>
 	<namespace>Cloudwarden</namespace>
