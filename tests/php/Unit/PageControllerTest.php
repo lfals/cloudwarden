@@ -7,6 +7,12 @@ declare(strict_types=1);
 namespace OCA\Cloudwarden\Tests\Unit;
 
 use OCA\Cloudwarden\Controller\PageController;
+use OCA\Cloudwarden\Service\ProvisioningService;
+use OCA\Cloudwarden\Service\ProxyPolicy;
+use OCP\IAppConfig;
+use OCP\IConfig;
+use OCP\ICacheFactory;
+use OCP\Http\Client\IClientService;
 use OCP\AppFramework\Services\IInitialState;
 use OCP\IRequest;
 use OCP\IUser;
@@ -15,6 +21,17 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class PageControllerTest extends TestCase {
+	private function disabledProvisioning(IUserSession $session): ProvisioningService {
+		return new ProvisioningService(
+			$this->createMock(IAppConfig::class),
+			$this->createMock(IConfig::class),
+			$session,
+			$this->createMock(IClientService::class),
+			$this->createMock(ICacheFactory::class),
+			new ProxyPolicy(),
+		);
+	}
+
 	private function policy(): string {
 		return PageController::contentSecurityPolicy()->buildPolicy();
 	}
@@ -57,7 +74,7 @@ final class PageControllerTest extends TestCase {
 		$initialState = $this->createMock(IInitialState::class);
 		$initialState->expects($this->once())->method('provideInitialState')->with('login', ['email' => $expected]);
 
-		(new PageController($this->createMock(IRequest::class), $session, $initialState))->provideLoginState();
+		(new PageController($this->createMock(IRequest::class), $session, $initialState, $this->disabledProvisioning($session)))->provideLoginState();
 	}
 
 	public function testInitialStateCarriesNoCredentials(): void {
@@ -70,7 +87,7 @@ final class PageControllerTest extends TestCase {
 		$initialState->expects($this->once())->method('provideInitialState')
 			->with('login', $this->callback(fn (array $state): bool => array_keys($state) === ['email']));
 
-		(new PageController($this->createMock(IRequest::class), $session, $initialState))->provideLoginState();
+		(new PageController($this->createMock(IRequest::class), $session, $initialState, $this->disabledProvisioning($session)))->provideLoginState();
 	}
 
 	public function testWithoutSessionUserTheEmailIsEmpty(): void {
@@ -79,6 +96,6 @@ final class PageControllerTest extends TestCase {
 		$initialState = $this->createMock(IInitialState::class);
 		$initialState->expects($this->once())->method('provideInitialState')->with('login', ['email' => '']);
 
-		(new PageController($this->createMock(IRequest::class), $session, $initialState))->provideLoginState();
+		(new PageController($this->createMock(IRequest::class), $session, $initialState, $this->disabledProvisioning($session)))->provideLoginState();
 	}
 }

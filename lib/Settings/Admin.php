@@ -8,6 +8,7 @@ namespace OCA\Cloudwarden\Settings;
 
 use OCA\Cloudwarden\AppInfo\Application;
 use OCA\Cloudwarden\Service\ProxyPolicy;
+use OCA\Cloudwarden\Service\ProvisioningService;
 use OCP\AppFramework\Http\TemplateResponse;
 use OCP\AppFramework\Services\IInitialState;
 use OCP\IAppConfig;
@@ -21,6 +22,7 @@ class Admin implements ISettings {
 		private IConfig $config,
 		private IInitialState $initialState,
 		private ProxyPolicy $policy,
+		private ProvisioningService $provisioning,
 	) {
 	}
 
@@ -36,7 +38,7 @@ class Admin implements ISettings {
 				$valid = false; // ex.: http:// salvo com debug ligado e depois desligado: o proxy responde 503
 			}
 		}
-		$this->initialState->provideInitialState('admin', ['serverUrl' => $url, 'debug' => $debug, 'valid' => $valid]);
+		$this->initialState->provideInitialState('admin', ['serverUrl' => $url, 'debug' => $debug, 'valid' => $valid, 'autoCreateAccounts' => $this->provisioning->enabled(), 'provisioningConfigured' => $this->provisioning->configured()]);
 		Util::addScript(Application::APP_ID, 'cloudwarden-admin');
 		Util::addStyle(Application::APP_ID, 'cloudwarden-admin');
 		return new TemplateResponse(Application::APP_ID, 'admin', [], '');
