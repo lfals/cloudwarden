@@ -50,7 +50,7 @@ test.describe('login e leitura', () => {
 
 	test('senha errada mostra o erro e não desbloqueia', async ({ page }) => {
 		await openApp(page)
-		await page.getByLabel('E-mail').fill(ACCOUNTS.pbkdf2.email)
+		await page.getByLabel('E-mail', { exact: true }).fill(ACCOUNTS.pbkdf2.email)
 		await page.getByLabel('Senha mestra').fill('senha-errada-123')
 		await page.getByRole('button', { name: 'Desbloquear', exact: true }).click()
 		await expect(page.getByText('E-mail ou senha mestra incorretos.')).toBeVisible()

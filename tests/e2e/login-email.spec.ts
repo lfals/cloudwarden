@@ -26,20 +26,20 @@ async function openWithEmail(page: Page, email: string): Promise<void> {
 test.describe('e-mail do login pré-preenchido', () => {
 	test('usuário com e-mail no Nextcloud: campo preenchido, foco na senha mestra e senha vazia', async ({ page }) => {
 		await page.goto(APP)
-		await expect(page.getByLabel('E-mail')).toHaveValue(ADMIN_EMAIL)
+		await expect(page.getByLabel('E-mail', { exact: true })).toHaveValue(ADMIN_EMAIL)
 		await expect(page.getByLabel('Senha mestra')).toBeFocused()
 		await expect(page.getByLabel('Senha mestra')).toHaveValue('')
 	})
 
 	test('sem e-mail: campo vazio e foco no e-mail', async ({ page }) => {
 		await openWithEmail(page, '')
-		await expect(page.getByLabel('E-mail')).toHaveValue('')
-		await expect(page.getByLabel('E-mail')).toBeFocused()
+		await expect(page.getByLabel('E-mail', { exact: true })).toHaveValue('')
+		await expect(page.getByLabel('E-mail', { exact: true })).toBeFocused()
 	})
 
 	test('o campo continua editável: troca por outro e-mail do Vaultwarden e entra', async ({ page }) => {
 		await openApp(page)
-		await expect(page.getByLabel('E-mail')).toHaveValue(ADMIN_EMAIL)
+		await expect(page.getByLabel('E-mail', { exact: true })).toHaveValue(ADMIN_EMAIL)
 		await fillCredentials(page, ACCOUNTS.pbkdf2.email) // fill() troca o valor pré-preenchido
 		await expect(page.getByRole('button', { name: 'Bloquear', exact: true })).toBeVisible({ timeout: 60_000 })
 	})
