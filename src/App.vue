@@ -118,7 +118,6 @@ const codeHint = computed(() => {
 const emailField = ref<{ focus?: () => void } | null>(null)
 const passwordField = ref<{ focus?: () => void } | null>(null)
 const codeField = ref<{ focus?: () => void } | null>(null)
-const passwordField = ref<{ focus?: () => void } | null>(null)
 
 /** Ao abrir e ao bloquear: com o e-mail já preenchido o foco vai para a senha mestra; sem e-mail, para o e-mail. */
 function focusLogin() {
