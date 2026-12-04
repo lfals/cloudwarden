@@ -34,6 +34,7 @@
 								:disabled="busy"
 								:error="hasError"
 								@update:model-value="error = ''" />
+							<NcCheckboxRadioSwitch v-model="rememberEmail" :disabled="busy">{{ t('cloudwarden', 'Lembrar e-mail neste dispositivo') }}</NcCheckboxRadioSwitch>
 						</template>
 						<template v-else>
 							<p class="hint" role="status">{{ codeHint }}</p>
@@ -85,10 +86,16 @@ import VaultView from './components/VaultView.vue'
 import { LoginCancelledError, TwoFactorInvalidError, TwoFactorRequiredError } from './api/errors'
 import { useSession } from './stores/session'
 import { startInactivityLock } from './stores/autolock'
+import { clearRememberedEmail, getRememberedEmail, pickInitialEmail, setRememberedEmail } from './api/rememberEmail'
+import { normalizeEmail } from './crypto/kdf'
 
 const session = useSession()
 // E-mail do Nextcloud (initial state): só facilita; segue editável e passa por normalizeEmail no login.
-const email = ref(loadState<{ email: string }>('cloudwarden', 'login', { email: '' }).email)
+const nextcloudEmail = loadState<{ email: string }>('cloudwarden', 'login', { email: '' }).email
+const rememberedEmail = getRememberedEmail()
+// Prioridade: e-mail lembrado neste dispositivo > e-mail do Nextcloud > vazio.
+const email = ref(pickInitialEmail(rememberedEmail, nextcloudEmail))
+const rememberEmail = ref(rememberedEmail !== null)
 const password = ref('')
 const busy = ref(false)
 const error = ref('')
@@ -109,11 +116,22 @@ const codeHint = computed(() => {
 		: t('cloudwarden', 'Enviamos um código de 6 dígitos para {email}. Informe-o abaixo.', { email: emailHint.value })
 })
 const emailField = ref<{ focus?: () => void } | null>(null)
+const passwordField = ref<{ focus?: () => void } | null>(null)
 const codeField = ref<{ focus?: () => void } | null>(null)
 const passwordField = ref<{ focus?: () => void } | null>(null)
 
-// Com o e-mail já preenchido, só falta a senha mestra.
-onMounted(() => (email.value ? passwordField : emailField).value?.focus?.())
+/** Com o e-mail já preenchido o foco vai para a senha mestra; sem e-mail, para o campo de e-mail. */
+function focusLogin() {
+	(email.value.trim() ? passwordField : emailField).value?.focus?.()
+}
+
+onMounted(focusLogin)
+
+/** Só chamada depois de um login bem-sucedido: grava o e-mail se a opção está marcada, senão apaga o valor antigo. */
+function persistEmail() {
+	if (rememberEmail.value) setRememberedEmail(normalizeEmail(email.value))
+	else clearRememberedEmail()
+}
 
 // Auto-lock por inatividade (15 min) enquanto o cofre estiver desbloqueado.
 let stopIdle: (() => void) | undefined
@@ -154,6 +172,7 @@ async function submit() {
 	activeAttempt = my
 	try {
 		await session.login(email.value, password.value, normalized === undefined ? undefined : { provider: method.value, code: normalized, remember: remember.value })
+		persistEmail()
 		resetForm()
 	} catch (e) {
 		if (e instanceof LoginCancelledError || my !== activeAttempt) {
@@ -185,7 +204,8 @@ async function submit() {
 	// Com o campo já habilitado (busy=false) o foco funciona; antes, o input desabilitado o ignorava.
 	if (!session.unlocked && activeAttempt === my) {
 		await nextTick()
-		;(needsCode.value ? codeField : emailField).value?.focus?.()
+		if (needsCode.value) codeField.value?.focus?.()
+		else focusLogin()
 	}
 }
 
@@ -197,6 +217,7 @@ async function requestEmailCode() {
 	activeAttempt = my
 	try {
 		await session.login(email.value, password.value, { provider: 1, code: '' })
+		persistEmail()
 		resetForm() // não deveria acontecer (a conta pede 2FA), mas se o servidor desbloqueou, não há o que mostrar
 	} catch (e) {
 		if (e instanceof LoginCancelledError || my !== activeAttempt) return
@@ -244,13 +265,13 @@ async function cancelCode() {
 	if (busy.value) { session.lock(); busy.value = false } // cancela o login e libera o formulário já
 	resetForm() // descarta a senha digitada ao desistir do segundo fator
 	await nextTick()
-	emailField.value?.focus?.()
+	focusLogin()
 }
 
 async function lock() {
 	session.lock()
 	await nextTick()
-	emailField.value?.focus?.()
+	focusLogin()
 }
 </script>
 

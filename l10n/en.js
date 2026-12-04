@@ -214,6 +214,7 @@ OC.L10N.register(
 		"Chave privada": "Private key",
 		"Chaves SSH são somente leitura nesta versão": "SSH keys are read-only in this version",
 		"Chaves SSH são somente leitura nesta versão.": "SSH keys are read-only in this version.",
+		"Lembrar e-mail neste dispositivo": "Remember email on this device",
 		"_Expira em %n segundo_::_Expira em %n segundos_": [
 			"Expires in %n second",
 			"Expires in %n seconds"

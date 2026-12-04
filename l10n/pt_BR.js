@@ -5,6 +5,7 @@ OC.L10N.register(
 		"Informe sua senha mestra para desbloquear.": "Informe sua senha mestra para desbloquear.",
 		"E-mail": "E-mail",
 		"Senha mestra": "Senha mestra",
+		"Lembrar e-mail neste dispositivo": "Lembrar e-mail neste dispositivo",
 		"Código de verificação": "Código de verificação",
 		"Lembrar este dispositivo por 30 dias": "Lembrar este dispositivo por 30 dias",
 		"Reenviar código por e-mail": "Reenviar código por e-mail",

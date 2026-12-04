@@ -222,6 +222,7 @@
 		"Impressão digital": "Fingerprint",
 		"Chave privada": "Private key",
 		"Chaves SSH são somente leitura nesta versão": "SSH keys are read-only in this version",
-		"Chaves SSH são somente leitura nesta versão.": "SSH keys are read-only in this version."
+		"Chaves SSH são somente leitura nesta versão.": "SSH keys are read-only in this version.",
+		"Lembrar e-mail neste dispositivo": "Remember email on this device"
 	}
 }
