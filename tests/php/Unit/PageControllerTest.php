@@ -72,4 +72,13 @@ final class PageControllerTest extends TestCase {
 
 		(new PageController($this->createMock(IRequest::class), $session, $initialState))->provideLoginState();
 	}
+
+	public function testWithoutSessionUserTheEmailIsEmpty(): void {
+		$session = $this->createMock(IUserSession::class);
+		$session->method('getUser')->willReturn(null);
+		$initialState = $this->createMock(IInitialState::class);
+		$initialState->expects($this->once())->method('provideInitialState')->with('login', ['email' => '']);
+
+		(new PageController($this->createMock(IRequest::class), $session, $initialState))->provideLoginState();
+	}
 }

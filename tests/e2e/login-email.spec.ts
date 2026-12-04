@@ -3,7 +3,7 @@
 // Issue 28: o e-mail do login vem do Nextcloud. O admin de teste tem e-mail (scripts/e2e-setup.sh); os outros casos
 // de origem (UID em formato de e-mail, nenhum) são cobertos no PHPUnit, e aqui trocamos só o initial state da página.
 import { expect, test, type Page } from '@playwright/test'
-import { ACCOUNTS, password, unlock } from './helpers'
+import { ACCOUNTS, fillCredentials, openApp, password } from './helpers'
 
 const APP = '/index.php/apps/cloudwarden/'
 const ADMIN_EMAIL = 'admin@exemplo.com'
@@ -13,7 +13,10 @@ async function openWithEmail(page: Page, email: string): Promise<void> {
 	await page.route(`**${APP}`, async (route) => {
 		const response = await route.fetch()
 		const value = Buffer.from(JSON.stringify({ email })).toString('base64')
-		const html = (await response.text()).replace(/(id="initial-state-cloudwarden-login"[^>]*value=")[^"]*"/, `$1${value}"`)
+		const pattern = /(id="initial-state-cloudwarden-login"[^>]*value=")[^"]*"/
+		const original = await response.text()
+		expect(original, 'initial state "login" não encontrado na página').toMatch(pattern)
+		const html = original.replace(pattern, `$1${value}"`)
 		await route.fulfill({ response, body: html })
 	})
 	await page.goto(APP)
@@ -35,8 +38,10 @@ test.describe('e-mail do login pré-preenchido', () => {
 	})
 
 	test('o campo continua editável: troca por outro e-mail do Vaultwarden e entra', async ({ page }) => {
-		await unlock(page, ACCOUNTS.pbkdf2.email)
-		await expect(page.getByRole('button', { name: 'Bloquear', exact: true })).toBeVisible()
+		await openApp(page)
+		await expect(page.getByLabel('E-mail')).toHaveValue(ADMIN_EMAIL)
+		await fillCredentials(page, ACCOUNTS.pbkdf2.email) // fill() troca o valor pré-preenchido
+		await expect(page.getByRole('button', { name: 'Bloquear', exact: true })).toBeVisible({ timeout: 60_000 })
 	})
 
 	test('o e-mail pré-preenchido é normalizado como o digitado (espaços e maiúsculas)', async ({ page }) => {
