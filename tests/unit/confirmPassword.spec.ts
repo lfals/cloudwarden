@@ -19,7 +19,7 @@ describe('confirmPassword', () => {
 		await expect(confirmPassword({ PasswordConfirmation: pc })).rejects.toBeInstanceOf(PasswordConfirmationCancelled)
 	})
 	it('sem a API do Nextcloud: erro claro (nunca segue sem confirmar)', async () => {
-		await expect(confirmPassword({})).rejects.toThrow(/não está disponível/)
-		await expect(confirmPassword(undefined)).rejects.toThrow(/não está disponível/)
+		await expect(confirmPassword({})).rejects.toThrow(/not available/)
+		await expect(confirmPassword(undefined)).rejects.toThrow(/not available/)
 	})
 })

@@ -6,17 +6,17 @@
 	<div v-if="value" class="row">
 		<div class="row__text">
 			<span class="row__label">{{ label }}</span>
-			<span v-if="secret && !shown" class="row__value mono" role="img" :aria-label="t('cloudwarden', 'Valor oculto')">••••••••••</span>
+			<span v-if="secret && !shown" class="row__value mono" role="img" :aria-label="t('cloudwarden', 'Hidden value')">••••••••••</span>
 			<span v-else class="row__value" :class="{ mono: secret }">{{ value }}</span>
 		</div>
 		<div class="row__actions">
 			<NcButton v-if="secret" variant="tertiary" :aria-pressed="shown" @click="shown = !shown">
-				<span aria-hidden="true">{{ shown ? t('cloudwarden', 'Ocultar') : t('cloudwarden', 'Mostrar') }}</span>
-				<span class="sr-only">{{ shown ? t('cloudwarden', 'Ocultar {label}', { label }) : t('cloudwarden', 'Mostrar {label}', { label }) }}</span>
+				<span aria-hidden="true">{{ shown ? t('cloudwarden', 'Hide') : t('cloudwarden', 'Show') }}</span>
+				<span class="sr-only">{{ shown ? t('cloudwarden', 'Hide {label}', { label }) : t('cloudwarden', 'Show {label}', { label }) }}</span>
 			</NcButton>
 			<NcButton variant="secondary" @click="copy">
-				<span aria-hidden="true">{{ copied ? t('cloudwarden', 'Copiado') : t('cloudwarden', 'Copiar') }}</span>
-				<span class="sr-only">{{ t('cloudwarden', 'Copiar {label}', { label }) }}</span>
+				<span aria-hidden="true">{{ copied ? t('cloudwarden', 'Copied') : t('cloudwarden', 'Copy') }}</span>
+				<span class="sr-only">{{ t('cloudwarden', 'Copy {label}', { label }) }}</span>
 			</NcButton>
 		</div>
 		<span class="sr-only" role="status" aria-live="polite">{{ status }}</span>
@@ -46,11 +46,11 @@ async function copy() {
 		// Valores que mudam com o tempo (TOTP) são recalculados no instante da cópia.
 		await copySecret(props.valueGetter ? props.valueGetter() : props.value)
 		copied.value = true
-		status.value = t('cloudwarden', '{label} copiado', { label: props.label })
+		status.value = t('cloudwarden', '{label} copied', { label: props.label })
 		setTimeout(() => { copied.value = false; status.value = '' }, 2000)
 	} catch {
 		copied.value = false
-		status.value = t('cloudwarden', 'Não foi possível copiar')
+		status.value = t('cloudwarden', 'Could not copy')
 	}
 }
 </script>

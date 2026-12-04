@@ -14,6 +14,7 @@ use OCP\AppFramework\Http\Attribute\PasswordConfirmationRequired;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\IAppConfig;
 use OCP\IConfig;
+use OCP\IL10N;
 use OCP\IRequest;
 use OCP\IUserSession;
 use Psr\Log\LoggerInterface;
@@ -27,6 +28,7 @@ class SettingsController extends Controller {
 		private ProxyPolicy $policy,
 		private LoggerInterface $logger,
 		private IUserSession $userSession,
+		private IL10N $l,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -47,17 +49,29 @@ class SettingsController extends Controller {
 		try {
 			$clean = $this->policy->validateBaseUrl($url, $this->config->getSystemValueBool('debug', false));
 		} catch (\InvalidArgumentException $e) {
-			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
+			return new DataResponse(['message' => $this->translate($e->getMessage())], Http::STATUS_BAD_REQUEST);
 		}
 		$this->appConfig->setValueString(Application::APP_ID, 'server_url', $clean);
 		$this->audit($old, $clean);
 		return new DataResponse(['serverUrl' => $clean]);
 	}
 
+	/** Translates the ProxyPolicy validation messages (English source) for the admin UI. */
+	private function translate(string $message): string {
+		return match ($message) {
+			'Invalid server URL' => $this->l->t('Invalid server URL'),
+			'The server URL must use HTTPS' => $this->l->t('The server URL must use HTTPS'),
+			'Invalid server address' => $this->l->t('Invalid server address'),
+			'Invalid port' => $this->l->t('Invalid port'),
+			'Invalid URL path' => $this->l->t('Invalid URL path'),
+			default => $message,
+		};
+	}
+
 	private function audit(string $old, string $new): void {
-		$this->logger->warning('Cloudwarden: URL do servidor Vaultwarden alterada', [
+		$this->logger->warning('Cloudwarden: Vaultwarden server URL changed', [
 			'app' => Application::APP_ID,
-			'user' => $this->userSession->getUser()?->getUID() ?? 'desconhecido',
+			'user' => $this->userSession->getUser()?->getUID() ?? 'unknown',
 			'old' => $old,
 			'new' => $new,
 		]);

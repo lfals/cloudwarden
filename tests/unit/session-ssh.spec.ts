@@ -59,10 +59,10 @@ describe('chaves SSH (tipo 5) na sessão', () => {
 	it('nenhuma escrita sai para uma chave SSH: editar, favoritar, lixeira, anexar e excluir são recusados', async () => {
 		const s = await (async () => { const x = useSession(); await x.login(EMAIL, PW); return x })()
 		const d = { type: 5, name: 'x', notes: '', favorite: true, folderId: null, fields: [] }
-		await expect(s.saveCipher(d as never, 'ssh1')).rejects.toThrow(/Chaves SSH são somente leitura/)
-		await expect(s.trashCipher('ssh1')).rejects.toThrow(/Chaves SSH são somente leitura/)
-		await expect(s.addAttachment('ssh1', 'a', new Uint8Array(3))).rejects.toThrow(/Chaves SSH são somente leitura/)
-		await expect(s.removeAttachment('ssh1', 'qualquer')).rejects.toThrow(/Chaves SSH são somente leitura/)
+		await expect(s.saveCipher(d as never, 'ssh1')).rejects.toThrow(/SSH keys are read-only/)
+		await expect(s.trashCipher('ssh1')).rejects.toThrow(/SSH keys are read-only/)
+		await expect(s.addAttachment('ssh1', 'a', new Uint8Array(3))).rejects.toThrow(/SSH keys are read-only/)
+		await expect(s.removeAttachment('ssh1', 'qualquer')).rejects.toThrow(/SSH keys are read-only/)
 		await expect(s.deleteCipherForever('ssh1')).rejects.toThrow()
 		for (const f of [api.createCipher, api.updateCipher, api.trashCipher, api.restoreCipher, api.deleteCipher, api.createAttachment, api.uploadAttachment, api.deleteAttachment]) expect(f).not.toHaveBeenCalled()
 	})

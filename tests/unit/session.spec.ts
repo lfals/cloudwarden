@@ -102,7 +102,7 @@ describe('session.login', () => {
 		it('conta só com provedor não suportado (ex.: Yubikey, 3) dá erro claro e não envia e-mail', async () => {
 			api.token.mockRejectedValue(new TwoFactorRequiredError([3]))
 			const s = useSession()
-			await expect(s.login(EMAIL, PW)).rejects.toThrow(/segundo fator.*não é suportado/i)
+			await expect(s.login(EMAIL, PW)).rejects.toThrow(/second factor.*not supported/i)
 			expect(api.sendEmailCode).not.toHaveBeenCalled()
 		})
 	})
@@ -356,11 +356,11 @@ describe('session.login', () => {
 			const s = await logged()
 			let release!: (v: unknown) => void
 			api.refresh.mockImplementation(() => new Promise((r) => { release = r }))
-			const p = s.freshAccessToken(); const rejected = expect(p).rejects.toThrow(/bloqueado/i)
+			const p = s.freshAccessToken(); const rejected = expect(p).rejects.toThrow(/locked/i)
 			s.lock()
 			release({ access_token: 'a2', refresh_token: 'r2', expires_in: 3600 })
 			await rejected
-			expect(s.hasKey()).toBe(false); await expect(s.freshAccessToken()).rejects.toThrow(/bloqueado/i)
+			expect(s.hasKey()).toBe(false); await expect(s.freshAccessToken()).rejects.toThrow(/locked/i)
 		})
 		it('renovação tardia que falha não bloqueia uma sessão NOVA', async () => {
 			const s = await logged()
@@ -375,7 +375,7 @@ describe('session.login', () => {
 		it('resposta sem access_token bloqueia; expires_in inválido cai no padrão', async () => {
 			const s = await logged()
 			api.refresh.mockResolvedValue({ refresh_token: 'r2', expires_in: 3600 })
-			await expect(s.freshAccessToken()).rejects.toThrow(/sem access token/); expect(s.unlocked).toBe(false)
+			await expect(s.freshAccessToken()).rejects.toThrow(/without an access token/); expect(s.unlocked).toBe(false)
 			const s2 = await logged()
 			api.refresh.mockResolvedValue({ access_token: 'a9', refresh_token: 'r9', expires_in: 'x' })
 			expect(await s2.freshAccessToken()).toBe('a9')
@@ -384,7 +384,7 @@ describe('session.login', () => {
 			expect(await s2.freshAccessToken()).toBe('a10')
 		})
 		it('bloqueado: não entrega token', async () => {
-			await expect(useSession().freshAccessToken()).rejects.toThrow(/bloqueado/i)
+			await expect(useSession().freshAccessToken()).rejects.toThrow(/locked/i)
 		})
 	})
 })

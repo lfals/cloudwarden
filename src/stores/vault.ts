@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
+import { getCanonicalLocale } from '@nextcloud/l10n'
 import type { DecryptedCipher } from '../crypto/cipher'
 
 export type TypeFilter = 'all' | 'favorites' | 'trash' | 1 | 2 | 3 | 4 | 5
@@ -30,15 +31,15 @@ export const useVault = defineStore('vault', () => {
 			.filter((i) => folderFilter.value === null || i.folderId === folderFilter.value)
 			.filter((i) => orgFilter.value === null || i.organizationId === orgFilter.value)
 			.filter((i) => !q || i.name.toLowerCase().includes(q) || (!i.reprompt && ((i.login?.username ?? '').toLowerCase().includes(q) || (i.login?.uris ?? []).some((u) => u.toLowerCase().includes(q)))))
-			.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+			.sort((a, b) => a.name.localeCompare(b.name, getCanonicalLocale()))
 	})
 	const selected = computed(() => items.value.find((i) => i.id === selectedId.value) ?? null)
 
 	function load(ci: DecryptedCipher[], fo: { id: string; name: string }[], rawItems: Record<string, unknown>[] = [], orgData?: { organizations: { id: string; name: string }[]; collections: { id: string; name: string; organizationId: string }[] }) {
 		items.value = ci
-		folders.value = fo.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
-		organizations.value = [...(orgData?.organizations ?? [])].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
-		collections.value = [...(orgData?.collections ?? [])].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+		folders.value = fo.sort((a, b) => a.name.localeCompare(b.name, getCanonicalLocale()))
+		organizations.value = [...(orgData?.organizations ?? [])].sort((a, b) => a.name.localeCompare(b.name, getCanonicalLocale()))
+		collections.value = [...(orgData?.collections ?? [])].sort((a, b) => a.name.localeCompare(b.name, getCanonicalLocale()))
 		if (orgFilter.value !== null && !organizations.value.some((o) => o.id === orgFilter.value)) orgFilter.value = null
 		raws = new Map(rawItems.map((r) => [String(r.id ?? r.Id), r]))
 		selectedId.value = null

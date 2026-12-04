@@ -4,25 +4,25 @@
 -->
 <template>
 	<form :aria-busy="busy" @submit.prevent="submit">
-		<NcTextField :model-value="email" :label="t('cloudwarden', 'E-mail')" type="email" readonly />
-		<p v-if="phase === 'start'">{{ t('cloudwarden', 'Entre com sua conta institucional para autenticar no Vaultwarden.') }}</p>
+		<NcTextField :model-value="email" :label="t('cloudwarden', 'Email')" type="email" readonly />
+		<p v-if="phase === 'start'">{{ t('cloudwarden', 'Sign in with your institutional account to authenticate with Vaultwarden.') }}</p>
 		<template v-if="phase === 'totp'">
-			<p>{{ t('cloudwarden', 'Informe o código de 6 dígitos do seu app autenticador.') }}</p>
-			<NcTextField v-model="totp" :label="t('cloudwarden', 'Código de verificação')" autocomplete="one-time-code" inputmode="numeric" :disabled="busy" required />
+			<p>{{ t('cloudwarden', 'Enter the 6-digit code from your authenticator app.') }}</p>
+			<NcTextField v-model="totp" :label="t('cloudwarden', 'Verification code')" autocomplete="one-time-code" inputmode="numeric" :disabled="busy" required />
 		</template>
 		<template v-if="phase === 'create' || phase === 'unlock'">
-			<p v-if="phase === 'create'">{{ t('cloudwarden', 'Escolha uma senha mestra longa e exclusiva, com pelo menos 16 caracteres. Uma frase de cinco palavras aleatórias é uma boa opção. Memorize-a: o administrador não pode recuperar sua senha mestra nem o conteúdo do cofre.') }}</p>
-			<p v-else>{{ t('cloudwarden', 'Informe sua senha mestra para desbloquear.') }}</p>
-			<NcPasswordField v-model="password" :label="t('cloudwarden', 'Senha mestra')" :autocomplete="phase === 'create' ? 'new-password' : 'current-password'" :disabled="busy" required />
-			<NcPasswordField v-if="phase === 'create'" v-model="confirmation" :label="t('cloudwarden', 'Confirme a senha mestra')" autocomplete="new-password" :disabled="busy" required />
+			<p v-if="phase === 'create'">{{ t('cloudwarden', 'Choose a long, unique master password of at least 16 characters. A phrase of five random words is a good option. Memorize it: the administrator cannot recover your master password or the contents of your vault.') }}</p>
+			<p v-else>{{ t('cloudwarden', 'Enter your master password to unlock.') }}</p>
+			<NcPasswordField v-model="password" :label="t('cloudwarden', 'Master password')" :autocomplete="phase === 'create' ? 'new-password' : 'current-password'" :disabled="busy" required />
+			<NcPasswordField v-if="phase === 'create'" v-model="confirmation" :label="t('cloudwarden', 'Confirm master password')" autocomplete="new-password" :disabled="busy" required />
 		</template>
 		<NcNoteCard v-if="error" type="error" show-alert>{{ error }}</NcNoteCard>
 		<NcButton type="submit" variant="primary" wide :disabled="busy">
 			<template v-if="busy" #icon><NcLoadingIcon :size="20" /></template>
-			{{ phase === 'start' ? t('cloudwarden', 'Entrar com SSO') : phase === 'totp' ? t('cloudwarden', 'Verificar') : phase === 'create' ? t('cloudwarden', 'Confirmar e criar meu cofre') : t('cloudwarden', 'Desbloquear') }}
+			{{ phase === 'start' ? t('cloudwarden', 'Sign in with SSO') : phase === 'totp' ? t('cloudwarden', 'Verify') : phase === 'create' ? t('cloudwarden', 'Confirm and create my vault') : t('cloudwarden', 'Unlock') }}
 		</NcButton>
-		<NcButton v-if="phase !== 'start'" variant="tertiary" wide :disabled="busy" @click="reset">{{ t('cloudwarden', 'Voltar') }}</NcButton>
-		<a :href="vaultUrl" target="_blank" rel="noopener noreferrer">{{ t('cloudwarden', 'Abrir o cofre web oficial') }}</a>
+		<NcButton v-if="phase !== 'start'" variant="tertiary" wide :disabled="busy" @click="reset">{{ t('cloudwarden', 'Back') }}</NcButton>
+		<a :href="vaultUrl" target="_blank" rel="noopener noreferrer">{{ t('cloudwarden', 'Open the official web vault') }}</a>
 	</form>
 </template>
 
@@ -77,14 +77,14 @@ function expireAt(time: number) {
 	clearTimeout(timer)
 	timer = setTimeout(() => {
 		reset()
-		error.value = t('cloudwarden', 'A sessão SSO expirou. Inicie novamente.')
+		error.value = t('cloudwarden', 'The SSO session expired. Start again.')
 	}, Math.max(0, time - Date.now()))
 }
 
 async function exchange() {
 	if (!callback || callback.expires <= Date.now()) {
 		reset()
-		error.value = t('cloudwarden', 'A sessão SSO expirou. Inicie novamente.')
+		error.value = t('cloudwarden', 'The SSO session expired. Start again.')
 		return
 	}
 	const gen = generation
@@ -99,7 +99,7 @@ async function exchange() {
 		if (gen !== generation) return
 		if (normalizeEmail(pick<string>(profile, 'email') ?? '') !== props.email || pick(profile, 'emailVerified') !== true) {
 			reset()
-			error.value = t('cloudwarden', 'A conta autenticada não corresponde ao e-mail institucional.')
+			error.value = t('cloudwarden', 'The authenticated account does not match the institutional email.')
 			return
 		}
 		const options = pick<Record<string, unknown>>(result, 'UserDecryptionOptions') ?? {}
@@ -116,12 +116,12 @@ async function exchange() {
 			totp.value = ''
 		} else if (e instanceof TwoFactorInvalidError) {
 			totp.value = ''
-			error.value = t('cloudwarden', 'Código inválido ou expirado. Tente o próximo código do app.')
+			error.value = t('cloudwarden', 'Invalid or expired code. Try the next code from the app.')
 		} else {
 			reset()
 			error.value = e instanceof TwoFactorRequiredError
-				? t('cloudwarden', 'Este segundo fator SSO ainda não é suportado. Use o cofre web oficial.')
-				: t('cloudwarden', 'Não foi possível autenticar via SSO. Verifique a configuração ou tente novamente.')
+				? t('cloudwarden', 'This SSO second factor is not supported yet. Use the official web vault.')
+				: t('cloudwarden', 'Could not authenticate with SSO. Check the configuration or try again.')
 		}
 	} finally {
 		if (gen === generation) busy.value = false
@@ -132,7 +132,7 @@ async function submit() {
 	if (busy.value) return
 	if (phase.value === 'totp') {
 		if (!/^\d{6}$/.test(totp.value.trim())) {
-			error.value = t('cloudwarden', 'Informe o código numérico de 6 dígitos.')
+			error.value = t('cloudwarden', 'Enter the 6-digit numeric code.')
 			return
 		}
 		await exchange()
@@ -147,7 +147,7 @@ async function submit() {
 			if (gen === generation) location.assign(url)
 			else clearSsoAttempt()
 		} catch {
-			if (gen === generation) error.value = t('cloudwarden', 'Não foi possível autenticar via SSO. Verifique a configuração ou tente novamente.')
+			if (gen === generation) error.value = t('cloudwarden', 'Could not authenticate with SSO. Check the configuration or try again.')
 		} finally {
 			if (gen === generation) busy.value = false
 		}
@@ -158,7 +158,7 @@ async function submit() {
 		if (!response) throw new Error('Missing SSO response')
 		if (phase.value === 'create') {
 			if (!validMasterPassword(password.value) || password.value !== confirmation.value) {
-				error.value = t('cloudwarden', 'A senha mestra precisa ter pelo menos 16 caracteres e coincidir com a confirmação.')
+				error.value = t('cloudwarden', 'Your master password must have at least 16 characters and match the confirmation.')
 				return
 			}
 			const token = pick<string>(response, 'access_token')
@@ -176,12 +176,12 @@ async function submit() {
 		if (gen !== generation) return
 		if (initialized) {
 			reset()
-			error.value = t('cloudwarden', 'O cofre foi criado. Entre novamente com SSO para desbloqueá-lo.')
+			error.value = t('cloudwarden', 'Your vault was created. Sign in with SSO again to unlock it.')
 		} else if (phase.value === 'create') {
 			reset()
-			error.value = t('cloudwarden', 'Não foi possível criar o cofre. Inicie novamente o SSO.')
+			error.value = t('cloudwarden', 'Could not create the vault. Start SSO again.')
 		} else {
-			error.value = t('cloudwarden', 'Não foi possível desbloquear o cofre. Verifique a senha mestra.')
+			error.value = t('cloudwarden', 'Could not unlock the vault. Check the master password.')
 		}
 	} finally {
 		if (gen === generation) {
@@ -201,7 +201,7 @@ onMounted(() => {
 		}
 	} catch {
 		reset()
-		error.value = t('cloudwarden', 'A sessão SSO expirou. Inicie novamente.')
+		error.value = t('cloudwarden', 'The SSO session expired. Start again.')
 	}
 })
 onBeforeUnmount(() => {

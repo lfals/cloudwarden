@@ -4,10 +4,10 @@
 -->
 <template>
 	<div v-if="parsed.ok" class="totp">
-		<CopyRow :label="t('cloudwarden', 'Código de verificação')" :value="state.code" :value-getter="currentCode" />
+		<CopyRow :label="t('cloudwarden', 'Verification code')" :value="state.code" :value-getter="currentCode" />
 		<div class="totp__timer">
 			<div class="totp__bar" aria-hidden="true"><div class="totp__fill" :style="{ width: (state.remaining / state.period) * 100 + '%', transition: state.remaining === state.period ? 'none' : undefined }" /></div>
-			<span class="totp__text">{{ n('cloudwarden', 'Expira em %n segundo', 'Expira em %n segundos', state.remaining) }}</span>
+			<span class="totp__text">{{ n('cloudwarden', 'Expires in %n second', 'Expires in %n seconds', state.remaining) }}</span>
 		</div>
 	</div>
 	<NcNoteCard v-else-if="parsed.reason !== 'empty'" type="warning">{{ errorText }}</NcNoteCard>
@@ -57,9 +57,9 @@ const errorText = computed(() => {
 	const p = parsed.value
 	if (p.ok) return ''
 	return ({
-		steam: t('cloudwarden', 'Códigos Steam ainda não são suportados.'),
-		hotp: t('cloudwarden', 'Apenas códigos baseados em tempo (TOTP) são suportados.'),
-		invalid: t('cloudwarden', 'O segredo TOTP deste item é inválido.'),
+		steam: t('cloudwarden', 'Steam codes are not supported yet.'),
+		hotp: t('cloudwarden', 'Only time-based codes (TOTP) are supported.'),
+		invalid: t('cloudwarden', 'The TOTP secret of this item is invalid.'),
 		empty: '',
 	} as Record<string, string>)[p.reason]
 })

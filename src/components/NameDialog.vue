@@ -5,7 +5,7 @@
 <template>
 	<NcDialog :open="open" :name="title" :buttons="buttons" is-form size="small" @update:open="$emit('update:open', $event)" @submit="save">
 		<!-- O NcModal ignora o Esc quando o foco está num campo de texto; sem isto o teclado não fecha o diálogo. -->
-		<NcTextField v-model="value" :label="t('cloudwarden', 'Nome da pasta')" required autocomplete="off" @keydown.esc.stop="emit('update:open', false)" :error="touched && !value.trim()" :helper-text="touched && !value.trim() ? t('cloudwarden', 'Informe um nome.') : ''" />
+		<NcTextField v-model="value" :label="t('cloudwarden', 'Folder name')" required autocomplete="off" @keydown.esc.stop="emit('update:open', false)" :error="touched && !value.trim()" :helper-text="touched && !value.trim() ? t('cloudwarden', 'Enter a name.') : ''" />
 	</NcDialog>
 </template>
 
@@ -30,7 +30,7 @@ function save() {
 }
 
 const buttons = computed(() => [
-	{ label: t('cloudwarden', 'Cancelar'), variant: 'tertiary' as const, callback: () => { emit('update:open', false) } },
-	{ label: t('cloudwarden', 'Salvar'), type: 'submit' as const, variant: 'primary' as const, callback: () => false },
+	{ label: t('cloudwarden', 'Cancel'), variant: 'tertiary' as const, callback: () => { emit('update:open', false) } },
+	{ label: t('cloudwarden', 'Save'), type: 'submit' as const, variant: 'primary' as const, callback: () => false },
 ])
 </script>

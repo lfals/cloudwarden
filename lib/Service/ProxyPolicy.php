@@ -126,29 +126,29 @@ final class ProxyPolicy {
 		$url = trim($url);
 		// Espaços, caracteres de controle e barra invertida geram leituras diferentes entre parse_url e o cliente HTTP.
 		if ($url === '' || preg_match('#[\s\x00-\x1f\x7f\\\\]#', $url) === 1) {
-			throw new \InvalidArgumentException('URL do servidor inválida');
+			throw new \InvalidArgumentException('Invalid server URL');
 		}
 		$p = parse_url($url);
 		if ($p === false || !isset($p['scheme'], $p['host']) || isset($p['user']) || isset($p['pass']) || isset($p['query']) || isset($p['fragment'])) {
-			throw new \InvalidArgumentException('URL do servidor inválida');
+			throw new \InvalidArgumentException('Invalid server URL');
 		}
 		$scheme = strtolower($p['scheme']);
 		if ($scheme !== 'https' && !($debug && $scheme === 'http')) {
-			throw new \InvalidArgumentException('A URL do servidor deve ser HTTPS');
+			throw new \InvalidArgumentException('The server URL must use HTTPS');
 		}
 		$host = $p['host'];
 		// Nome DNS (letras, dígitos, hífen, ponto, underscore para nomes de serviço) ou IP literal entre colchetes/IPv4.
 		$isDns = preg_match('/^(?=.{1,253}$)([A-Za-z0-9_]([A-Za-z0-9_-]{0,61}[A-Za-z0-9_])?)(\.[A-Za-z0-9_]([A-Za-z0-9_-]{0,61}[A-Za-z0-9_])?)*$/', $host) === 1;
 		$isIp = filter_var(trim($host, '[]'), FILTER_VALIDATE_IP) !== false;
 		if (!$isDns && !$isIp) {
-			throw new \InvalidArgumentException('Endereço do servidor inválido');
+			throw new \InvalidArgumentException('Invalid server address');
 		}
 		if (isset($p['port']) && ($p['port'] < 1 || $p['port'] > 65535)) {
-			throw new \InvalidArgumentException('Porta inválida');
+			throw new \InvalidArgumentException('Invalid port');
 		}
 		$path = rtrim($p['path'] ?? '', '/');
 		if ($path !== '' && (str_contains($path, '..') || str_contains($path, '%') || str_contains($path, '//'))) {
-			throw new \InvalidArgumentException('Caminho da URL inválido');
+			throw new \InvalidArgumentException('Invalid URL path');
 		}
 		$port = isset($p['port']) ? ':' . $p['port'] : '';
 		return $scheme . '://' . $host . $port . $path;

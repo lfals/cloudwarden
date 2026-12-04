@@ -14,14 +14,14 @@
 					<RegistrationView v-else-if="mode === 'create'" :email="email" @created="created" />
 					<form v-else :aria-busy="busy" @submit.prevent="submit">
 						<!-- Sem criação possível o login convencional continua disponível: o desbloqueio não depende da credencial administrativa. -->
-						<NcNoteCard v-if="mode === 'missing_email'" type="warning">{{ t('cloudwarden', 'Para criar um cofre novo, solicite ao administrador um e-mail institucional válido e gerenciado. Se você já tem um cofre, entre normalmente.') }}</NcNoteCard>
-						<NcNoteCard v-else-if="mode === 'unavailable'" type="warning">{{ t('cloudwarden', 'Não foi possível verificar se você já tem um cofre. Se tiver, entre normalmente; para criar um novo, recarregue a página ou procure o administrador.') }}</NcNoteCard>
+						<NcNoteCard v-if="mode === 'missing_email'" type="warning">{{ t('cloudwarden', 'To create a new vault, ask your administrator for a valid managed institutional email. If you already have a vault, sign in as usual.') }}</NcNoteCard>
+						<NcNoteCard v-else-if="mode === 'unavailable'" type="warning">{{ t('cloudwarden', 'Could not check whether you already have a vault. If you do, sign in as usual; to create a new one, reload the page or contact your administrator.') }}</NcNoteCard>
 						<template v-if="!needsCode">
-							<p class="hint">{{ t('cloudwarden', 'Informe sua senha mestra para desbloquear.') }}</p>
+							<p class="hint">{{ t('cloudwarden', 'Enter your master password to unlock.') }}</p>
 							<NcTextField
 								ref="emailField"
 								v-model="email"
-								:label="t('cloudwarden', 'E-mail')"
+								:label="t('cloudwarden', 'Email')"
 								type="email"
 								autocomplete="username"
 								autocapitalize="off"
@@ -34,20 +34,20 @@
 							<NcPasswordField
 								ref="passwordField"
 								v-model="password"
-								:label="t('cloudwarden', 'Senha mestra')"
+								:label="t('cloudwarden', 'Master password')"
 								autocomplete="current-password"
 								required
 								:disabled="busy"
 								:error="hasError"
 								@update:model-value="error = ''" />
-							<NcCheckboxRadioSwitch v-model="rememberEmail" :disabled="busy">{{ t('cloudwarden', 'Lembrar e-mail neste dispositivo') }}</NcCheckboxRadioSwitch>
+							<NcCheckboxRadioSwitch v-model="rememberEmail" :disabled="busy">{{ t('cloudwarden', 'Remember email on this device') }}</NcCheckboxRadioSwitch>
 						</template>
 						<template v-else>
 							<p class="hint" role="status">{{ codeHint }}</p>
 							<NcTextField
 								ref="codeField"
 								v-model="code"
-								:label="t('cloudwarden', 'Código de verificação')"
+								:label="t('cloudwarden', 'Verification code')"
 								inputmode="numeric"
 								autocomplete="one-time-code"
 								spellcheck="false"
@@ -55,19 +55,19 @@
 								:disabled="busy"
 								:error="hasError"
 								@update:model-value="error = ''" />
-							<NcCheckboxRadioSwitch v-model="remember" :disabled="busy">{{ t('cloudwarden', 'Lembrar este dispositivo por 30 dias') }}</NcCheckboxRadioSwitch>
-							<NcButton v-if="method === 1" wide variant="secondary" :disabled="busy" @click="requestEmailCode">{{ t('cloudwarden', 'Reenviar código por e-mail') }}</NcButton>
-							<NcButton v-if="method === 0 && providers.includes(1)" wide variant="secondary" :disabled="busy" @click="requestEmailCode">{{ t('cloudwarden', 'Receber o código por e-mail') }}</NcButton>
-							<NcButton v-if="method === 1 && providers.includes(0)" wide variant="secondary" :disabled="busy" @click="useAuthenticator">{{ t('cloudwarden', 'Usar o app autenticador') }}</NcButton>
+							<NcCheckboxRadioSwitch v-model="remember" :disabled="busy">{{ t('cloudwarden', 'Remember this device for 30 days') }}</NcCheckboxRadioSwitch>
+							<NcButton v-if="method === 1" wide variant="secondary" :disabled="busy" @click="requestEmailCode">{{ t('cloudwarden', 'Resend code by email') }}</NcButton>
+							<NcButton v-if="method === 0 && providers.includes(1)" wide variant="secondary" :disabled="busy" @click="requestEmailCode">{{ t('cloudwarden', 'Receive the code by email') }}</NcButton>
+							<NcButton v-if="method === 1 && providers.includes(0)" wide variant="secondary" :disabled="busy" @click="useAuthenticator">{{ t('cloudwarden', 'Use the authenticator app') }}</NcButton>
 						</template>
 						<NcNoteCard v-if="error" type="error" show-alert>{{ error }}</NcNoteCard>
 						<NcButton type="submit" variant="primary" wide :disabled="busy">
 							<template v-if="busy" #icon>
 								<NcLoadingIcon :size="20" />
 							</template>
-							{{ busy ? t('cloudwarden', 'Desbloqueando…') : needsCode ? t('cloudwarden', 'Verificar') : t('cloudwarden', 'Desbloquear') }}
+							{{ busy ? t('cloudwarden', 'Unlocking…') : needsCode ? t('cloudwarden', 'Verify') : t('cloudwarden', 'Unlock') }}
 						</NcButton>
-						<NcButton v-if="needsCode" wide variant="tertiary" :disabled="busy" @click="cancelCode">{{ t('cloudwarden', 'Voltar') }}</NcButton>
+						<NcButton v-if="needsCode" wide variant="tertiary" :disabled="busy" @click="cancelCode">{{ t('cloudwarden', 'Back') }}</NcButton>
 					</form>
 
 				</div>
@@ -121,11 +121,11 @@ const emailHint = ref('')
 const emailSentNow = ref(false)
 const remember = ref(false)
 const codeHint = computed(() => {
-	if (method.value === 0) return t('cloudwarden', 'Informe o código de 6 dígitos do seu app autenticador.')
-	if (!emailHint.value) return t('cloudwarden', 'Enviamos um código de 6 dígitos para o seu e-mail. Informe-o abaixo.')
+	if (method.value === 0) return t('cloudwarden', 'Enter the 6-digit code from your authenticator app.')
+	if (!emailHint.value) return t('cloudwarden', 'We sent a 6-digit code to your email. Enter it below.')
 	return emailSentNow.value
-		? t('cloudwarden', 'Enviamos um novo código para {email}. Informe-o abaixo.', { email: emailHint.value })
-		: t('cloudwarden', 'Enviamos um código de 6 dígitos para {email}. Informe-o abaixo.', { email: emailHint.value })
+		? t('cloudwarden', 'We sent a new code to {email}. Enter it below.', { email: emailHint.value })
+		: t('cloudwarden', 'We sent a 6-digit code to {email}. Enter it below.', { email: emailHint.value })
 })
 const emailField = ref<{ focus?: () => void } | null>(null)
 const passwordField = ref<{ focus?: () => void } | null>(null)
@@ -179,7 +179,7 @@ async function submit() {
 	if (needsCode.value) {
 		normalized = code.value.replace(/\s+/g, '') // aceita "123 456", como os apps autenticadores exibem
 		if (!/^\d{6,8}$/.test(normalized)) {
-			error.value = t('cloudwarden', 'Informe o código numérico de 6 dígitos.')
+			error.value = t('cloudwarden', 'Enter the 6-digit numeric code.')
 			return
 		}
 	}
@@ -202,18 +202,18 @@ async function submit() {
 			method.value = e.emailSent || !e.providers.includes(0) ? 1 : 0
 		} else if (e instanceof TwoFactorInvalidError) {
 			error.value = method.value === 1
-				? t('cloudwarden', 'Código inválido ou expirado. Peça um novo código por e-mail.')
-				: t('cloudwarden', 'Código inválido ou expirado. Tente o próximo código do app.')
+				? t('cloudwarden', 'Invalid or expired code. Request a new code by email.')
+				: t('cloudwarden', 'Invalid or expired code. Try the next code from the app.')
 			code.value = ''
 		} else {
 			const ax = e as { isAxiosError?: boolean; response?: { status?: number } }
 			const status = ax?.response?.status
 			const resetStep = status === 400 && needsCode.value // senha deixou de valer entre os passos
 			if (resetStep) resetForm() // volta ao início SEM reter senha nem código anteriores
-			error.value = status === 400 ? t('cloudwarden', 'E-mail ou senha mestra incorretos.')
-				: status === 429 ? t('cloudwarden', 'Muitas tentativas. Aguarde um instante.')
+			error.value = status === 400 ? t('cloudwarden', 'Incorrect email or master password.')
+				: status === 429 ? t('cloudwarden', 'Too many attempts. Please wait a moment.')
 				// Mensagens do próprio app já são traduzidas; erros de rede do axios vêm em inglês.
-				: e instanceof Error && !ax?.isAxiosError ? e.message : t('cloudwarden', 'Não foi possível entrar. Tente novamente.')
+				: e instanceof Error && !ax?.isAxiosError ? e.message : t('cloudwarden', 'Could not sign in. Please try again.')
 		}
 	} finally {
 		if (activeAttempt === my) busy.value = false // uma tentativa cancelada não mexe no estado de uma nova
@@ -244,9 +244,9 @@ async function requestEmailCode() {
 			code.value = ''
 		} else {
 			const status = (e as { response?: { status?: number } })?.response?.status
-			error.value = status === 429 ? t('cloudwarden', 'Muitas tentativas. Aguarde um instante.')
-				: status === 400 ? t('cloudwarden', 'E-mail ou senha mestra incorretos.')
-				: t('cloudwarden', 'Não foi possível enviar o código. Tente novamente.')
+			error.value = status === 429 ? t('cloudwarden', 'Too many attempts. Please wait a moment.')
+				: status === 400 ? t('cloudwarden', 'Incorrect email or master password.')
+				: t('cloudwarden', 'Could not send the code. Please try again.')
 		}
 	} finally {
 		if (activeAttempt === my) busy.value = false

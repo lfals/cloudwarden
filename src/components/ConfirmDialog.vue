@@ -15,7 +15,7 @@ const props = defineProps<{ open: boolean; title: string; message: string; confi
 const emit = defineEmits<{ 'update:open': [v: boolean]; confirm: [] }>()
 
 const buttons = computed(() => [
-	{ label: t('cloudwarden', 'Cancelar'), variant: 'tertiary' as const, callback: () => { emit('update:open', false) } },
+	{ label: t('cloudwarden', 'Cancel'), variant: 'tertiary' as const, callback: () => { emit('update:open', false) } },
 	{ label: props.confirmLabel, variant: 'error' as const, callback: () => { emit('update:open', false); emit('confirm') } },
 ])
 </script>

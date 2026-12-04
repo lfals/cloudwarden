@@ -35,7 +35,7 @@ describe('masterKeyArgon2 com Web Worker', () => {
 	it('onmessageerror rejeita', async () => {
 		const p = masterKeyArgon2('senha', 'a@b.c', K)
 		FakeWorker.last.onmessageerror!()
-		await expect(p).rejects.toThrow(/comunicar/)
+		await expect(p).rejects.toThrow(/communicate/)
 	})
 	it('erro devolvido pelo worker rejeita', async () => {
 		const p = masterKeyArgon2('senha', 'a@b.c', K)
@@ -45,7 +45,7 @@ describe('masterKeyArgon2 com Web Worker', () => {
 	it('timeout rejeita e encerra o worker', async () => {
 		vi.useFakeTimers()
 		const p = masterKeyArgon2('senha', 'a@b.c', K)
-		const rejected = expect(p).rejects.toThrow(/demorou demais/)
+		const rejected = expect(p).rejects.toThrow(/took too long/)
 		await vi.advanceTimersByTimeAsync(60_001)
 		await rejected; expect(FakeWorker.last.terminated).toBe(true)
 	})
@@ -64,14 +64,14 @@ describe('masterKeyArgon2 com Web Worker', () => {
 	it('AbortSignal aborta a derivação: encerra o worker, zera a senha e rejeita', async () => {
 		const ctrl = new AbortController()
 		const p = masterKeyArgon2('senha', 'a@b.c', K, ctrl.signal)
-		const rejected = expect(p).rejects.toThrow(/cancelada/)
+		const rejected = expect(p).rejects.toThrow(/cancelled/)
 		ctrl.abort()
 		await rejected; expect(FakeWorker.last.terminated).toBe(true)
 	})
 	it('signal já abortado: nem cria o worker', async () => {
 		const before = FakeWorker.last
 		const ctrl = new AbortController(); ctrl.abort()
-		await expect(masterKeyArgon2('senha', 'a@b.c', K, ctrl.signal)).rejects.toThrow(/cancelada/)
+		await expect(masterKeyArgon2('senha', 'a@b.c', K, ctrl.signal)).rejects.toThrow(/cancelled/)
 		expect(FakeWorker.last).toBe(before)
 	})
 	it('depois de concluir, abortar não faz mais nada (ouvinte removido)', async () => {
