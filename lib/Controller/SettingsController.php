@@ -8,6 +8,7 @@ namespace OCA\Cloudwarden\Controller;
 
 use OCA\Cloudwarden\AppInfo\Application;
 use OCA\Cloudwarden\Service\ProxyPolicy;
+use OCA\Cloudwarden\Service\DisplayName;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\PasswordConfirmationRequired;
@@ -27,6 +28,7 @@ class SettingsController extends Controller {
 		private ProxyPolicy $policy,
 		private LoggerInterface $logger,
 		private IUserSession $userSession,
+		private DisplayName $displayName,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -52,6 +54,17 @@ class SettingsController extends Controller {
 		$this->appConfig->setValueString(Application::APP_ID, 'server_url', $clean);
 		$this->audit($old, $clean);
 		return new DataResponse(['serverUrl' => $clean]);
+	}
+
+	/** Instance-wide presentation setting; admin and CSRF checks are enforced by AppFramework. */
+	#[PasswordConfirmationRequired]
+	public function setDisplayName(string $name): DataResponse {
+		try {
+			$name = $this->displayName->save($name);
+		} catch (\InvalidArgumentException) {
+			return new DataResponse([], Http::STATUS_BAD_REQUEST);
+		}
+		return new DataResponse(['displayName' => $name]);
 	}
 
 	private function audit(string $old, string $new): void {

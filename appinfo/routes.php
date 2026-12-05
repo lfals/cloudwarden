@@ -15,6 +15,7 @@ return [
 		['name' => 'sso#initialize', 'url' => '/sso/initialize', 'verb' => 'POST'],
 		['name' => 'provisioning#start', 'url' => '/provisioning/start', 'verb' => 'POST'],
 		['name' => 'provisioning#finish', 'url' => '/provisioning/finish', 'verb' => 'POST'],
+		['name' => 'settings#setDisplayName', 'url' => '/settings/display-name', 'verb' => 'POST'],
 		['name' => 'settings#setServerUrl', 'url' => '/settings/server-url', 'verb' => 'POST'],
 	],
 ];

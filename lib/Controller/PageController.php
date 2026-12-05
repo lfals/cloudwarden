@@ -8,6 +8,7 @@ namespace OCA\Cloudwarden\Controller;
 
 use OCA\Cloudwarden\AppInfo\Application;
 use OCA\Cloudwarden\Service\ProvisioningService;
+use OCA\Cloudwarden\Service\DisplayName;
 use OCA\Cloudwarden\Service\SsoService;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -26,6 +27,7 @@ class PageController extends Controller {
 		private IInitialState $initialState,
 		private ProvisioningService $provisioning,
 		private SsoService $sso,
+		private DisplayName $displayName,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -34,6 +36,7 @@ class PageController extends Controller {
 	#[NoCSRFRequired]
 	public function index(): TemplateResponse {
 		$this->provideLoginState();
+		$this->provideDisplayName();
 		Util::addScript(Application::APP_ID, 'cloudwarden-main');
 		Util::addStyle(Application::APP_ID, 'cloudwarden-main');
 		$response = new TemplateResponse(Application::APP_ID, 'main');
@@ -41,6 +44,10 @@ class PageController extends Controller {
 		$response->setContentSecurityPolicy(self::contentSecurityPolicy());
 		$response->addHeader('Cache-Control', 'no-store');
 		return $response;
+	}
+
+	public function provideDisplayName(): void {
+		$this->initialState->provideInitialState('displayName', $this->displayName->get());
 	}
 
 	/** Somente e-mail e estado de cadastro (nunca credenciais): vão no initial state da página do próprio usuário, que a rota já exige logado. Separado para ser testado sem o servidor. */

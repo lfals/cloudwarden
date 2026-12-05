@@ -22,10 +22,4 @@
 		<admin>OCA\Cloudwarden\Settings\Admin</admin>
 		<admin-section>OCA\Cloudwarden\Settings\AdminSection</admin-section>
 	</settings>
-	<navigations>
-		<navigation>
-			<name>Cloudwarden</name>
-			<route>cloudwarden.page.index</route>
-		</navigation>
-	</navigations>
 </info>

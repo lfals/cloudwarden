@@ -248,6 +248,10 @@ OC.L10N.register(
 		"Não foi possível criar o cofre. Inicie novamente o SSO.": "Could not create the vault. Start SSO again.",
 		"Não foi possível desbloquear o cofre. Verifique a senha mestra.": "Could not unlock the vault. Check the master password.",
 		"Lembrar e-mail neste dispositivo": "Remember email on this device",
+		"Nome de exibição do aplicativo": "Application display name",
+		"Até 80 caracteres. Deixe em branco para restaurar o nome original.": "Up to 80 characters. Leave blank to restore the original name.",
+		"Não foi possível salvar o nome. Use até 80 caracteres de texto simples, sem controles ou marcação.": "Could not save the name. Use up to 80 plain-text characters, without control characters or markup.",
+		"Salvar nome de exibição": "Save display name",
 		"_Expira em %n segundo_::_Expira em %n segundos_": [
 			"Expires in %n second",
 			"Expires in %n seconds"
