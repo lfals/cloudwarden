@@ -6,68 +6,68 @@
 	<div class="detail">
 		<h2 ref="heading" tabindex="-1">{{ cipher.name }}</h2>
 		<form v-if="cipher.reprompt && !verified && !cipher.unavailable" @submit.prevent="verify">
-			<NcPasswordField v-model="password" :label="t('cloudwarden', 'Confirme a senha mestra para abrir este item')" autocomplete="current-password" required :disabled="checking" />
-			<NcButton type="submit" :disabled="checking || !password">{{ t('cloudwarden', 'Confirmar') }}</NcButton>
-			<NcNoteCard v-if="incorrect" type="error" show-alert>{{ t('cloudwarden', 'Não foi possível confirmar a senha mestra.') }}</NcNoteCard>
+			<NcPasswordField v-model="password" :label="t('cloudwarden', 'Confirm the master password to open this item')" autocomplete="current-password" required :disabled="checking" />
+			<NcButton type="submit" :disabled="checking || !password">{{ t('cloudwarden', 'Confirm') }}</NcButton>
+			<NcNoteCard v-if="incorrect" type="error" show-alert>{{ t('cloudwarden', 'Could not confirm the master password.') }}</NcNoteCard>
 		</form>
 		<template v-else>
 			<NcNoteCard v-if="cipher.readOnly && cipher.readOnlyReason === 'organization'" type="info">
-				{{ t('cloudwarden', 'Item da organização “{nome}”. Somente leitura nesta versão.', { nome: cipher.organizationName ?? '' }) }}
-				<template v-if="collectionNames">{{ ' ' + t('cloudwarden', 'Coleções: {lista}.', { lista: collectionNames }) }}</template>
+				{{ t('cloudwarden', 'Item of the organization “{nome}”. Read-only in this version.', { nome: cipher.organizationName ?? '' }) }}
+				<template v-if="collectionNames">{{ ' ' + t('cloudwarden', 'Collections: {lista}.', { lista: collectionNames }) }}</template>
 			</NcNoteCard>
-			<NcNoteCard v-else-if="cipher.readOnly" type="info">{{ t('cloudwarden', 'Chaves SSH são somente leitura nesta versão.') }}</NcNoteCard>
-			<div v-if="!cipher.unavailable && !cipher.readOnly" class="detail__actions" role="group" :aria-label="t('cloudwarden', 'Ações do item')">
+			<NcNoteCard v-else-if="cipher.readOnly" type="info">{{ t('cloudwarden', 'SSH keys are read-only in this version.') }}</NcNoteCard>
+			<div v-if="!cipher.unavailable && !cipher.readOnly" class="detail__actions" role="group" :aria-label="t('cloudwarden', 'Item actions')">
 				<template v-if="cipher.deletedDate === null">
-					<NcButton v-if="!cipher.unavailable" variant="secondary" :disabled="busy" @click="$emit('edit')">{{ t('cloudwarden', 'Editar') }}</NcButton>
-					<NcButton v-if="!cipher.unavailable" variant="tertiary" :aria-pressed="cipher.favorite" :disabled="busy" @click="$emit('favorite')">{{ cipher.favorite ? t('cloudwarden', '★ Favorito') : t('cloudwarden', '☆ Favoritar') }}</NcButton>
-					<NcButton variant="tertiary" :disabled="busy" @click="$emit('trash')">{{ t('cloudwarden', 'Mover para a lixeira') }}</NcButton>
+					<NcButton v-if="!cipher.unavailable" variant="secondary" :disabled="busy" @click="$emit('edit')">{{ t('cloudwarden', 'Edit') }}</NcButton>
+					<NcButton v-if="!cipher.unavailable" variant="tertiary" :aria-pressed="cipher.favorite" :disabled="busy" @click="$emit('favorite')">{{ cipher.favorite ? t('cloudwarden', '★ Favorite') : t('cloudwarden', '☆ Add to favorites') }}</NcButton>
+					<NcButton variant="tertiary" :disabled="busy" @click="$emit('trash')">{{ t('cloudwarden', 'Move to trash') }}</NcButton>
 				</template>
 				<template v-else>
-					<NcButton variant="secondary" :disabled="busy" @click="$emit('restore')">{{ t('cloudwarden', 'Restaurar') }}</NcButton>
-					<NcButton variant="error" :disabled="busy" @click="$emit('delete')">{{ t('cloudwarden', 'Excluir definitivamente') }}</NcButton>
+					<NcButton variant="secondary" :disabled="busy" @click="$emit('restore')">{{ t('cloudwarden', 'Restore') }}</NcButton>
+					<NcButton variant="error" :disabled="busy" @click="$emit('delete')">{{ t('cloudwarden', 'Delete permanently') }}</NcButton>
 				</template>
 			</div>
-			<NcNoteCard v-if="cipher.deletedDate !== null" type="info">{{ t('cloudwarden', 'Este item está na lixeira.') }}</NcNoteCard>
+			<NcNoteCard v-if="cipher.deletedDate !== null" type="info">{{ t('cloudwarden', 'This item is in the trash.') }}</NcNoteCard>
 			<NcNoteCard v-if="cipher.unavailable" type="warning">{{ cipher.unavailable }}</NcNoteCard>
 			<template v-else>
 				<template v-if="cipher.login">
-					<CopyRow :label="t('cloudwarden', 'Usuário')" :value="cipher.login.username" />
-					<CopyRow :label="t('cloudwarden', 'Senha')" :value="cipher.login.password" secret />
+					<CopyRow :label="t('cloudwarden', 'Username')" :value="cipher.login.username" />
+					<CopyRow :label="t('cloudwarden', 'Password')" :value="cipher.login.password" secret />
 					<TotpRow v-if="cipher.login.totp" :secret="cipher.login.totp" />
-					<CopyRow v-for="(u, i) in cipher.login.uris" :key="i" :label="t('cloudwarden', 'Endereço')" :value="u" />
+					<CopyRow v-for="(u, i) in cipher.login.uris" :key="i" :label="t('cloudwarden', 'Address')" :value="u" />
 				</template>
 				<template v-if="cipher.card">
-					<CopyRow :label="t('cloudwarden', 'Titular')" :value="cipher.card.cardholderName" />
-					<CopyRow :label="t('cloudwarden', 'Bandeira')" :value="cipher.card.brand" />
-					<CopyRow :label="t('cloudwarden', 'Número')" :value="cipher.card.number" secret />
-					<CopyRow :label="t('cloudwarden', 'Validade')" :value="[cipher.card.expMonth, cipher.card.expYear].filter(Boolean).join('/')" />
-					<CopyRow :label="t('cloudwarden', 'Código de segurança')" :value="cipher.card.code" secret />
+					<CopyRow :label="t('cloudwarden', 'Cardholder')" :value="cipher.card.cardholderName" />
+					<CopyRow :label="t('cloudwarden', 'Brand')" :value="cipher.card.brand" />
+					<CopyRow :label="t('cloudwarden', 'Number')" :value="cipher.card.number" secret />
+					<CopyRow :label="t('cloudwarden', 'Expiration')" :value="[cipher.card.expMonth, cipher.card.expYear].filter(Boolean).join('/')" />
+					<CopyRow :label="t('cloudwarden', 'Security code')" :value="cipher.card.code" secret />
 				</template>
 				<template v-if="cipher.sshKey">
-					<CopyRow :label="t('cloudwarden', 'Chave pública')" :value="cipher.sshKey.publicKey" />
-					<CopyRow :label="t('cloudwarden', 'Impressão digital')" :value="cipher.sshKey.keyFingerprint" />
-					<CopyRow :label="t('cloudwarden', 'Chave privada')" :value="cipher.sshKey.privateKey" secret />
+					<CopyRow :label="t('cloudwarden', 'Public key')" :value="cipher.sshKey.publicKey" />
+					<CopyRow :label="t('cloudwarden', 'Fingerprint')" :value="cipher.sshKey.keyFingerprint" />
+					<CopyRow :label="t('cloudwarden', 'Private key')" :value="cipher.sshKey.privateKey" secret />
 				</template>
 				<template v-if="cipher.identity">
 					<CopyRow v-for="[k, v] in identityRows" :key="k" :label="identityLabels[k] ?? k" :value="v" />
 				</template>
 				<CopyRow v-for="(f, i) in cipher.fields" :key="'f' + i" :label="f.name" :value="f.value" :secret="f.hidden" />
 				<section v-if="cipher.attachments?.length || canAttach" class="attachments" :aria-labelledby="'att-' + cipher.id">
-					<h3 :id="'att-' + cipher.id">{{ t('cloudwarden', 'Anexos') }}</h3>
+					<h3 :id="'att-' + cipher.id">{{ t('cloudwarden', 'Attachments') }}</h3>
 					<ul v-if="cipher.attachments?.length" class="attachments__list">
 						<li v-for="a in cipher.attachments" :key="a.id" class="attachments__item">
 							<span class="attachments__name">{{ a.name }}</span>
 							<span class="attachments__size">{{ a.sizeName }}</span>
-							<NcButton variant="secondary" :disabled="busy" :aria-label="t('cloudwarden', 'Baixar {nome}', { nome: a.name })" @click="$emit('download', a)">{{ t('cloudwarden', 'Baixar') }}</NcButton>
-							<NcButton v-if="canAttach" variant="tertiary" :disabled="busy" :aria-label="t('cloudwarden', 'Remover anexo {nome}', { nome: a.name })" @click="$emit('removeAttachment', a)">{{ t('cloudwarden', 'Remover') }}</NcButton>
+							<NcButton variant="secondary" :disabled="busy" :aria-label="t('cloudwarden', 'Download {nome}', { nome: a.name })" @click="$emit('download', a)">{{ t('cloudwarden', 'Download') }}</NcButton>
+							<NcButton v-if="canAttach" variant="tertiary" :disabled="busy" :aria-label="t('cloudwarden', 'Remove attachment {nome}', { nome: a.name })" @click="$emit('removeAttachment', a)">{{ t('cloudwarden', 'Remove') }}</NcButton>
 						</li>
 					</ul>
 					<template v-if="canAttach">
-						<input ref="fileInput" type="file" hidden :aria-label="t('cloudwarden', 'Escolher arquivo para anexar')" @change="onFile">
-						<NcButton variant="secondary" :disabled="busy" @click="fileInput?.click()">{{ t('cloudwarden', 'Adicionar anexo') }}</NcButton>
+						<input ref="fileInput" type="file" hidden :aria-label="t('cloudwarden', 'Choose a file to attach')" @change="onFile">
+						<NcButton variant="secondary" :disabled="busy" @click="fileInput?.click()">{{ t('cloudwarden', 'Add attachment') }}</NcButton>
 					</template>
 				</section>
-				<CopyRow :label="t('cloudwarden', 'Notas')" :value="cipher.notes" />
+				<CopyRow :label="t('cloudwarden', 'Notes')" :value="cipher.notes" />
 			</template>
 		</template>
 	</div>
@@ -88,10 +88,10 @@ import type { DecryptedAttachment, DecryptedCipher } from '../crypto/cipher'
 const props = defineProps<{ cipher: DecryptedCipher; busy?: boolean }>()
 const emit = defineEmits<{ edit: []; favorite: []; trash: []; restore: []; delete: []; download: [a: DecryptedAttachment]; removeAttachment: [a: DecryptedAttachment]; addAttachment: [file: File] }>()
 const identityLabels: Record<string, string> = {
-	title: t('cloudwarden', 'Tratamento'), firstName: t('cloudwarden', 'Nome'), middleName: t('cloudwarden', 'Nome do meio'), lastName: t('cloudwarden', 'Sobrenome'),
-	email: t('cloudwarden', 'E-mail'), phone: t('cloudwarden', 'Telefone'), company: t('cloudwarden', 'Empresa'), username: t('cloudwarden', 'Usuário'),
-	address1: t('cloudwarden', 'Endereço'), address2: t('cloudwarden', 'Complemento'), city: t('cloudwarden', 'Cidade'), state: t('cloudwarden', 'Estado'),
-	postalCode: t('cloudwarden', 'CEP'), country: t('cloudwarden', 'País'),
+	title: t('cloudwarden', 'Title'), firstName: t('cloudwarden', 'Name'), middleName: t('cloudwarden', 'Middle name'), lastName: t('cloudwarden', 'Last name'),
+	email: t('cloudwarden', 'Email'), phone: t('cloudwarden', 'Phone'), company: t('cloudwarden', 'Company'), username: t('cloudwarden', 'Username'),
+	address1: t('cloudwarden', 'Address'), address2: t('cloudwarden', 'Address line 2'), city: t('cloudwarden', 'City'), state: t('cloudwarden', 'State'),
+	postalCode: t('cloudwarden', 'Postal code'), country: t('cloudwarden', 'Country'),
 }
 const session = useSession()
 const password = ref('')

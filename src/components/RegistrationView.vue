@@ -4,21 +4,21 @@
 -->
 <template>
 	<form class="registration" :aria-busy="busy" @submit.prevent="sent ? finish() : start()">
-		<p>{{ t('cloudwarden', 'Seu cofre ainda não foi criado. Use seu e-mail institucional para começar.') }}</p>
-		<NcTextField :model-value="email" :label="t('cloudwarden', 'E-mail')" type="email" readonly />
+		<p>{{ t('cloudwarden', 'Your vault has not been created yet. Use your institutional email to get started.') }}</p>
+		<NcTextField :model-value="email" :label="t('cloudwarden', 'Email')" type="email" readonly />
 		<template v-if="sent">
-			<NcNoteCard type="info">{{ t('cloudwarden', 'Enviamos um link de confirmação ao seu e-mail. Copie o endereço completo do link e cole abaixo, sem abrir a página de cadastro.') }}</NcNoteCard>
-			<NcTextField v-model="link" :label="t('cloudwarden', 'Link de confirmação')" :disabled="busy" autocomplete="off" spellcheck="false" required />
-			<p>{{ t('cloudwarden', 'Escolha uma senha mestra longa e exclusiva, com pelo menos 16 caracteres. Uma frase de cinco palavras aleatórias é uma boa opção. Memorize-a: o administrador não pode recuperar sua senha mestra nem o conteúdo do cofre.') }}</p>
-			<NcPasswordField v-model="password" :label="t('cloudwarden', 'Senha mestra')" autocomplete="new-password" :disabled="busy" required />
-			<NcPasswordField v-model="confirmation" :label="t('cloudwarden', 'Confirme a senha mestra')" autocomplete="new-password" :disabled="busy" required />
+			<NcNoteCard type="info">{{ t('cloudwarden', 'We sent a confirmation link to your email. Copy the entire link address and paste it below without opening the registration page.') }}</NcNoteCard>
+			<NcTextField v-model="link" :label="t('cloudwarden', 'Confirmation link')" :disabled="busy" autocomplete="off" spellcheck="false" required />
+			<p>{{ t('cloudwarden', 'Choose a long, unique master password of at least 16 characters. A phrase of five random words is a good option. Memorize it: the administrator cannot recover your master password or the contents of your vault.') }}</p>
+			<NcPasswordField v-model="password" :label="t('cloudwarden', 'Master password')" autocomplete="new-password" :disabled="busy" required />
+			<NcPasswordField v-model="confirmation" :label="t('cloudwarden', 'Confirm master password')" autocomplete="new-password" :disabled="busy" required />
 		</template>
 		<NcNoteCard v-if="error" type="error" show-alert>{{ error }}</NcNoteCard>
 		<NcButton type="submit" variant="primary" wide :disabled="busy">
 			<template v-if="busy" #icon><NcLoadingIcon :size="20" /></template>
-			{{ sent ? t('cloudwarden', 'Confirmar e criar meu cofre') : t('cloudwarden', 'Criar meu cofre') }}
+			{{ sent ? t('cloudwarden', 'Confirm and create my vault') : t('cloudwarden', 'Create my vault') }}
 		</NcButton>
-		<NcButton v-if="sent" variant="tertiary" wide :disabled="busy" @click="start">{{ t('cloudwarden', 'Reenviar link de confirmação') }}</NcButton>
+		<NcButton v-if="sent" variant="tertiary" wide :disabled="busy" @click="start">{{ t('cloudwarden', 'Resend confirmation link') }}</NcButton>
 	</form>
 </template>
 
@@ -61,7 +61,7 @@ async function start() {
 			link.value = ''
 		}
 	} catch {
-		if (!controller.signal.aborted) error.value = t('cloudwarden', 'Não foi possível enviar o link. Verifique com o administrador ou tente novamente mais tarde.')
+		if (!controller.signal.aborted) error.value = t('cloudwarden', 'Could not send the link. Check with your administrator or try again later.')
 	} finally {
 		busy.value = false
 	}
@@ -72,11 +72,11 @@ async function finish() {
 	error.value = ''
 	const token = verificationToken(link.value, props.email)
 	if (!token) {
-		error.value = t('cloudwarden', 'O link de confirmação não corresponde ao seu e-mail.')
+		error.value = t('cloudwarden', 'The confirmation link does not match your email.')
 		return
 	}
 	if (!validMasterPassword(password.value) || password.value !== confirmation.value) {
-		error.value = t('cloudwarden', 'A senha mestra precisa ter pelo menos 16 caracteres e coincidir com a confirmação.')
+		error.value = t('cloudwarden', 'Your master password must have at least 16 characters and match the confirmation.')
 		return
 	}
 	busy.value = true
@@ -86,7 +86,7 @@ async function finish() {
 		await axios.post(generateUrl('/apps/cloudwarden/provisioning/finish'), { verificationToken: token, ...keys }, { signal: controller.signal })
 		if (!controller.signal.aborted) emit('created', password.value)
 	} catch {
-		if (!controller.signal.aborted) error.value = t('cloudwarden', 'Não foi possível criar o cofre. O link pode ter expirado ou a conta já pode existir. Recarregue a página antes de tentar novamente.')
+		if (!controller.signal.aborted) error.value = t('cloudwarden', 'Could not create the vault. The link may have expired or the account may already exist. Reload the page before trying again.')
 	} finally {
 		password.value = ''
 		confirmation.value = ''

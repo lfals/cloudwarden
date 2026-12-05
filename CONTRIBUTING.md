@@ -36,7 +36,7 @@ Changes that touch the cryptography or the write path should also be exercised a
 
 ## Translations
 
-User-visible strings use `t('cloudwarden', '...')` with the Portuguese text as the source. Add the English text to `scripts/l10n-en.json` and run `npm run l10n`;
+User-visible strings use `t('cloudwarden', '...')` with the **English** text as the source (the default language; any locale without a translation shows English). Add the Portuguese (pt_BR) translation to `scripts/l10n-pt_BR.json` and run `npm run l10n`;
 `npm run l10n:check` fails when a string is missing or unused. To add a language, extend `scripts/gen-l10n.mjs`.
 
 ## Commits and pull requests

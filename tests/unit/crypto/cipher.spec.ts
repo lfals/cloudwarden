@@ -31,7 +31,7 @@ describe('decryptCipher', () => {
 	})
 	it('organização, tipo desconhecido e tipo 7 ficam indisponíveis sem quebrar', async () => {
 		expect((await decryptCipher({ id: 'f', type: 1, organizationId: 'o', name: 'x' }, userKey)).unavailable).toMatch(/organiza/i)
-		for (const type of [0, 6, 7, 8, 99]) expect((await decryptCipher({ id: 'g', type, name: 'x' }, userKey)).unavailable, `tipo ${type}`).toMatch(/não suportado/)
+		for (const type of [0, 6, 7, 8, 99]) expect((await decryptCipher({ id: 'g', type, name: 'x' }, userKey)).unavailable, `tipo ${type}`).toMatch(/is not supported/)
 		expect((await decryptCipher({ id: 'h', type: 1, name: '7.abc' }, userKey)).unavailable).toMatch(/V2|tipo 7/)
 	})
 	describe('itens de organização', () => {
@@ -47,8 +47,8 @@ describe('decryptCipher', () => {
 		})
 		it('a chave do usuário NÃO decifra um item de organização (sem o contexto, fica indisponível)', async () => {
 			const c = await decryptCipher(await orgItem(), userKey)
-			expect(c.unavailable).toMatch(/chave da organização/i); expect(c.name).toBe('(indisponível)'); expect(c.readOnly).toBeUndefined()
-			expect((await decryptCipher(await orgItem({ organizationId: 'outra-org' }), userKey, orgs)).unavailable).toMatch(/chave da organização/i)
+			expect(c.unavailable).toMatch(/organization key/i); expect(c.name).toBe('(unavailable)'); expect(c.readOnly).toBeUndefined()
+			expect((await decryptCipher(await orgItem({ organizationId: 'outra-org' }), userKey, orgs)).unavailable).toMatch(/organization key/i)
 		})
 		it('chave própria do item (cipher.key) vem cifrada com a chave da organização', async () => {
 			const itemRaw = new Uint8Array(64).map((_, i) => 200 - i)

@@ -18,7 +18,7 @@
 - Create, edit, trash, restore and delete items and folders. Fields the app does not edit (custom field types, URI match rules, re-prompt, password history) are preserved.
 - Attachments: upload, download and remove, always encrypted in the browser.
 - Read items and collections of **organizations**, and **SSH keys** (read-only).
-- Interface in English and Portuguese (Brazil). Accessibility checked with axe (WCAG 2.2 AA).
+- Interface in English (default) and Portuguese (Brazil). Accessibility checked with axe (WCAG 2.2 AA).
 
 Not supported yet: accounts using the V2 encryption format (COSE), Duo / YubiKey / WebAuthn two-step login, editing organization items, and
 newer item types (bank account, driver's license, passport).

@@ -68,7 +68,7 @@ describe('itens de organização na sessão', () => {
 		api.token.mockResolvedValue({ Key: encWith(userKey, stretched), PrivateKey: null, access_token: 'tok', refresh_token: 'r', expires_in: 3600 })
 		const s = useSession(); await s.login(EMAIL, PW)
 		expect(s.unlocked).toBe(true)
-		expect(useVault().items.find((i) => i.id === 'o1')!.unavailable).toMatch(/chave da organização/i)
+		expect(useVault().items.find((i) => i.id === 'o1')!.unavailable).toMatch(/organization key/i)
 		expect(useVault().items.find((i) => i.id === 'p1')!.name).toBe('Minha nota')
 	})
 
@@ -81,8 +81,8 @@ describe('itens de organização na sessão', () => {
 	it('escrita em item de organização é recusada antes de qualquer chamada ao servidor', async () => {
 		const s = useSession(); await s.login(EMAIL, PW)
 		const d = { type: 1, name: 'x', notes: '', favorite: false, folderId: null, login: { username: 'u', password: 'p', totp: '', uris: [] }, fields: [] }
-		await expect(s.saveCipher(d as never, 'o1')).rejects.toThrow(/somente leitura/i)
-		await expect(s.trashCipher('o1')).rejects.toThrow(/somente leitura/i)
+		await expect(s.saveCipher(d as never, 'o1')).rejects.toThrow(/read-only/i)
+		await expect(s.trashCipher('o1')).rejects.toThrow(/read-only/i)
 		await expect(s.deleteCipherForever('o1')).rejects.toThrow()
 		for (const f of [api.createCipher, api.updateCipher, api.trashCipher, api.restoreCipher, api.deleteCipher]) expect(f).not.toHaveBeenCalled()
 	})

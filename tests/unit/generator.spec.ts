@@ -42,7 +42,7 @@ describe('generatePassword', () => {
 		for (let i = 0; i < 200; i++) expect(generatePassword({ ...DEFAULT_PASSWORD_OPTIONS, length: 40, avoidAmbiguous: true })).not.toMatch(/[O0lI1|]/)
 	})
 	it('recusa configuração inválida', () => {
-		expect(() => generatePassword({ ...DEFAULT_PASSWORD_OPTIONS, lower: false, upper: false, digits: false, symbols: false })).toThrow(/ao menos um/)
+		expect(() => generatePassword({ ...DEFAULT_PASSWORD_OPTIONS, lower: false, upper: false, digits: false, symbols: false })).toThrow(/at least one/)
 		expect(() => generatePassword({ ...DEFAULT_PASSWORD_OPTIONS, length: 4 })).toThrow(RangeError)
 		expect(() => generatePassword({ ...DEFAULT_PASSWORD_OPTIONS, length: 500 })).toThrow(RangeError)
 	})
