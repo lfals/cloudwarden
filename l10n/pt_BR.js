@@ -1,7 +1,6 @@
 OC.L10N.register(
 	"cloudwarden",
 	{
-		"Cloudwarden": "Cloudwarden",
 		"Para criar um cofre novo, solicite ao administrador um e-mail institucional válido e gerenciado. Se você já tem um cofre, entre normalmente.": "Para criar um cofre novo, solicite ao administrador um e-mail institucional válido e gerenciado. Se você já tem um cofre, entre normalmente.",
 		"Não foi possível verificar se você já tem um cofre. Se tiver, entre normalmente; para criar um novo, recarregue a página ou procure o administrador.": "Não foi possível verificar se você já tem um cofre. Se tiver, entre normalmente; para criar um novo, recarregue a página ou procure o administrador.",
 		"Informe sua senha mestra para desbloquear.": "Informe sua senha mestra para desbloquear.",
@@ -17,6 +16,7 @@ OC.L10N.register(
 		"Verificar": "Verificar",
 		"Desbloquear": "Desbloquear",
 		"Voltar": "Voltar",
+		"Cloudwarden": "Cloudwarden",
 		"Informe o código de 6 dígitos do seu app autenticador.": "Informe o código de 6 dígitos do seu app autenticador.",
 		"Enviamos um código de 6 dígitos para o seu e-mail. Informe-o abaixo.": "Enviamos um código de 6 dígitos para o seu e-mail. Informe-o abaixo.",
 		"Enviamos um novo código para {email}. Informe-o abaixo.": "Enviamos um novo código para {email}. Informe-o abaixo.",
@@ -29,6 +29,10 @@ OC.L10N.register(
 		"Não foi possível entrar. Tente novamente.": "Não foi possível entrar. Tente novamente.",
 		"Não foi possível enviar o código. Tente novamente.": "Não foi possível enviar o código. Tente novamente.",
 		"Cliente de cofre compatível com Vaultwarden. Não afiliado à Bitwarden Inc. A criptografia acontece no navegador: o Nextcloud repassa os dados do cofre já cifrados e as credenciais de autenticação, mas nunca vê a senha mestra nem a chave.": "Cliente de cofre compatível com Vaultwarden. Não afiliado à Bitwarden Inc. A criptografia acontece no navegador: o Nextcloud repassa os dados do cofre já cifrados e as credenciais de autenticação, mas nunca vê a senha mestra nem a chave.",
+		"Nome de exibição do aplicativo": "Nome de exibição do aplicativo",
+		"Até 80 caracteres. Deixe em branco para restaurar o nome original.": "Até 80 caracteres. Deixe em branco para restaurar o nome original.",
+		"Não foi possível salvar o nome. Use até 80 caracteres de texto simples, sem controles ou marcação.": "Não foi possível salvar o nome. Use até 80 caracteres de texto simples, sem controles ou marcação.",
+		"Salvar nome de exibição": "Salvar nome de exibição",
 		"URL do servidor Vaultwarden": "URL do servidor Vaultwarden",
 		"O modo debug do Nextcloud está ligado: endereços http:// são aceitos. Em produção, use sempre HTTPS.": "O modo debug do Nextcloud está ligado: endereços http:// são aceitos. Em produção, use sempre HTTPS.",
 		"A URL salva não é válida no modo atual (por exemplo, http:// com o debug desligado). O cofre fica indisponível até você salvar uma URL HTTPS.": "A URL salva não é válida no modo atual (por exemplo, http:// com o debug desligado). O cofre fica indisponível até você salvar uma URL HTTPS.",

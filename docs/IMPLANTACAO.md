@@ -242,3 +242,17 @@ contas existentes, inclusive pelos clientes oficiais.
   primeiro acesso, retorno de uma conta existente, 2FA, e-mail divergente,
   conta desativada, expiração, repetição e migração. Não ative com discovery
   ou callback não testados.
+
+## Nome de exibição personalizado
+
+Nas configurações administrativas do Cloudwarden, informe o **Nome de exibição
+do aplicativo** e salve. A opção vale para a instância inteira; menu principal,
+título da aba, tela de desbloqueio/criação de conta, título acessível do cofre e
+seção administrativa usam o mesmo valor após recarregar a página. O nome aceita
+até 80 caracteres Unicode de texto simples. Deixe o campo vazio para voltar a
+Cloudwarden.
+
+O identificador técnico `cloudwarden`, a URL, o ícone, as permissões, as
+integrações, os identificadores de tradução e o nome do pacote na loja de apps
+não mudam. A configuração fica em `display_name` (appconfig). Não edite o
+`info.xml` nem o core do Nextcloud para renomear uma instalação.
