@@ -4,22 +4,36 @@
 // state da página; o provedor de identidade e a troca do código não fazem parte do ambiente de teste.
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { ACCOUNTS, fillCredentials } from './helpers'
+import { ACCOUNTS, fillCredentials, password } from './helpers'
 
 const APP = '/index.php/apps/cloudwarden/'
 const VAULT = 'https://vault.example.test'
 const SSO_EMAIL = 'admin@exemplo.com'
 
-async function openInSsoMode(page: Page, hash = ''): Promise<void> {
+async function openInSsoMode(page: Page, hash = '', email = SSO_EMAIL): Promise<void> {
 	await page.route(`**${APP}`, async (route) => {
 		const response = await route.fetch()
-		const value = Buffer.from(JSON.stringify({ email: SSO_EMAIL, mode: 'sso', vaultUrl: VAULT })).toString('base64')
+		const value = Buffer.from(JSON.stringify({ email, mode: 'sso', vaultUrl: VAULT })).toString('base64')
 		const pattern = /(id="initial-state-cloudwarden-login"[^>]*value=")[^"]*"/
 		const original = await response.text()
 		expect(original, 'initial state "login" não encontrado na página').toMatch(pattern)
 		await route.fulfill({ response, body: original.replace(pattern, `$1${value}"`) })
 	})
 	await page.goto(APP + hash)
+}
+
+/** Simula a volta do provedor: transação pendente no sessionStorage e código no fragmento. */
+async function returnFromSso(page: Page, email: string, token: Record<string, unknown>): Promise<void> {
+	const state = 'cw1-' + 'a'.repeat(43)
+	await page.addInitScript(({ state, email, vaultUrl }) => {
+		if (!location.hash.startsWith('#cloudwarden-sso?')) return
+		sessionStorage.setItem('cloudwarden.sso.pending', JSON.stringify({ state, email, vaultUrl, verifier: 'b'.repeat(43), expires: Date.now() + 60_000 }))
+	}, { state, email, vaultUrl: VAULT })
+	await page.route('**/proxy/identity/connect/token', (route) => route.fulfill({ json: token }))
+	await page.route('**/proxy/api/accounts/profile', (route) => route.fulfill({ json: { email, emailVerified: true } }))
+	const query = new URLSearchParams({ state, code: 'codigo', iss: VAULT, scope: 'api offline_access' })
+	await page.goto('about:blank')
+	await openInSsoMode(page, `#cloudwarden-sso?${query}`, email)
 }
 
 const ssoButton = (page: Page) => page.getByRole('button', { name: 'Usar autenticação única' })
@@ -59,25 +73,57 @@ test.describe('login com SSO ativado', () => {
 		await expect(ssoButton(page)).toBeVisible()
 	})
 
-	test('durante o retorno do SSO o formulário convencional some, e Voltar o traz de volta', async ({ page }) => {
-		const state = 'cw1-' + 'a'.repeat(43)
-		await page.addInitScript(({ state, email, vaultUrl }) => {
-			if (!location.hash.startsWith('#cloudwarden-sso?')) return
-			sessionStorage.setItem('cloudwarden.sso.pending', JSON.stringify({ state, email, vaultUrl, verifier: 'b'.repeat(43), expires: Date.now() + 60_000 }))
-		}, { state, email: SSO_EMAIL, vaultUrl: VAULT })
-		await page.route('**/proxy/identity/connect/token', (route) => route.fulfill({ json: { access_token: 'a.b.c', UserDecryptionOptions: { HasMasterPassword: true } } }))
-		await page.route('**/proxy/api/accounts/profile', (route) => route.fulfill({ json: { email: SSO_EMAIL, emailVerified: true } }))
-		const query = new URLSearchParams({ state, code: 'codigo', iss: VAULT, scope: 'api offline_access' })
-		await openInSsoMode(page, `#cloudwarden-sso?${query}`)
+	test('durante o retorno do SSO o formulário convencional some, e Voltar o traz de volta com o foco', async ({ page }) => {
+		await returnFromSso(page, SSO_EMAIL, { access_token: 'a.b.c', UserDecryptionOptions: { HasMasterPassword: true } })
 		// O formulário convencional continua montado, mas oculto: só o e-mail (fixo) do SSO aparece.
 		const emails = page.getByLabel('E-mail', { exact: true }).filter({ visible: true })
 		await expect(emails).toHaveCount(1)
 		await expect(emails).toHaveValue(SSO_EMAIL)
 		await expect(emails).not.toBeEditable()
-		await expect(page.getByRole('button', { name: 'Desbloquear', exact: true })).toHaveCount(1)
+		await expect(page.getByLabel('Senha mestra').filter({ visible: true })).toBeFocused()
 		await expect(ssoButton(page)).toHaveCount(0)
 		await page.getByRole('button', { name: 'Voltar' }).click()
 		await expect(emails).toBeEditable()
 		await expect(ssoButton(page)).toBeVisible()
+		await expect(page.getByLabel('Senha mestra').filter({ visible: true })).toBeFocused()
+	})
+
+	test('depois de desbloquear pelo SSO e bloquear, as duas opções voltam', async ({ page }) => {
+		const email = ACCOUNTS.pbkdf2.email
+		// Um login real fornece a resposta de token (chaves e KDF) que o retorno simulado do SSO devolve.
+		await openInSsoMode(page)
+		const real = page.waitForResponse((r) => r.url().endsWith('/proxy/identity/connect/token') && r.ok())
+		await fillCredentials(page, email)
+		const token = await (await real).json() as Record<string, unknown>
+		await expect(page.getByRole('button', { name: 'Bloquear', exact: true })).toBeVisible({ timeout: 60_000 })
+
+		await returnFromSso(page, email, { ...token, UserDecryptionOptions: { HasMasterPassword: true } })
+		await page.getByLabel('Senha mestra').filter({ visible: true }).fill(password())
+		await page.getByRole('button', { name: 'Desbloquear', exact: true }).click()
+		await page.getByRole('button', { name: 'Bloquear', exact: true }).click({ timeout: 60_000 })
+		await expect(page.getByLabel('E-mail', { exact: true })).toBeEditable()
+		await expect(page.getByLabel('Senha mestra')).toBeVisible()
+		await expect(ssoButton(page)).toBeVisible()
+	})
+
+	test('ir para o SSO apaga a senha digitada e trava o login convencional', async ({ page }) => {
+		// 204: o navegador fica na página, como enquanto o provedor ainda não respondeu.
+		await page.route(`${VAULT}/**`, (route) => route.fulfill({ status: 204 }))
+		await openInSsoMode(page)
+		await page.getByLabel('Senha mestra').fill('digitada-antes')
+		await ssoButton(page).click()
+		await expect(page.getByLabel('Senha mestra')).toHaveValue('')
+		await expect(page.getByRole('button', { name: 'Desbloquear', exact: true })).toBeDisabled()
+	})
+
+	test('enviar o login convencional limpa o erro antigo do SSO', async ({ page }) => {
+		await openInSsoMode(page, '#cloudwarden-sso?code=x&state=y')
+		const stale = page.getByText('A sessão SSO expirou. Inicie novamente.')
+		await expect(stale).toBeVisible()
+		await page.getByLabel('E-mail', { exact: true }).fill(ACCOUNTS.pbkdf2.email)
+		await page.getByLabel('Senha mestra').fill('senha-errada')
+		await page.getByRole('button', { name: 'Desbloquear', exact: true }).click()
+		await expect(page.getByText('E-mail ou senha mestra incorretos.')).toBeVisible({ timeout: 60_000 })
+		await expect(stale).toHaveCount(0)
 	})
 })

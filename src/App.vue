@@ -60,7 +60,7 @@
 							<NcButton v-if="method === 1 && providers.includes(0)" wide variant="secondary" :disabled="busy" @click="useAuthenticator">{{ t('cloudwarden', 'Use the authenticator app') }}</NcButton>
 						</template>
 						<NcNoteCard v-if="error" type="error" show-alert>{{ error }}</NcNoteCard>
-						<NcButton type="submit" variant="primary" wide :disabled="busy">
+						<NcButton type="submit" variant="primary" wide :disabled="busy || ssoRedirecting">
 							<template v-if="busy" #icon>
 								<NcLoadingIcon :size="20" />
 							</template>
@@ -70,11 +70,13 @@
 					</form>
 					<!-- SSO é uma alternativa ao login convencional, não um substituto: o e-mail dele é sempre o do Nextcloud. -->
 					<SsoLogin v-if="mode === 'sso' && initial.vaultUrl"
+						ref="sso"
 						v-show="!needsCode"
 						:email="initial.email"
 						:vault-url="initial.vaultUrl"
 						:disabled="busy"
-						@active="ssoActive = $event" />
+						@active="ssoActive = $event"
+						@redirecting="leaveForSso" />
 				</div>
 			</div>
 		</NcAppContent>
@@ -118,6 +120,8 @@ const rememberEmail = ref(rememberedEmail !== null)
 const password = ref('')
 const busy = ref(false)
 const ssoActive = ref(false)
+const ssoRedirecting = ref(false)
+const sso = ref<{ clearError: () => void } | null>(null)
 const error = ref('')
 const hasError = computed(() => error.value !== '')
 const code = ref('')
@@ -145,6 +149,22 @@ function focusLogin() {
 }
 
 onMounted(focusLogin)
+
+/** Indo para o provedor: a senha digitada no formulário convencional não fica para trás. */
+function leaveForSso(value: boolean) {
+	ssoRedirecting.value = value
+	if (value) {
+		password.value = ''
+		error.value = ''
+	}
+}
+
+// Voltar do passo do SSO devolve o foco ao formulário convencional, já visível.
+watch(ssoActive, async (value) => {
+	if (value) return
+	await nextTick()
+	focusLogin()
+})
 
 /** Só chamada depois de um login bem-sucedido: grava o e-mail se a opção está marcada, senão apaga o valor antigo. */
 function persistEmail() {
@@ -183,6 +203,8 @@ async function created(masterPassword: string) {
 }
 
 async function submit() {
+	if (ssoRedirecting.value) return // Enter no campo enviaria o formulário mesmo com o botão desabilitado
+	sso.value?.clearError()
 	let normalized: string | undefined
 	if (needsCode.value) {
 		normalized = code.value.replace(/\s+/g, '') // aceita "123 456", como os apps autenticadores exibem

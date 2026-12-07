@@ -241,7 +241,7 @@ OC.L10N.register(
 		"Use single sign-on": "Usar autenticação única",
 		"The SSO session expired. Start again.": "A sessão SSO expirou. Inicie novamente.",
 		"The authenticated account does not match the institutional email.": "A conta autenticada não corresponde ao e-mail institucional.",
-		"This SSO second factor is not supported yet. Use the official web vault.": "Este segundo fator SSO ainda não é suportado. Use o cofre web oficial.",
+		"This second factor does not work with single sign-on yet. Try your email and master password.": "Este segundo fator ainda não funciona com a autenticação única. Tente com e-mail e senha mestra.",
 		"Could not authenticate with SSO. Check the configuration or try again.": "Não foi possível autenticar via SSO. Verifique a configuração ou tente novamente.",
 		"Your vault was created. Use single sign-on again to unlock it.": "O cofre foi criado. Use a autenticação única novamente para desbloqueá-lo.",
 		"Could not create the vault. Start SSO again.": "Não foi possível criar o cofre. Inicie novamente o SSO.",

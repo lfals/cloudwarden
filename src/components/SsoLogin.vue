@@ -11,12 +11,12 @@
 		<NcTextField v-else :model-value="email" :label="t('cloudwarden', 'Email')" type="email" readonly />
 		<template v-if="phase === 'totp'">
 			<p>{{ t('cloudwarden', 'Enter the 6-digit code from your authenticator app.') }}</p>
-			<NcTextField v-model="totp" :label="t('cloudwarden', 'Verification code')" autocomplete="one-time-code" inputmode="numeric" :disabled="busy" required />
+			<NcTextField ref="totpField" v-model="totp" :label="t('cloudwarden', 'Verification code')" autocomplete="one-time-code" inputmode="numeric" :disabled="busy" required />
 		</template>
 		<template v-if="phase === 'create' || phase === 'unlock'">
 			<p v-if="phase === 'create'">{{ t('cloudwarden', 'Choose a long, unique master password of at least 16 characters. A phrase of five random words is a good option. Memorize it: the administrator cannot recover your master password or the contents of your vault.') }}</p>
 			<p v-else>{{ t('cloudwarden', 'Enter your master password to unlock.') }}</p>
-			<NcPasswordField v-model="password" :label="t('cloudwarden', 'Master password')" :autocomplete="phase === 'create' ? 'new-password' : 'current-password'" :disabled="busy" required />
+			<NcPasswordField ref="passwordField" v-model="password" :label="t('cloudwarden', 'Master password')" :autocomplete="phase === 'create' ? 'new-password' : 'current-password'" :disabled="busy" required />
 			<NcPasswordField v-if="phase === 'create'" v-model="confirmation" :label="t('cloudwarden', 'Confirm master password')" autocomplete="new-password" :disabled="busy" required />
 		</template>
 		<NcNoteCard v-if="error && active" type="error" show-alert>{{ error }}</NcNoteCard>
@@ -29,7 +29,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { t } from '@nextcloud/l10n'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
@@ -45,14 +45,15 @@ import { normalizeEmail } from '../crypto/kdf'
 import { useSession } from '../stores/session'
 
 const props = defineProps<{ email: string; vaultUrl: string; disabled?: boolean }>()
-const emit = defineEmits<{ active: [value: boolean] }>()
+const emit = defineEmits<{ active: [value: boolean]; redirecting: [value: boolean] }>()
 const session = useSession()
 const phase = ref<'start' | 'totp' | 'create' | 'unlock'>('start')
 const busy = ref(false)
 // Back from the identity provider, while the code is still being exchanged (phase is still 'start').
 const returning = ref(false)
 const active = computed(() => returning.value || phase.value !== 'start')
-watch(active, (value) => emit('active', value))
+// Immediate: a new instance (after the vault is locked) must reset what the parent remembers from the previous one.
+watch(active, (value) => emit('active', value), { immediate: true })
 const error = ref('')
 const password = ref('')
 const confirmation = ref('')
@@ -62,6 +63,28 @@ let response: Record<string, unknown> | null = null
 let timer: ReturnType<typeof setTimeout> | undefined
 let generation = 0
 let controller = new AbortController()
+const totpField = ref<{ focus?: () => void } | null>(null)
+const passwordField = ref<{ focus?: () => void } | null>(null)
+
+// Once SSO owns the card, put the focus on the field of the current step (after it is enabled again).
+watch([phase, busy], async () => {
+	if (busy.value || phase.value === 'start') return
+	await nextTick()
+	;(phase.value === 'totp' ? totpField : passwordField).value?.focus?.()
+})
+
+/** The conventional form was submitted: an old SSO error no longer applies. */
+function clearError() {
+	error.value = ''
+}
+defineExpose({ clearError })
+
+/** Back button of the browser restoring the page from its cache: the redirect is over. */
+function restored(event: PageTransitionEvent) {
+	if (!event.persisted) return
+	busy.value = false
+	emit('redirecting', false)
+}
 
 function reset() {
 	generation++
@@ -128,7 +151,7 @@ async function exchange() {
 		} else {
 			reset()
 			error.value = e instanceof TwoFactorRequiredError
-				? t('cloudwarden', 'This SSO second factor is not supported yet. Use the official web vault.')
+				? t('cloudwarden', 'This second factor does not work with single sign-on yet. Try your email and master password.')
 				: t('cloudwarden', 'Could not authenticate with SSO. Check the configuration or try again.')
 		}
 	} finally {
@@ -150,14 +173,17 @@ async function submit() {
 	error.value = ''
 	busy.value = true
 	if (phase.value === 'start') {
+		// Both forms stay locked until the browser leaves the page, so the two sign-ins never race.
+		emit('redirecting', true)
 		try {
 			const url = await beginSso(props.vaultUrl, props.email)
 			if (gen === generation) location.assign(url)
 			else clearSsoAttempt()
 		} catch {
-			if (gen === generation) error.value = t('cloudwarden', 'Could not authenticate with SSO. Check the configuration or try again.')
-		} finally {
-			if (gen === generation) busy.value = false
+			if (gen !== generation) return
+			error.value = t('cloudwarden', 'Could not authenticate with SSO. Check the configuration or try again.')
+			busy.value = false
+			emit('redirecting', false)
 		}
 		return
 	}
@@ -201,6 +227,7 @@ async function submit() {
 }
 
 onMounted(() => {
+	window.addEventListener('pageshow', restored)
 	try {
 		callback = consumeSsoCallback(props.vaultUrl, props.email)
 		if (callback) {
@@ -214,6 +241,7 @@ onMounted(() => {
 	}
 })
 onBeforeUnmount(() => {
+	window.removeEventListener('pageshow', restored)
 	generation++
 	controller.abort()
 	clearTimeout(timer)
@@ -227,8 +255,9 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-/* The card gap above is half the form gap below: even out "or". */
-/* The form gap already spaces the card; its own margin would leave a hole above "or". */
+/* The note's own margin would leave a hole above "or". */
 form > .sso-note { margin: 0; }
-.sso-divider { margin-top: 8px; text-align: center; color: var(--color-text-maxcontrast); }
+/* The card gap above the form is half the form gap: even out whatever comes first. */
+form > .sso-note:first-child, .sso-divider:first-child { margin-top: 8px; }
+.sso-divider { text-align: center; color: var(--color-text-maxcontrast); }
 </style>
