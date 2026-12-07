@@ -272,6 +272,10 @@
 		"Attachment with encryption type {type} is not supported": "Anexo com criptografia tipo {type} não é suportado",
 		"Length must be between {min} and {max}": "O tamanho deve estar entre {min} e {max}",
 		"Use between {min} and {max} words": "Use entre {min} e {max} palavras",
+		"Application display name": "Nome de exibição do aplicativo",
+		"Up to 80 characters. Leave blank to restore the original name.": "Até 80 caracteres. Deixe em branco para restaurar o nome original.",
+		"Could not save the name. Use up to 80 plain-text characters, without control characters or markup.": "Não foi possível salvar o nome. Use até 80 caracteres de texto simples, sem controles ou marcação.",
+		"Save display name": "Salvar nome de exibição",
 		"_Expires in %n second_::_Expires in %n seconds_": [
 			"Expira em %n segundo",
 			"Expira em %n segundos"

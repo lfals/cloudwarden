@@ -3,7 +3,18 @@
   SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 <template>
-	<NcSettingsSection :name="t('cloudwarden', 'Cloudwarden')" :description="t('cloudwarden', 'Vault client compatible with Vaultwarden. Not affiliated with Bitwarden Inc. Encryption happens in the browser: Nextcloud relays the already-encrypted vault data and the authentication credentials, but never sees the master password or the key.')">
+	<NcSettingsSection :name="appName" :description="t('cloudwarden', 'Vault client compatible with Vaultwarden. Not affiliated with Bitwarden Inc. Encryption happens in the browser: Nextcloud relays the already-encrypted vault data and the authentication credentials, but never sees the master password or the key.')">
+		<form class="cloudwarden-admin branding-settings" @submit.prevent="saveDisplayName">
+			<NcTextField v-model="displayName"
+				:label="t('cloudwarden', 'Application display name')"
+				:placeholder="t('cloudwarden', 'Cloudwarden')"
+				:helper-text="t('cloudwarden', 'Up to 80 characters. Leave blank to restore the original name.')"
+				:disabled="brandingBusy" :error="brandingError === 'invalid'" />
+			<NcNoteCard v-if="brandingError === 'invalid'" type="error" show-alert>{{ t('cloudwarden', 'Could not save the name. Use up to 80 plain-text characters, without control characters or markup.') }}</NcNoteCard>
+			<NcNoteCard v-if="brandingError === 'failed'" type="error" show-alert>{{ t('cloudwarden', 'Could not save.') }}</NcNoteCard>
+			<NcButton type="submit" variant="primary" :disabled="brandingBusy">{{ t('cloudwarden', 'Save display name') }}</NcButton>
+		</form>
+
 		<form class="cloudwarden-admin" novalidate @submit.prevent="save">
 			<NcTextField
 				v-model="url"
@@ -57,7 +68,30 @@ import NcTextField from '@nextcloud/vue/components/NcTextField'
 import type { AuthenticationMode } from '../api/ssoFlow'
 import { confirmPassword, PasswordConfirmationCancelled } from './confirmPassword'
 
-const initial = loadState<{ serverUrl: string; debug: boolean; valid: boolean; authenticationMode?: AuthenticationMode; provisioningConfigured?: boolean; ssoConfigured?: boolean }>('cloudwarden', 'admin', { serverUrl: '', debug: false, valid: true })
+const initial = loadState<{ serverUrl: string; displayName?: string; appName?: string; debug: boolean; valid: boolean; authenticationMode?: AuthenticationMode; provisioningConfigured?: boolean; ssoConfigured?: boolean }>('cloudwarden', 'admin', { serverUrl: '', debug: false, valid: true })
+const appName = initial.appName ?? t('cloudwarden', 'Cloudwarden')
+const displayName = ref(initial.displayName ?? '')
+const brandingBusy = ref(false)
+const brandingError = ref<'' | 'invalid' | 'failed'>('')
+
+async function saveDisplayName() {
+	if (brandingBusy.value) return
+	brandingBusy.value = true
+	brandingError.value = ''
+	try {
+		await confirmPassword()
+		await axios.post(generateUrl('/apps/cloudwarden/settings/display-name'), { name: displayName.value })
+		// Reload the core menu and admin section along with the app title.
+		window.location.reload()
+	} catch (e) {
+		if (e instanceof PasswordConfirmationCancelled) return
+		// Only a 400 means the name was rejected; anything else must not blame the input.
+		brandingError.value = (e as { response?: { status?: number } } | null)?.response?.status === 400 ? 'invalid' : 'failed'
+	} finally {
+		brandingBusy.value = false
+	}
+}
+
 const url = ref(initial.serverUrl)
 const authMode = ref<AuthenticationMode>(initial.authenticationMode ?? 'password')
 const ssoConfigured = ref(initial.ssoConfigured ?? false)
@@ -118,5 +152,8 @@ async function save() {
 
 <style scoped>
 .provisioning-settings { margin-top: 24px; }
+.branding-settings { margin-bottom: 24px; }
+/* A custom display name may have no spaces. */
+:deep(.settings-section__name) { overflow-wrap: anywhere; min-width: 0; }
 .cloudwarden-admin { display: flex; flex-direction: column; gap: 12px; max-width: 520px; }
 </style>

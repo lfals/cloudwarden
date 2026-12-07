@@ -5,10 +5,10 @@
 <template>
 	<NcContent app-name="cloudwarden" :class="{ 'cloudwarden-locked': !session.unlocked }">
 		<NcAppContent>
-			<VaultView v-if="session.unlocked" @lock="lock" />
+			<VaultView v-if="session.unlocked" :display-name="displayName" @lock="lock" />
 			<div v-else class="cloudwarden-page">
 				<div class="cloudwarden">
-					<h1>{{ t('cloudwarden', 'Cloudwarden') }}</h1>
+					<h1>{{ displayName }}</h1>
 
 					<SsoLogin v-if="mode === 'sso' && initial.vaultUrl" :email="email" :vault-url="initial.vaultUrl" />
 					<RegistrationView v-else-if="mode === 'create'" :email="email" @created="created" />
@@ -99,6 +99,7 @@ import { clearRememberedEmail, getRememberedEmail, pickInitialEmail, setRemember
 import { normalizeEmail } from './crypto/kdf'
 
 const session = useSession()
+const displayName = loadState<string>('cloudwarden', 'displayName', t('cloudwarden', 'Cloudwarden'))
 // Contas gerenciadas (cadastro integrado/SSO) usam o e-mail institucional e não o lembrado neste dispositivo.
 const initial = loadState<{ email: string; mode?: 'create' | 'login' | 'missing_email' | 'unavailable' | 'sso'; vaultUrl?: string }>('cloudwarden', 'login', { email: '' })
 const mode = ref(initial.mode)
@@ -319,6 +320,7 @@ async function lock() {
 }
 
 .cloudwarden h1 {
+	overflow-wrap: anywhere; /* a custom display name may have no spaces */
 	margin: 0;
 	font-size: 28px;
 	font-weight: 600;

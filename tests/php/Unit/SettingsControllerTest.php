@@ -7,6 +7,8 @@ declare(strict_types=1);
 namespace OCA\Cloudwarden\Tests\Unit;
 
 use OCA\Cloudwarden\Controller\SettingsController;
+use OCA\Cloudwarden\Service\DisplayName;
+use OCP\IL10N;
 use OCA\Cloudwarden\Service\ProxyPolicy;
 use OCP\IAppConfig;
 use OCP\IConfig;
@@ -36,7 +38,7 @@ final class SettingsControllerTest extends TestCase {
 		$config->method('getSystemValueBool')->willReturnCallback(fn () => $this->debug);
 		$l = $this->createMock(\OCP\IL10N::class);
 		$l->method('t')->willReturnArgument(0);
-		return new SettingsController($this->createMock(IRequest::class), $this->appConfig, $config, new ProxyPolicy(), $this->logger, $session, $l);
+		return new SettingsController($this->createMock(IRequest::class), $this->appConfig, $config, new ProxyPolicy(), $this->logger, $session, $l, new DisplayName($this->appConfig, $l));
 	}
 
 	public function testSavesNormalizedHttpsUrl(): void {
@@ -112,4 +114,32 @@ final class SettingsControllerTest extends TestCase {
 		$this->assertNotContains('OCP\\AppFramework\\Http\\Attribute\\PublicPage', $names);
 		$this->assertNotContains('OCP\\AppFramework\\Http\\Attribute\\NoCSRFRequired', $names); // CSRF sempre ativo
 	}
+	public function testSavesCustomNameAsPlainText(): void {
+		$c = $this->controller();
+		$this->appConfig->expects($this->once())->method('setValueString')->with('cloudwarden', 'display_name', 'Cofre de senhas & chaves');
+		$this->assertSame(['displayName' => 'Cofre de senhas & chaves'], $c->setDisplayName('  Cofre de senhas & chaves  ')->getData());
+	}
+
+	public function testClearsCustomName(): void {
+		$c = $this->controller();
+		$this->appConfig->expects($this->once())->method('deleteKey')->with('cloudwarden', 'display_name');
+		$this->assertSame(['displayName' => ''], $c->setDisplayName('   ')->getData());
+	}
+
+	public function testInvalidCustomNameNeverChangesConfiguration(): void {
+		$c = $this->controller();
+		$this->appConfig->expects($this->never())->method('setValueString');
+		$this->appConfig->expects($this->never())->method('deleteKey');
+		$this->assertSame(400, $c->setDisplayName('<script>')->getStatus());
+		$this->assertSame(400, $c->setDisplayName(str_repeat('a', 81))->getStatus());
+	}
+
+	public function testCustomNameRequiresAdminPasswordConfirmationAndCsrf(): void {
+		$names = array_map(fn ($a) => $a->getName(), (new \ReflectionMethod(SettingsController::class, 'setDisplayName'))->getAttributes());
+		$this->assertContains(\OCP\AppFramework\Http\Attribute\PasswordConfirmationRequired::class, $names);
+		$this->assertNotContains(\OCP\AppFramework\Http\Attribute\NoAdminRequired::class, $names);
+		$this->assertNotContains(\OCP\AppFramework\Http\Attribute\PublicPage::class, $names);
+		$this->assertNotContains(\OCP\AppFramework\Http\Attribute\NoCSRFRequired::class, $names);
+	}
+
 }

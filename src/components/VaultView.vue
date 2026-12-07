@@ -4,7 +4,7 @@
 -->
 <template>
 	<div class="vault">
-		<h1 class="sr-only">{{ t('cloudwarden', 'Cloudwarden') }}</h1>
+		<h1 class="sr-only">{{ displayName }}</h1>
 		<div v-if="status || error" class="vault__feedback">
 			<p role="status">{{ status }}</p>
 			<NcNoteCard v-if="error" type="error" show-alert>{{ error }}</NcNoteCard>
@@ -110,6 +110,7 @@ import { useSession } from '../stores/session'
 import { VaultLockedError } from '../api/errors'
 import { useVault, type TypeFilter } from '../stores/vault'
 
+defineProps<{ displayName: string }>()
 defineEmits<{ lock: [] }>()
 const vault = useVault()
 const session = useSession()

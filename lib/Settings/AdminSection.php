@@ -6,12 +6,12 @@ declare(strict_types=1);
 
 namespace OCA\Cloudwarden\Settings;
 
-use OCP\IL10N;
+use OCA\Cloudwarden\Service\DisplayName;
 use OCP\IURLGenerator;
 use OCP\Settings\IIconSection;
 
 class AdminSection implements IIconSection {
-	public function __construct(private IL10N $l, private IURLGenerator $urls) {
+	public function __construct(private DisplayName $displayName, private IURLGenerator $urls) {
 	}
 
 	#[\Override]
@@ -21,7 +21,7 @@ class AdminSection implements IIconSection {
 
 	#[\Override]
 	public function getName(): string {
-		return $this->l->t('Cloudwarden');
+		return $this->displayName->get();
 	}
 
 	#[\Override]
