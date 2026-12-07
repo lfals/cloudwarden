@@ -4,8 +4,9 @@
 -->
 <template>
 	<form :aria-busy="busy" @submit.prevent="submit">
-		<NcTextField :model-value="email" :label="t('cloudwarden', 'Email')" type="email" readonly />
-		<p v-if="phase === 'start'">{{ t('cloudwarden', 'Sign in with your institutional account to authenticate with Vaultwarden.') }}</p>
+		<!-- At rest SSO is only an alternative below the conventional form; it takes over the card once it is under way. -->
+		<p v-if="!active" class="sso-divider">{{ t('cloudwarden', 'or') }}</p>
+		<NcTextField v-else :model-value="email" :label="t('cloudwarden', 'Email')" type="email" readonly />
 		<template v-if="phase === 'totp'">
 			<p>{{ t('cloudwarden', 'Enter the 6-digit code from your authenticator app.') }}</p>
 			<NcTextField v-model="totp" :label="t('cloudwarden', 'Verification code')" autocomplete="one-time-code" inputmode="numeric" :disabled="busy" required />
@@ -17,17 +18,16 @@
 			<NcPasswordField v-if="phase === 'create'" v-model="confirmation" :label="t('cloudwarden', 'Confirm master password')" autocomplete="new-password" :disabled="busy" required />
 		</template>
 		<NcNoteCard v-if="error" type="error" show-alert>{{ error }}</NcNoteCard>
-		<NcButton type="submit" variant="primary" wide :disabled="busy">
+		<NcButton type="submit" :variant="active ? 'primary' : 'secondary'" wide :disabled="busy || disabled">
 			<template v-if="busy" #icon><NcLoadingIcon :size="20" /></template>
-			{{ phase === 'start' ? t('cloudwarden', 'Sign in with SSO') : phase === 'totp' ? t('cloudwarden', 'Verify') : phase === 'create' ? t('cloudwarden', 'Confirm and create my vault') : t('cloudwarden', 'Unlock') }}
+			{{ phase === 'start' ? t('cloudwarden', 'Use single sign-on') : phase === 'totp' ? t('cloudwarden', 'Verify') : phase === 'create' ? t('cloudwarden', 'Confirm and create my vault') : t('cloudwarden', 'Unlock') }}
 		</NcButton>
 		<NcButton v-if="phase !== 'start'" variant="tertiary" wide :disabled="busy" @click="reset">{{ t('cloudwarden', 'Back') }}</NcButton>
-		<a :href="vaultUrl" target="_blank" rel="noopener noreferrer">{{ t('cloudwarden', 'Open the official web vault') }}</a>
 	</form>
 </template>
 
 <script setup lang="ts">
-import { onMounted, onBeforeUnmount, ref } from 'vue'
+import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { t } from '@nextcloud/l10n'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
@@ -42,10 +42,15 @@ import { registrationKeys, validMasterPassword } from '../crypto/registration'
 import { normalizeEmail } from '../crypto/kdf'
 import { useSession } from '../stores/session'
 
-const props = defineProps<{ email: string; vaultUrl: string }>()
+const props = defineProps<{ email: string; vaultUrl: string; disabled?: boolean }>()
+const emit = defineEmits<{ active: [value: boolean] }>()
 const session = useSession()
 const phase = ref<'start' | 'totp' | 'create' | 'unlock'>('start')
 const busy = ref(false)
+// Back from the identity provider, while the code is still being exchanged (phase is still 'start').
+const returning = ref(false)
+const active = computed(() => returning.value || phase.value !== 'start')
+watch(active, (value) => emit('active', value))
 const error = ref('')
 const password = ref('')
 const confirmation = ref('')
@@ -68,6 +73,7 @@ function reset() {
 	totp.value = ''
 	error.value = ''
 	phase.value = 'start'
+	returning.value = false
 	busy.value = false
 	clearSsoAttempt()
 	if (!session.unlocked) session.lock()
@@ -176,7 +182,7 @@ async function submit() {
 		if (gen !== generation) return
 		if (initialized) {
 			reset()
-			error.value = t('cloudwarden', 'Your vault was created. Sign in with SSO again to unlock it.')
+			error.value = t('cloudwarden', 'Your vault was created. Use single sign-on again to unlock it.')
 		} else if (phase.value === 'create') {
 			reset()
 			error.value = t('cloudwarden', 'Could not create the vault. Start SSO again.')
@@ -196,6 +202,7 @@ onMounted(() => {
 	try {
 		callback = consumeSsoCallback(props.vaultUrl, props.email)
 		if (callback) {
+			returning.value = true
 			expireAt(callback.expires)
 			void exchange()
 		}
@@ -216,3 +223,7 @@ onBeforeUnmount(() => {
 	if (!session.unlocked && busy.value) session.lock()
 })
 </script>
+
+<style scoped>
+.sso-divider { text-align: center; color: var(--color-text-maxcontrast); }
+</style>

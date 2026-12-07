@@ -10,9 +10,8 @@
 				<div class="cloudwarden">
 					<h1>{{ displayName }}</h1>
 
-					<SsoLogin v-if="mode === 'sso' && initial.vaultUrl" :email="email" :vault-url="initial.vaultUrl" />
-					<RegistrationView v-else-if="mode === 'create'" :email="email" @created="created" />
-					<form v-else :aria-busy="busy" @submit.prevent="submit">
+					<RegistrationView v-if="mode === 'create'" :email="email" @created="created" />
+					<form v-else v-show="!ssoActive" :aria-busy="busy" @submit.prevent="submit">
 						<!-- Sem criação possível o login convencional continua disponível: o desbloqueio não depende da credencial administrativa. -->
 						<NcNoteCard v-if="mode === 'missing_email'" type="warning">{{ t('cloudwarden', 'To create a new vault, ask your administrator for a valid managed institutional email. If you already have a vault, sign in as usual.') }}</NcNoteCard>
 						<NcNoteCard v-else-if="mode === 'unavailable'" type="warning">{{ t('cloudwarden', 'Could not check whether you already have a vault. If you do, sign in as usual; to create a new one, reload the page or contact your administrator.') }}</NcNoteCard>
@@ -69,7 +68,13 @@
 						</NcButton>
 						<NcButton v-if="needsCode" wide variant="tertiary" :disabled="busy" @click="cancelCode">{{ t('cloudwarden', 'Back') }}</NcButton>
 					</form>
-
+					<!-- SSO é uma alternativa ao login convencional, não um substituto: o e-mail dele é sempre o do Nextcloud. -->
+					<SsoLogin v-if="mode === 'sso' && initial.vaultUrl"
+						v-show="!needsCode"
+						:email="initial.email"
+						:vault-url="initial.vaultUrl"
+						:disabled="busy"
+						@active="ssoActive = $event" />
 				</div>
 			</div>
 		</NcAppContent>
@@ -100,17 +105,19 @@ import { normalizeEmail } from './crypto/kdf'
 
 const session = useSession()
 const displayName = loadState<string>('cloudwarden', 'displayName', t('cloudwarden', 'Cloudwarden'))
-// Contas gerenciadas (cadastro integrado/SSO) usam o e-mail institucional e não o lembrado neste dispositivo.
+// Contas gerenciadas (cadastro integrado) usam o e-mail institucional e não o lembrado neste dispositivo.
+// No modo SSO o formulário convencional segue livre: o cofre da pessoa pode ter outro e-mail.
 const initial = loadState<{ email: string; mode?: 'create' | 'login' | 'missing_email' | 'unavailable' | 'sso'; vaultUrl?: string }>('cloudwarden', 'login', { email: '' })
 const mode = ref(initial.mode)
 if (initial.mode !== 'sso') clearSsoAttempt()
-const managed = initial.mode === 'create' || initial.mode === 'login' || initial.mode === 'sso'
+const managed = initial.mode === 'create' || initial.mode === 'login'
 const rememberedEmail = getRememberedEmail()
 // Prioridade (login convencional): e-mail lembrado neste dispositivo > e-mail do Nextcloud > vazio.
 const email = ref(managed ? initial.email : pickInitialEmail(rememberedEmail, initial.email))
 const rememberEmail = ref(rememberedEmail !== null)
 const password = ref('')
 const busy = ref(false)
+const ssoActive = ref(false)
 const error = ref('')
 const hasError = computed(() => error.value !== '')
 const code = ref('')
