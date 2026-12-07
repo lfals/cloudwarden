@@ -81,7 +81,15 @@ defineExpose({ clearError })
 
 /** Back button of the browser restoring the page from its cache: the redirect is over. */
 function restored(event: PageTransitionEvent) {
-	if (!event.persisted) return
+	if (event.persisted) stayed()
+}
+
+// The navigation may never leave the page (stopped by the user, empty response): do not stay locked forever.
+const REDIRECT_TIMEOUT = 15_000
+let redirectTimer: ReturnType<typeof setTimeout> | undefined
+
+function stayed() {
+	clearTimeout(redirectTimer)
 	busy.value = false
 	emit('redirecting', false)
 }
@@ -177,13 +185,14 @@ async function submit() {
 		emit('redirecting', true)
 		try {
 			const url = await beginSso(props.vaultUrl, props.email)
-			if (gen === generation) location.assign(url)
-			else clearSsoAttempt()
+			if (gen === generation) {
+				location.assign(url)
+				redirectTimer = setTimeout(stayed, REDIRECT_TIMEOUT)
+			} else clearSsoAttempt()
 		} catch {
 			if (gen !== generation) return
 			error.value = t('cloudwarden', 'Could not authenticate with SSO. Check the configuration or try again.')
-			busy.value = false
-			emit('redirecting', false)
+			stayed()
 		}
 		return
 	}
@@ -242,6 +251,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
 	window.removeEventListener('pageshow', restored)
+	clearTimeout(redirectTimer)
 	generation++
 	controller.abort()
 	clearTimeout(timer)
