@@ -124,134 +124,17 @@ collections. When the option is disabled, regular sign-in works again.
 
 ## Native SSO authentication (OpenID Connect)
 
-Select **Native SSO (OpenID Connect)** under **Authentication mode** only after
-configuring the identity provider and the callback bridge below. The three modes
-are mutually exclusive; the default remains e-mail and master password. SSO mode
-does not use the administrative credential of the integrated sign-up mode. An
-existing integrated sign-up configuration is kept as the migration default when
-the `authentication_mode` key does not exist.
+Optional and off by default. Step by step, requirements, limits and
+troubleshooting: [`SSO.md`](SSO.md).
 
-In SSO mode the screen keeps the e-mail and master password sign-in and offers
-**Use single sign-on** below it: SSO always uses the Nextcloud e-mail, and the
-conventional sign-in accepts any vault on the same Vaultwarden. With
-`SSO_ONLY=true` Vaultwarden rejects password sign-in, even though the form stays
-visible.
+The three modes (e-mail and master password, integrated sign-up and SSO) are
+mutually exclusive. SSO mode does not use the administrative credential of
+integrated sign-up. When the `authentication_mode` key does not exist, an existing
+integrated sign-up configuration is kept as the migration default.
 
-### Vaultwarden and identity provider
-
-The API contract of this implementation was checked against Vaultwarden 1.37.5.
-Configure a confidential OIDC client at the provider (for example, the Nextcloud
-OIDC Identity Provider app), with the RS256 algorithm, the exact callback
-`https://vault.example.test/identity/connect/oidc-signin` and the scopes
-`openid email profile offline_access`. The provider must issue a stable identity
-and `email_verified=true` for addresses that were actually verified. Restrict the
-client to authorized groups and do not allow editable or duplicated system
-addresses. Do not fabricate the e-mail verification claim.
-
-Example Vaultwarden configuration (fictitious values; use the issuer given by the
-provider's OIDC discovery, not the authorization endpoint):
-
-```dotenv
-SSO_ENABLED=true
-SSO_ONLY=false
-SSO_SIGNUPS_ALLOWED=true
-SSO_SIGNUPS_MATCH_EMAIL=false
-SSO_ALLOW_UNKNOWN_EMAIL_VERIFICATION=false
-SSO_AUTHORITY=https://cloud.example.test
-SSO_PKCE=true
-SSO_SCOPES=email profile offline_access
-SSO_AUTH_ONLY_NOT_SESSION=false
-SIGNUPS_ALLOWED=false
-SIGNUPS_DOMAINS_WHITELIST=example.test
-```
-
-Also set `SSO_CLIENT_ID` and `SSO_CLIENT_SECRET` in Vaultwarden through your
-secret management mechanism. Do not put them in Nextcloud or in the browser.
-Only enable `SSO_ONLY=true` after validating the first access and the official
-clients. Do not enable automatic association by e-mail with existing accounts
-without a reviewed migration policy.
-
-### Browser callback
-
-Vaultwarden 1.37.5 does not allow an arbitrary web redirect URI: for the `web`
-client it always uses `DOMAIN/sso-connector.html`. A cross-origin integration
-therefore needs a small explicit configuration in Vaultwarden's reverse proxy.
-Do not change the origin domain of the web vault and do not expose it as active
-content on the Nextcloud domain.
-
-Example for Nginx, inside the HTTPS vhost of Vaultwarden (adapt the
-`vaultwarden:80` upstream and the public Nextcloud path; for a subfolder
-installation, include the subfolder in the location match too):
-
-```nginx
-location = /sso-connector.html {
-    access_log off;
-    add_header Cache-Control "no-store" always;
-    add_header Referrer-Policy "no-referrer" always;
-    if ($arg_state ~ "^cw1-[A-Za-z0-9_-]{43}$") {
-        return 303 "https://cloud.example.test/index.php/apps/cloudwarden/#cloudwarden-sso?$args";
-    }
-    proxy_set_header Host $http_host;
-    proxy_set_header X-Forwarded-Proto $scheme;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    proxy_pass http://vaultwarden:80;
-}
-```
-
-The destination is **fixed**, never derived from user parameters. The `cw1-`
-prefix separates the flows started by Cloudwarden from those of the official
-clients. The normal route is still forwarded to the web vault. The authorization
-code reaches the Nextcloud browser in the URL fragment, which is not sent to the
-server; the client erases the fragment immediately and verifies state, PKCE,
-issuer, scope, e-mail and expiry before exchanging the code. Avoid logging query
-strings and referrers of the authorization/callback endpoints in the proxy and in
-Vaultwarden. Do not enable `SSO_DEBUG_TOKENS`.
-
-After validating the proxy, confirm the binding in Nextcloud's `config.php`:
-
-```php
-'allow_user_to_change_email' => false,
-'cloudwarden_sso_vault_url' => 'https://vault.example.test',
-```
-
-The URL must be the same one saved in the Cloudwarden settings, reachable by the
-browser and by the Nextcloud server, and must match Vaultwarden's `DOMAIN`. Keep
-Nextcloud locking enabled; initialization uses an exclusive lock per account to
-prevent two concurrent sign-ups through Cloudwarden. The Vaultwarden server
-remains responsible for rejecting initialization of existing accounts, including
-through the official clients.
-
-### Flow and limits
-
-- If SSO mode is selected but the `cloudwarden_sso_vault_url` binding does not
-  match the saved URL, or the system e-mail is not valid, the app shows a notice
-  and keeps the regular e-mail and master password sign-in, as in integrated
-  sign-up mode. On a Vaultwarden with `SSO_ONLY=true` that sign-in does not work:
-  fix the binding or the mode.
-- The browser starts authorization in the same tab with a random state and PKCE
-  S256; only the temporary verifier and the transaction data stay in
-  sessionStorage, for at most five minutes. Vault tokens, master password and
-  keys stay in memory.
-- The code exchange is done through Vaultwarden's native API. Before presenting
-  the master password screen, the app validates the e-mail of the authenticated
-  profile against the system e-mail of the Nextcloud session and requires a
-  verified address.
-- For an account provisioned by SSO that has no password yet, the browser
-  generates the keys with Argon2id and the authenticated
-  `/api/accounts/set-password` API initializes the vault. The backend revalidates
-  the profile and never accepts an e-mail supplied by the form. For an existing
-  account, the master password is used only for local decryption.
-- Vaultwarden TOTP two-step login is implemented in the SSO flow; other factors
-  require the official web vault in this version. They are neither disabled nor
-  bypassed.
-- Locking the vault clears local tokens and keys. The next unlock starts a new
-  SSO flow; an active provider session may avoid typing credentials again. SSO
-  guarantees neither immediate revocation of existing tokens nor recovery of the
-  master password. Plan revocation at the provider and in Vaultwarden.
-- Before production, run a complete test over HTTPS with the real provider: first
-  access, return of an existing account, two-step login, mismatched e-mail,
-  disabled account, expiry, replay and migration. Do not enable it with untested
-  discovery or callback.
+If SSO mode is selected but the `cloudwarden_sso_vault_url` binding does not match
+the saved URL, or the system e-mail is not valid, the app shows a notice and keeps
+only the e-mail and master password sign-in.
 
 ## Custom display name
 
