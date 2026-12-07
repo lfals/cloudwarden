@@ -36,7 +36,9 @@ final class SettingsControllerTest extends TestCase {
 		$session->method('getUser')->willReturn($user);
 		$config = $this->createMock(IConfig::class);
 		$config->method('getSystemValueBool')->willReturnCallback(fn () => $this->debug);
-		return new SettingsController($this->createMock(IRequest::class), $this->appConfig, $config, new ProxyPolicy(), $this->logger, $session, new DisplayName($this->appConfig, $this->createMock(IL10N::class)));
+		$l = $this->createMock(\OCP\IL10N::class);
+		$l->method('t')->willReturnArgument(0);
+		return new SettingsController($this->createMock(IRequest::class), $this->appConfig, $config, new ProxyPolicy(), $this->logger, $session, $l, new DisplayName($this->appConfig, $l));
 	}
 
 	public function testSavesNormalizedHttpsUrl(): void {
@@ -85,7 +87,7 @@ final class SettingsControllerTest extends TestCase {
 		$this->current = 'https://antigo.ts.net';
 		$c = $this->controller();
 		$this->logger->expects($this->once())->method('warning')->with(
-			$this->stringContains('URL do servidor'),
+			$this->stringContains('server URL'),
 			$this->callback(fn (array $ctx) => $ctx['user'] === 'admin' && $ctx['old'] === 'https://antigo.ts.net' && $ctx['new'] === 'https://novo.ts.net'),
 		);
 		$c->setServerUrl('https://novo.ts.net');

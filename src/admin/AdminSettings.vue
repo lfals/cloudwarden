@@ -3,52 +3,52 @@
   SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 <template>
-	<NcSettingsSection :name="appName" :description="t('cloudwarden', 'Cliente de cofre compatível com Vaultwarden. Não afiliado à Bitwarden Inc. A criptografia acontece no navegador: o Nextcloud repassa os dados do cofre já cifrados e as credenciais de autenticação, mas nunca vê a senha mestra nem a chave.')">
+	<NcSettingsSection :name="appName" :description="t('cloudwarden', 'Vault client compatible with Vaultwarden. Not affiliated with Bitwarden Inc. Encryption happens in the browser: Nextcloud relays the already-encrypted vault data and the authentication credentials, but never sees the master password or the key.')">
 		<form class="cloudwarden-admin branding-settings" @submit.prevent="saveDisplayName">
 			<NcTextField v-model="displayName"
-				:label="t('cloudwarden', 'Nome de exibição do aplicativo')"
+				:label="t('cloudwarden', 'Application display name')"
 				:placeholder="t('cloudwarden', 'Cloudwarden')"
-				:helper-text="t('cloudwarden', 'Até 80 caracteres. Deixe em branco para restaurar o nome original.')"
+				:helper-text="t('cloudwarden', 'Up to 80 characters. Leave blank to restore the original name.')"
 				:disabled="brandingBusy" :error="brandingError" />
-			<NcNoteCard v-if="brandingError" type="error" show-alert>{{ t('cloudwarden', 'Não foi possível salvar o nome. Use até 80 caracteres de texto simples, sem controles ou marcação.') }}</NcNoteCard>
-			<NcButton type="submit" variant="primary" :disabled="brandingBusy">{{ t('cloudwarden', 'Salvar nome de exibição') }}</NcButton>
+			<NcNoteCard v-if="brandingError" type="error" show-alert>{{ t('cloudwarden', 'Could not save the name. Use up to 80 plain-text characters, without control characters or markup.') }}</NcNoteCard>
+			<NcButton type="submit" variant="primary" :disabled="brandingBusy">{{ t('cloudwarden', 'Save display name') }}</NcButton>
 		</form>
 
 		<form class="cloudwarden-admin" novalidate @submit.prevent="save">
 			<NcTextField
 				v-model="url"
-				:label="t('cloudwarden', 'URL do servidor Vaultwarden')"
+				:label="t('cloudwarden', 'Vaultwarden server URL')"
 				:helper-text="status === 'error' ? message : helper"
 				:error="status === 'error'"
 				type="url"
 				autocomplete="off"
 				spellcheck="false"
-				placeholder="https://vault.exemplo.ts.net"
+				placeholder="https://vault.example.ts.net"
 				@update:model-value="status = 'idle'" />
-			<NcNoteCard v-if="debug" type="warning">{{ t('cloudwarden', 'O modo debug do Nextcloud está ligado: endereços http:// são aceitos. Em produção, use sempre HTTPS.') }}</NcNoteCard>
-			<NcNoteCard v-if="!valid && status === 'idle'" type="error">{{ t('cloudwarden', 'A URL salva não é válida no modo atual (por exemplo, http:// com o debug desligado). O cofre fica indisponível até você salvar uma URL HTTPS.') }}</NcNoteCard>
-			<NcNoteCard v-if="status === 'ok'" type="success" role="status" aria-live="polite">{{ t('cloudwarden', 'Configuração salva.') }}</NcNoteCard>
+			<NcNoteCard v-if="debug" type="warning">{{ t('cloudwarden', 'Nextcloud debug mode is on: http:// addresses are accepted. In production, always use HTTPS.') }}</NcNoteCard>
+			<NcNoteCard v-if="!valid && status === 'idle'" type="error">{{ t('cloudwarden', 'The saved URL is not valid in the current mode (for example, http:// with debug off). The vault stays unavailable until you save an HTTPS URL.') }}</NcNoteCard>
+			<NcNoteCard v-if="status === 'ok'" type="success" role="status" aria-live="polite">{{ t('cloudwarden', 'Settings saved.') }}</NcNoteCard>
 			<div>
 				<NcButton type="submit" variant="primary" :aria-disabled="busy" :class="{ 'is-busy': busy }">
 					<template v-if="busy" #icon><NcLoadingIcon :size="20" /></template>
-					{{ t('cloudwarden', 'Salvar') }}
+					{{ t('cloudwarden', 'Save') }}
 				</NcButton>
 			</div>
 		</form>
 		<form class="cloudwarden-admin provisioning-settings" @submit.prevent="saveProvisioning">
-			<label for="cloudwarden-auth-mode">{{ t('cloudwarden', 'Modo de autenticação') }}</label>
+			<label for="cloudwarden-auth-mode">{{ t('cloudwarden', 'Authentication mode') }}</label>
 			<select id="cloudwarden-auth-mode" v-model="authMode" :disabled="provisioningBusy">
-				<option value="password">{{ t('cloudwarden', 'E-mail e senha mestra') }}</option>
-				<option value="provisioning" :disabled="!provisioningConfigured">{{ t('cloudwarden', 'Criação automática de contas com o e-mail institucional do Nextcloud') }}</option>
-				<option value="sso" :disabled="!ssoConfigured">{{ t('cloudwarden', 'SSO nativo (OpenID Connect)') }}</option>
+				<option value="password">{{ t('cloudwarden', 'Email and master password') }}</option>
+				<option value="provisioning" :disabled="!provisioningConfigured">{{ t('cloudwarden', 'Automatic account creation using the Nextcloud institutional email') }}</option>
+				<option value="sso" :disabled="!ssoConfigured">{{ t('cloudwarden', 'Native SSO (OpenID Connect)') }}</option>
 			</select>
-			<p>{{ t('cloudwarden', 'Ao acessar o app, usuários sem cofre poderão criá-lo; usuários existentes informarão a senha mestra. O e-mail deve ser gerenciado pelo administrador.') }}</p>
-			<NcNoteCard v-if="!provisioningConfigured" type="warning">{{ t('cloudwarden', 'Configure a credencial de integração e a URL vinculada no config.php e um cache distribuído. Consulte o guia de implantação. O token administrativo nunca é enviado ao navegador.') }}</NcNoteCard>
-			<NcNoteCard v-if="!ssoConfigured" type="info">{{ t('cloudwarden', 'Para habilitar SSO, configure OpenID Connect no Vaultwarden e o retorno fixo no proxy reverso conforme o guia de implantação. SSO não usa token administrativo.') }}</NcNoteCard>
-			<NcNoteCard v-if="(authMode === 'sso' && !ssoConfigured) || (authMode === 'provisioning' && !provisioningConfigured)" type="error">{{ t('cloudwarden', 'O modo selecionado não está configurado para a URL atual e está inativo: os usuários voltam ao login por e-mail e senha mestra. Corrija a configuração ou escolha "E-mail e senha mestra" e salve.') }}</NcNoteCard>
-			<NcNoteCard v-if="provisioningStatus === 'ok'" type="success">{{ t('cloudwarden', 'Configuração salva.') }}</NcNoteCard>
-			<NcNoteCard v-if="provisioningStatus === 'error'" type="error">{{ t('cloudwarden', 'Não foi possível salvar.') }}</NcNoteCard>
-			<NcButton type="submit" variant="primary" :disabled="provisioningBusy || (authMode === 'provisioning' && !provisioningConfigured) || (authMode === 'sso' && !ssoConfigured)">{{ t('cloudwarden', 'Salvar modo de autenticação') }}</NcButton>
+			<p>{{ t('cloudwarden', 'When opening the app, new users can create a vault; existing users enter their master password. The email must be managed by the administrator.') }}</p>
+			<NcNoteCard v-if="!provisioningConfigured" type="warning">{{ t('cloudwarden', 'Configure the integration credential and bound URL in config.php and a distributed cache. See the deployment guide. The administrative token is never sent to the browser.') }}</NcNoteCard>
+			<NcNoteCard v-if="!ssoConfigured" type="info">{{ t('cloudwarden', 'To enable SSO, configure OpenID Connect in Vaultwarden and the fixed callback in your reverse proxy as described in the deployment guide. SSO does not use an admin token.') }}</NcNoteCard>
+			<NcNoteCard v-if="(authMode === 'sso' && !ssoConfigured) || (authMode === 'provisioning' && !provisioningConfigured)" type="error">{{ t('cloudwarden', 'The selected mode is not configured for the current URL and is inactive: users fall back to email and master password sign-in. Fix the configuration or choose "Email and master password" and save.') }}</NcNoteCard>
+			<NcNoteCard v-if="provisioningStatus === 'ok'" type="success">{{ t('cloudwarden', 'Settings saved.') }}</NcNoteCard>
+			<NcNoteCard v-if="provisioningStatus === 'error'" type="error">{{ t('cloudwarden', 'Could not save.') }}</NcNoteCard>
+			<NcButton type="submit" variant="primary" :disabled="provisioningBusy || (authMode === 'provisioning' && !provisioningConfigured) || (authMode === 'sso' && !ssoConfigured)">{{ t('cloudwarden', 'Save authentication mode') }}</NcButton>
 		</form>
 	</NcSettingsSection>
 </template>
@@ -116,7 +116,7 @@ const valid = ref(initial.valid)
 const busy = ref(false)
 const status = ref<'idle' | 'ok' | 'error'>('idle')
 const message = ref('')
-const helper = t('cloudwarden', 'Endereço HTTPS do seu Vaultwarden, visível pelo servidor Nextcloud. Deixe vazio para desativar.')
+const helper = t('cloudwarden', 'HTTPS address of your Vaultwarden, reachable from the Nextcloud server. Leave empty to disable.')
 
 async function save() {
 	if (busy.value) return // não desabilita os controles: o foco do teclado não se perde
@@ -140,7 +140,7 @@ async function save() {
 		const serverMessage = res?.data?.message
 		message.value = typeof serverMessage === 'string' && serverMessage
 			? serverMessage
-			: res ? t('cloudwarden', 'Não foi possível salvar.') : (e instanceof Error && e.message ? e.message : t('cloudwarden', 'Não foi possível salvar.'))
+			: res ? t('cloudwarden', 'Could not save.') : (e instanceof Error && e.message ? e.message : t('cloudwarden', 'Could not save.'))
 	} finally {
 		busy.value = false
 	}

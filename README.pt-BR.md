@@ -18,7 +18,7 @@
 - Criar, editar, mover para a lixeira, restaurar e excluir itens e pastas. O que o app não edita (tipos de campo personalizado, regras de correspondência de URL, pedir senha de novo, histórico de senhas) é preservado.
 - Anexos: enviar, baixar e remover, sempre cifrados no navegador.
 - Leitura de itens e coleções de **organizações** e de **chaves SSH** (somente leitura).
-- Interface em português (Brasil) e inglês. Acessibilidade conferida com axe (WCAG 2.2 AA).
+- Interface em inglês (idioma padrão) e português (Brasil). Acessibilidade conferida com axe (WCAG 2.2 AA).
 
 Ainda não suportados: contas com o formato de criptografia V2 (COSE), verificação em duas etapas por Duo, YubiKey ou WebAuthn, edição de itens de
 organização e os tipos de item mais novos (conta bancária, carteira de motorista, passaporte).

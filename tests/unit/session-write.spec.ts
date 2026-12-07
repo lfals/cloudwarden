@@ -86,7 +86,7 @@ describe('escrita na sessão', () => {
 	})
 	it('editar item inexistente falha sem chamar o servidor', async () => {
 		const s = await logged()
-		await expect(s.saveCipher(draft(), 'nao-existe')).rejects.toThrow(/não encontrado/)
+		await expect(s.saveCipher(draft(), 'nao-existe')).rejects.toThrow(/not found/)
 		expect(api.updateCipher).not.toHaveBeenCalled()
 	})
 	it('lixeira e restaurar ressincronizam (a revisão muda no servidor)', async () => {
@@ -111,7 +111,7 @@ describe('escrita na sessão', () => {
 	it('restauração em outro cliente impede a exclusão definitiva', async () => {
 		const s = await logged([server({ deletedDate: 'ontem' })])
 		api.sync.mockResolvedValue({ ciphers: [server()], folders: [] })
-		await expect(s.deleteCipherForever('item-1')).rejects.toThrow(/lixeira/)
+		await expect(s.deleteCipherForever('item-1')).rejects.toThrow(/trash/)
 		expect(api.deleteCipher).not.toHaveBeenCalled()
 	})
 	it('rascunho da revisão anterior não sobrescreve a versão atualizada', async () => {
@@ -136,7 +136,7 @@ describe('escrita na sessão', () => {
 		const pending = s.saveCipher(draft())
 		await Promise.resolve()
 		s.lock()
-		await expect(pending).rejects.toThrow(/bloqueado/i)
+		await expect(pending).rejects.toThrow(/locked/i)
 		expect(api.createCipher).not.toHaveBeenCalled()
 	})
 	it('pastas: criar e renomear cifram o nome; excluir ressincroniza e limpa o filtro', async () => {
@@ -160,7 +160,7 @@ describe('escrita na sessão', () => {
 	it('bloqueado: nenhuma escrita acontece', async () => {
 		const s = useSession()
 		for (const op of [() => s.saveCipher(draft()), () => s.trashCipher('x'), () => s.restoreCipher('x'), () => s.deleteCipherForever('x'), () => s.saveFolder('x'), () => s.deleteFolder('x'), () => s.refreshVault()]) {
-			await expect(op()).rejects.toThrow(/bloqueado/i)
+			await expect(op()).rejects.toThrow(/locked/i)
 		}
 		for (const f of [api.createCipher, api.updateCipher, api.trashCipher, api.restoreCipher, api.deleteCipher, api.createFolder, api.updateFolder, api.deleteFolder]) expect(f).not.toHaveBeenCalled()
 	})
@@ -168,7 +168,7 @@ describe('escrita na sessão', () => {
 		const s = await logged([])
 		let release!: (v: unknown) => void
 		api.createCipher.mockImplementation(() => new Promise((r) => { release = r }))
-		const p = s.saveCipher(draft()); const rejected = expect(p).rejects.toThrow(/bloqueado/i)
+		const p = s.saveCipher(draft()); const rejected = expect(p).rejects.toThrow(/locked/i)
 		await vi.waitFor(() => expect(api.createCipher).toHaveBeenCalled())
 		s.lock(); release({ id: 'x', type: 1, name: E('N'), login: {}, fields: [] })
 		await rejected

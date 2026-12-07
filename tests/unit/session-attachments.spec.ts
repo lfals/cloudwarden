@@ -88,13 +88,13 @@ describe('anexos na sessão', () => {
 		const s = await logged([withFile])
 		const bad = fileWith(Buffer.from('x'), attKey); bad[bad.length - 1] ^= 1
 		api.downloadAttachment.mockResolvedValue(bad)
-		await expect(s.downloadAttachment('c1', 'att00001aaaa')).rejects.toThrow('MAC inválido')
+		await expect(s.downloadAttachment('c1', 'att00001aaaa')).rejects.toThrow('Invalid MAC')
 	})
 
 	it('anexo inexistente é recusado sem chamar o servidor', async () => {
 		const s = await logged([withFile])
-		await expect(s.downloadAttachment('c1', 'naoexiste00')).rejects.toThrow(/Anexo não encontrado/)
-		await expect(s.downloadAttachment('nao-existe', 'att00001aaaa')).rejects.toThrow(/Anexo não encontrado/)
+		await expect(s.downloadAttachment('c1', 'naoexiste00')).rejects.toThrow(/Attachment not found/)
+		await expect(s.downloadAttachment('nao-existe', 'att00001aaaa')).rejects.toThrow(/Attachment not found/)
 		expect(api.downloadAttachment).not.toHaveBeenCalled()
 	})
 
@@ -128,17 +128,17 @@ describe('anexos na sessão', () => {
 
 	it('anexar em item de organização, na lixeira ou grande demais é recusado antes de qualquer envio', async () => {
 		const s = await logged([orgItem, trashed, login()])
-		await expect(s.addAttachment('o1', 'a', new Uint8Array(3))).rejects.toThrow(/somente leitura/i)
-		await expect(s.addAttachment('c2', 'a', new Uint8Array(3))).rejects.toThrow(/lixeira/i)
-		await expect(s.addAttachment('c1', 'a', new Uint8Array(MAX_ATTACHMENT_BYTES + 1))).rejects.toThrow(/grande demais/i)
+		await expect(s.addAttachment('o1', 'a', new Uint8Array(3))).rejects.toThrow(/read-only/i)
+		await expect(s.addAttachment('c2', 'a', new Uint8Array(3))).rejects.toThrow(/trash/i)
+		await expect(s.addAttachment('c1', 'a', new Uint8Array(MAX_ATTACHMENT_BYTES + 1))).rejects.toThrow(/too large/i)
 		await expect(s.addAttachment('inexistente', 'a', new Uint8Array(3))).rejects.toThrow()
 		expect(api.createAttachment).not.toHaveBeenCalled(); expect(api.uploadAttachment).not.toHaveBeenCalled()
 	})
 
 	it('remover: exige o anexo no item, apaga no servidor e ressincroniza; item de organização é recusado', async () => {
 		const s = await logged([withFile, orgItem])
-		await expect(s.removeAttachment('o1', 'orgatt0001aa')).rejects.toThrow(/somente leitura/i)
-		await expect(s.removeAttachment('c1', 'outro000000')).rejects.toThrow(/Anexo não encontrado/)
+		await expect(s.removeAttachment('o1', 'orgatt0001aa')).rejects.toThrow(/read-only/i)
+		await expect(s.removeAttachment('c1', 'outro000000')).rejects.toThrow(/Attachment not found/)
 		expect(api.deleteAttachment).not.toHaveBeenCalled()
 		api.sync.mockResolvedValue(syncData([login(), orgItem]))
 		await s.removeAttachment('c1', 'att00001aaaa')

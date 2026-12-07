@@ -28,7 +28,7 @@ type Rng = (maxExclusive: number) => number
 
 /** Inteiro uniforme em [0, max) por amostragem com rejeição (sem viés de módulo). */
 export function randomInt(max: number, source: (a: Uint32Array<ArrayBuffer>) => Uint32Array<ArrayBuffer> = (a) => crypto.getRandomValues(a)): number {
-	if (!Number.isInteger(max) || max <= 0 || max > 2 ** 32) throw new RangeError('max inválido')
+	if (!Number.isInteger(max) || max <= 0 || max > 2 ** 32) throw new RangeError('invalid max')
 	const limit = Math.floor(2 ** 32 / max) * max
 	const buf = new Uint32Array(1)
 	for (;;) {
@@ -39,7 +39,7 @@ export function randomInt(max: number, source: (a: Uint32Array<ArrayBuffer>) => 
 
 function pool(o: PasswordOptions): string[] {
 	const sets = (['lower', 'upper', 'digits', 'symbols'] as const).filter((k) => o[k]).map((k) => (o.avoidAmbiguous ? SETS[k].replace(AMBIGUOUS, '') : SETS[k]))
-	if (sets.length === 0) throw new Error(t('cloudwarden', 'Escolha ao menos um tipo de caractere'))
+	if (sets.length === 0) throw new Error(t('cloudwarden', 'Choose at least one character type'))
 	return sets
 }
 
@@ -47,7 +47,7 @@ function pool(o: PasswordOptions): string[] {
 export function generatePassword(o: PasswordOptions = DEFAULT_PASSWORD_OPTIONS, rng: Rng = randomInt): string {
 	const length = Math.trunc(o.length)
 	const sets = pool(o)
-	if (!(length >= Math.max(PASSWORD_LENGTH.min, sets.length) && length <= PASSWORD_LENGTH.max)) throw new RangeError(`Tamanho entre ${PASSWORD_LENGTH.min} e ${PASSWORD_LENGTH.max}`)
+	if (!(length >= Math.max(PASSWORD_LENGTH.min, sets.length) && length <= PASSWORD_LENGTH.max)) throw new RangeError(t('cloudwarden', 'Length must be between {min} and {max}', { min: PASSWORD_LENGTH.min, max: PASSWORD_LENGTH.max }))
 	const all = sets.join('')
 	const chars = sets.map((s) => s[rng(s.length)]) // garante um de cada tipo
 	while (chars.length < length) chars.push(all[rng(all.length)])
@@ -64,7 +64,7 @@ export const PASSPHRASE_WORDS = { min: 3, max: 20 }
 
 export function generatePassphrase(o: PassphraseOptions = DEFAULT_PASSPHRASE_OPTIONS, rng: Rng = randomInt): string {
 	const n = Math.trunc(o.words)
-	if (!(n >= PASSPHRASE_WORDS.min && n <= PASSPHRASE_WORDS.max)) throw new RangeError(`Entre ${PASSPHRASE_WORDS.min} e ${PASSPHRASE_WORDS.max} palavras`)
+	if (!(n >= PASSPHRASE_WORDS.min && n <= PASSPHRASE_WORDS.max)) throw new RangeError(t('cloudwarden', 'Use between {min} and {max} words', { min: PASSPHRASE_WORDS.min, max: PASSPHRASE_WORDS.max }))
 	const words = Array.from({ length: n }, () => {
 		const w = WORDLIST[rng(WORDLIST.length)]
 		return o.capitalize ? w[0].toUpperCase() + w.slice(1) : w
