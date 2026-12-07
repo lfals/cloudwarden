@@ -22,7 +22,7 @@ export interface SecondFactorInput { provider: 0 | 1; code: string; remember?: b
 /** `expires_in` válido (número finito > 0) em ms; qualquer outra coisa (string, true, NaN) cai em 1 h. */
 const expiresInMs = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 3600) * 1000
 
-/** Tokens e chaves só em memória (D11). */
+/** Tokens e chaves só em memória. */
 export const useSession = defineStore('session', () => {
 	const unlocked = ref(false)
 	const itemCount = ref(0)
@@ -135,12 +135,12 @@ export const useSession = defineStore('session', () => {
 			const key = pick<string>(res, 'Key')
 			const priv = pick<string>(res, 'PrivateKey')
 			if (!key) throw new Error(t('cloudwarden', 'Response without a user key'))
-			// V2 (tipo 7) recusado já aqui, antes de qualquer decifragem (D5).
+			// V2 (tipo 7) recusado já aqui, antes de qualquer decifragem.
 			for (const s of [key, priv]) if (typeof s === 'string') parseEncString(s)
 
 			stretched = await stretchMasterKey(mk)
 			raw = await decrypt(parseEncString(key), stretched)
-			uk = symKeyFromBytes(raw) // rejeita ≠ 64 B (D26)
+			uk = symKeyFromBytes(raw) // rejeita ≠ 64 B
 			const key2 = uk
 			const token = pick<string>(res, 'access_token')
 			if (typeof token !== 'string' || !token) throw new Error(t('cloudwarden', 'Response without a user key'))

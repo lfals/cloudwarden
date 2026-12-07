@@ -71,7 +71,7 @@ class PageController extends Controller {
 		return filter_var($uid, FILTER_VALIDATE_EMAIL) !== false ? $uid : '';
 	}
 
-	/** CSP estrito: sem unsafe-eval; worker do KDF só em 'self' (D7/D23). Separado para ser testado sem o servidor. */
+	/** CSP estrito: sem unsafe-eval; worker do KDF só em 'self'. Separado para ser testado sem o servidor. */
 	public static function contentSecurityPolicy(): ContentSecurityPolicy {
 		$csp = new ContentSecurityPolicy();
 		$csp->addAllowedWorkerSrcDomain("'self'");

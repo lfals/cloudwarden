@@ -7,8 +7,8 @@ declare(strict_types=1);
 namespace OCA\Cloudwarden\Service;
 
 /**
- * Política do proxy: allowlist exata por método + rota (D10), URL do servidor
- * definida só pelo admin (D9/D20) e cabeçalhos repassados em allowlist (D21).
+ * Política do proxy: allowlist exata por método + rota, URL do servidor
+ * definida só pelo admin e cabeçalhos repassados em allowlist.
  */
 final class ProxyPolicy {
 	private const UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';

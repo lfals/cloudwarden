@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Luis Amorim
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Cabeçalhos do cliente centralizados (D2/D6): só aqui mudam quando o Bitwarden mudar.
+// Cabeçalhos do cliente centralizados: só aqui mudam quando o Bitwarden mudar.
 
 export const CLIENT_VERSION = '2026.10.1'
 export const CLIENT_NAME = 'web'

@@ -7,7 +7,7 @@ import type { DecryptedCipher } from '../crypto/cipher'
 
 export type TypeFilter = 'all' | 'favorites' | 'trash' | 1 | 2 | 3 | 4 | 5
 
-/** Itens decifrados só em memória (D11); limpos ao bloquear. */
+/** Itens decifrados só em memória; limpos ao bloquear. */
 export const useVault = defineStore('vault', () => {
 	const items = ref<DecryptedCipher[]>([])
 	const folders = ref<{ id: string; name: string }[]>([])

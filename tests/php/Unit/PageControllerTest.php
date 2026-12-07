@@ -65,7 +65,7 @@ final class PageControllerTest extends TestCase {
 
 	public function testNeverAllowsEvalOrInlineScripts(): void {
 		$policy = $this->policy();
-		$this->assertStringNotContainsString("'unsafe-eval'", $policy, 'D7: o app não usa eval nem WASM');
+		$this->assertStringNotContainsString("'unsafe-eval'", $policy, 'o app não usa eval nem WASM');
 		$this->assertDoesNotMatchRegularExpression("/script-src [^;]*'unsafe-inline'/", $policy);
 		$this->assertDoesNotMatchRegularExpression("/script-src [^;]*'wasm-unsafe-eval'/", $policy);
 	}

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: 2026 Luis Amorim
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Issue 17 (D15): backup do Vaultwarden de dev e RESTAURAÇÃO comprovada.
+# Backup do Vaultwarden de dev e RESTAURAÇÃO comprovada.
 #   1. grava o conteúdo decifrado do cofre (snapshot);
 #   2. faz um backup frio do volume de dados (para o container por alguns segundos);
 #   3. restaura numa instância NOVA (outro container, outro volume, porta 8223);

@@ -61,13 +61,13 @@ bash scripts/package.sh                    # gera build/cloudwarden-<versão>.ta
 Depois de trocar a pasta do app por uma versão mais nova, rode `php occ upgrade`.
 
 Depois, como administrador, abra *Administração → Cloudwarden* e informe o endereço HTTPS do seu Vaultwarden. Faça backup dos dados do Vaultwarden **antes** de usar os
-recursos de escrita. O guia completo (rede, limites de taxa, IP do usuário, SMTP, backups) está em [`docs/IMPLANTACAO.md`](docs/IMPLANTACAO.md).
+recursos de escrita. O guia completo (rede, limites de taxa, IP do usuário, SMTP, backups) está em [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) (em inglês).
 
 ## Segurança
 
 - Reimplementação independente do protocolo de cliente do Bitwarden: nenhum código foi copiado de outros clientes. O comportamento foi conferido contra um
   Vaultwarden real e contra o `bw` CLI oficial (edições alternadas, anexos, backup e restauração).
-- Modelo de ameaças, o que foi revisado e os riscos aceitos: [`docs/revisao-seguranca.md`](docs/revisao-seguranca.md).
+- Modelo de ameaças, o que foi revisado e os riscos aceitos: [`docs/security-review.md`](docs/security-review.md) (em inglês).
 - **Sem auditoria externa.** Quem controla o servidor Nextcloud controla o JavaScript que executa a criptografia, então isto não protege contra um Nextcloud
   comprometido. Mantenha seus próprios backups do cofre.
 - Achou uma vulnerabilidade? Siga o [`SECURITY.md`](SECURITY.md) em vez de abrir uma issue pública.
@@ -92,7 +92,7 @@ npm run e2e:setup                           # contas de teste e dados de exemplo
 | `scripts/backup-restore-test.sh` | backup frio e restauração comprovada |
 
 Tudo roda em containers; nada precisa ser instalado no host. Mais: [`CONTRIBUTING.md`](CONTRIBUTING.md), [`docs/api-notes.md`](docs/api-notes.md)
-(API do Vaultwarden observada), [`docs/acessibilidade.md`](docs/acessibilidade.md), [`docs/relatorio-interop-fase1.md`](docs/relatorio-interop-fase1.md).
+(API do Vaultwarden observada), [`docs/accessibility.md`](docs/accessibility.md), [`docs/interop-report-phase1.md`](docs/interop-report-phase1.md).
 
 ## Licença
 

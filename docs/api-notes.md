@@ -2,90 +2,89 @@
   SPDX-FileCopyrightText: 2026 Luis Amorim
   SPDX-License-Identifier: AGPL-3.0-or-later
 -->
-# Notas da API (Vaultwarden 1.37.5), observadas de verdade
+# API notes (Vaultwarden 1.37.5), as actually observed
 
-Tudo aqui foi conferido contra o Vaultwarden de dev (`dev/compose.yaml`), não copiado de documentação.
+Everything here was checked against the development Vaultwarden (`dev/compose.yaml`), not copied from documentation.
 
-## Cabeçalhos
-- Todo login precisa de `Bitwarden-Client-Version` (usamos `2026.10.1`), `Bitwarden-Client-Name: web` e `Device-Type: 14`.
-- `Auth-Email` = base64url **sem padding** do e-mail normalizado (`trim().toLowerCase()`).
+## Headers
+- Every login needs `Bitwarden-Client-Version` (we use `2026.10.1`), `Bitwarden-Client-Name: web` and `Device-Type: 14`.
+- `Auth-Email` = **unpadded** base64url of the normalized e-mail (`trim().toLowerCase()`).
 
 ## Prelogin
 `POST /identity/accounts/prelogin {"email"}` → `{kdf, kdfIterations, kdfMemory, kdfParallelism, kdfSettings{...}}`.
-`kdfMemory` vem em **MiB**; o Argon2 espera **KiB** (×1024). Padrões: PBKDF2 600000; Argon2id t=3, m=64 MiB, p=4.
+`kdfMemory` comes in **MiB**; Argon2 expects **KiB** (×1024). Defaults: PBKDF2 600000; Argon2id t=3, m=64 MiB, p=4.
 
 ## Token (`POST /identity/connect/token`, form-urlencoded)
-| Situação | Resposta |
+| Situation | Response |
 |---|---|
-| Sucesso | 200 com `access_token`, `refresh_token`, `expires_in`, `Key`, `PrivateKey` (PascalCase e camelCase misturados) |
-| 2FA exigido | 400 `{"TwoFactorProviders":["0"],"TwoFactorProviders2":{"0":null},"error":"invalid_grant","error_description":"Two factor required."}` |
-| Código 2FA errado | 400 `{"message":"Invalid TOTP code! Server time: … IP: …", "errorModel":{…}}` (**sem** lista de provedores; a mensagem traz IP e hora: nunca repassar à tela) |
-| Senha errada | 400 `{"message":"Username or password is incorrect. Try again", …}` |
+| Success | 200 with `access_token`, `refresh_token`, `expires_in`, `Key`, `PrivateKey` (mixed PascalCase and camelCase) |
+| Two-step login required | 400 `{"TwoFactorProviders":["0"],"TwoFactorProviders2":{"0":null},"error":"invalid_grant","error_description":"Two factor required."}` |
+| Wrong two-step code | 400 `{"message":"Invalid TOTP code! Server time: … IP: …", "errorModel":{…}}` (**without** a provider list; the message carries IP and time: never pass it to the screen) |
+| Wrong password | 400 `{"message":"Username or password is incorrect. Try again", …}` |
 
-Só se pede o segundo fator **depois** de a senha ser aceita; por isso um 400 após enviar o código é, em regra, código inválido.
+The second factor is only requested **after** the password is accepted; so a 400 after sending the code is, as a rule, an invalid code.
 
-## Registro sem e-mail (só dev)
-`POST /identity/accounts/register/send-verification-email` devolve o token no corpo (SMTP desligado) e `POST /identity/accounts/register/finish` cria a conta. Ver `scripts/dev-register.mjs`.
+## Registration without e-mail (development only)
+`POST /identity/accounts/register/send-verification-email` returns the token in the body (SMTP off) and `POST /identity/accounts/register/finish` creates the account. See `scripts/dev-register.mjs`.
 
-## 2FA TOTP (só dev)
-`POST /api/two-factor/get-authenticator {masterPasswordHash}` → `{authenticator:{key}, userVerificationToken}`; `PUT /api/two-factor/authenticator {key, token, masterPasswordHash, userVerificationToken}` ativa. Ver `scripts/dev-enable-2fa.mjs`.
+## TOTP two-step login (development only)
+`POST /api/two-factor/get-authenticator {masterPasswordHash}` → `{authenticator:{key}, userVerificationToken}`; `PUT /api/two-factor/authenticator {key, token, masterPasswordHash, userVerificationToken}` enables it. See `scripts/dev-enable-2fa.mjs`.
 
 ## Ciphers
-- `POST /api/ciphers` exige `encryptedFor` (id do usuário) como **string**; `null` dá 422.
-- `uris[].match` pode ser omitido.
-- Em edição, enviar `lastKnownRevisionDate`; o Vaultwarden 1.37.5 tolera revisões próximas (não é garantia total contra sobrescrita).
+- `POST /api/ciphers` requires `encryptedFor` (the user id) as a **string**; `null` gives 422.
+- `uris[].match` can be omitted.
+- When editing, send `lastKnownRevisionDate`; Vaultwarden 1.37.5 tolerates close revisions (it is not a full guarantee against overwriting).
 
 ## V2 / COSE
-EncString tipo 7 (XChaCha20-Poly1305) em contas V2 não é suportado: o app recusa com mensagem clara em vez de corromper dados. Contas V2 exigem `Bitwarden-Client-Version` ≥ 2026.10.1 nas versões recentes do servidor.
+EncString type 7 (XChaCha20-Poly1305) in V2 accounts is not supported: the app refuses with a clear message instead of corrupting data. V2 accounts require `Bitwarden-Client-Version` ≥ 2026.10.1 on recent server versions.
 
-## Interoperabilidade de escrita com o `bw` CLI (issue 22)
+## Write interoperability with the `bw` CLI
 
-`scripts/interop-bw.sh` alterna edições entre o app e o cliente oficial `bw` (versão mais recente do npm, em container Node descartável):
-o app cria um item com `reprompt: 1`, `match: 3` na primeira URI, favorito e dois campos personalizados; o `bw` lê, altera nota, senha e
-acrescenta um campo; o app confere essas alterações e as propriedades que ele não edita, e então edita nome e nota; por fim o `bw` confirma
-que nada se perdeu (nome, nota, senha do `bw`, reprompt, match, as duas URIs, os três campos e o favorito).
+`scripts/interop-bw.sh` alternates edits between the app and the official `bw` client (latest version from npm, in a disposable Node container):
+the app creates an item with `reprompt: 1`, `match: 3` on the first URI, favorite and two custom fields; `bw` reads it, changes note and password and
+adds a field; the app checks those changes and the properties it does not edit, then edits name and note; finally `bw` confirms
+that nothing was lost (name, note, `bw` password, reprompt, match, both URIs, the three fields and the favorite).
 
-Pontos que valem para qualquer teste com o `bw`:
-- O build de produção do `bw` **exige HTTPS**, inclusive para `localhost`. O script sobe um proxy TLS descartável com certificado
-  autoassinado (`scripts/tls-proxy.mjs`) no mesmo container e aponta `NODE_EXTRA_CA_CERTS` para ele.
-- O container usa `--network container:<vaultwarden>` para falar com o Vaultwarden de dev sem publicar portas novas.
+Points that apply to any test with `bw`:
+- The production build of `bw` **requires HTTPS**, even for `localhost`. The script starts a disposable TLS proxy with a self-signed
+  certificate (`scripts/tls-proxy.mjs`) in the same container and points `NODE_EXTRA_CA_CERTS` at it.
+- The container uses `--network container:<vaultwarden>` to talk to the development Vaultwarden without publishing new ports.
 
-## 2FA por e-mail e "lembrar este dispositivo" (observado no Vaultwarden 1.37.5)
+## E-mail two-step login and "remember this device" (observed on Vaultwarden 1.37.5)
 
-Capturado com SMTP de teste (Mailpit, `dev/compose.yaml`) e `scripts/dev-enable-2fa-email.mjs`.
+Captured with a test SMTP server (Mailpit, `dev/compose.yaml`) and `scripts/dev-enable-2fa-email.mjs`.
 
-| Passo | Resposta |
+| Step | Response |
 |---|---|
-| Login sem código, conta com e-mail | 400 `TwoFactorProviders: ["1"]`, `TwoFactorProviders2: {"1": {"Email": "e2*******@exemplo.com"}}`, `Two factor required.` **Nenhum e-mail é enviado.** |
-| `POST /api/two-factor/send-email-login {email, masterPasswordHash}` (público, sem token) | 200 vazio e o e-mail com o código de 6 dígitos sai. Senha errada ou e-mail inexistente: 400 `Username or password is incorrect` (não revela se a conta existe) |
-| Login com `twoFactorProvider=1&twoFactorToken=<código>` | 200 |
-| Código errado | 400 `Token is invalid! IP: …` (a mensagem traz o IP: nunca repassar à tela) |
-| Código sem ter pedido o envio | 400 `No token available! IP: …` |
-| `twoFactorRemember=1` com código certo | 200 com `TwoFactorToken` (um JWT) na resposta |
-| Login seguinte com `twoFactorProvider=5&twoFactorToken=<TwoFactorToken>` | 200, sem pedir código |
-| O mesmo token em **outro** `deviceIdentifier` | 400 `Two factor required` com a lista de provedores: o token é do dispositivo |
+| Login without code, account with e-mail | 400 `TwoFactorProviders: ["1"]`, `TwoFactorProviders2: {"1": {"Email": "e2*******@exemplo.com"}}`, `Two factor required.` **No e-mail is sent.** |
+| `POST /api/two-factor/send-email-login {email, masterPasswordHash}` (public, no token) | 200 empty and the e-mail with the 6-digit code goes out. Wrong password or unknown e-mail: 400 `Username or password is incorrect` (does not reveal whether the account exists) |
+| Login with `twoFactorProvider=1&twoFactorToken=<code>` | 200 |
+| Wrong code | 400 `Token is invalid! IP: …` (the message carries the IP: never pass it to the screen) |
+| Code without having requested the e-mail | 400 `No token available! IP: …` |
+| `twoFactorRemember=1` with the right code | 200 with `TwoFactorToken` (a JWT) in the response |
+| Next login with `twoFactorProvider=5&twoFactorToken=<TwoFactorToken>` | 200, without asking for a code |
+| The same token on **another** `deviceIdentifier` | 400 `Two factor required` with the provider list: the token belongs to the device |
 
-Com mais de um método, o servidor lista todos em `TwoFactorProviders` e não envia nada sozinho. O app só envia o e-mail automaticamente quando ele é o único
-método suportado; com app autenticador e e-mail, só quando o usuário escolhe "Receber o código por e-mail".
+With more than one method, the server lists all of them in `TwoFactorProviders` and sends nothing on its own. The app only sends the e-mail automatically when it is the only
+supported method; with both authenticator app and e-mail, only when the user chooses "Receive the code by email".
 
-## Anexos (observado no Vaultwarden 1.37.5)
+## Attachments (observed on Vaultwarden 1.37.5)
 
-Capturado com `scripts/dev-attachment.mjs` e conferido com o `bw` CLI oficial (`scripts/interop-bw.sh`).
+Captured with `scripts/dev-attachment.mjs` and checked with the official `bw` CLI (`scripts/interop-bw.sh`).
 
-| Passo | Detalhe |
+| Step | Detail |
 |---|---|
-| Chave | 64 bytes aleatórios por anexo, cifrados com a chave do item (a do usuário, a da organização, ou `cipher.key`). O nome (`fileName`) também é cifrado com a chave do item |
-| Arquivo cifrado | `[tipo 2][iv 16][mac 32][dados]` (AES-256-CBC + HMAC-SHA256). Anexos antigos sem `key` usam a chave do item direto |
-| Enviar, passo 1 | `POST /api/ciphers/{id}/attachment/v2 {key, fileName, fileSize, adminRequest:false}` → 200 com `attachmentId` (hex de 20 caracteres) |
-| Enviar, passo 2 | `POST /api/ciphers/{id}/attachment/{attachmentId}` em **multipart** (campo `data`) → 200 |
-| Listar | `sync` traz `attachments: [{id, fileName, key, size (texto), sizeName, url}]`; `url` tem um token JWT de 60 s |
-| Baixar | `GET /api/ciphers/{id}/attachment/{attId}` devolve a mesma estrutura com `url` nova; o arquivo vem de `GET /attachments/{cipherId}/{attId}?token=<JWT>` (URL montada com o `DOMAIN` do servidor) |
-| Remover | `DELETE /api/ciphers/{id}/attachment/{attId}` |
+| Key | 64 random bytes per attachment, encrypted with the item key (the user's, the organization's, or `cipher.key`). The name (`fileName`) is also encrypted with the item key |
+| Encrypted file | `[type 2][iv 16][mac 32][data]` (AES-256-CBC + HMAC-SHA256). Old attachments without `key` use the item key directly |
+| Upload, step 1 | `POST /api/ciphers/{id}/attachment/v2 {key, fileName, fileSize, adminRequest:false}` → 200 with `attachmentId` (20 hex characters) |
+| Upload, step 2 | `POST /api/ciphers/{id}/attachment/{attachmentId}` as **multipart** (`data` field) → 200 |
+| List | `sync` returns `attachments: [{id, fileName, key, size (text), sizeName, url}]`; `url` carries a 60 s JWT |
+| Download | `GET /api/ciphers/{id}/attachment/{attId}` returns the same structure with a new `url`; the file comes from `GET /attachments/{cipherId}/{attId}?token=<JWT>` (URL built with the server's `DOMAIN`) |
+| Remove | `DELETE /api/ciphers/{id}/attachment/{attId}` |
 
-No app, o navegador nunca fala com o endereço do Vaultwarden: só o **token** da URL é aproveitado e o arquivo é buscado por `proxy/attachments/{item}/{anexo}?token=`.
-O upload sai do navegador como **corpo bruto** (`application/octet-stream`) porque o PHP não expõe `php://input` em multipart; o proxy monta o multipart
-do Vaultwarden. O limite é de 32 MiB cifrados (25 MB de arquivo em claro).
+In the app, the browser never talks to the Vaultwarden address: only the **token** of the URL is used and the file is fetched through `proxy/attachments/{item}/{attachment}?token=`.
+The upload leaves the browser as a **raw body** (`application/octet-stream`) because PHP does not expose `php://input` for multipart; the proxy builds Vaultwarden's
+multipart request. The limit is 32 MiB encrypted (25 MB of plaintext file).
 
-O `bw` CLI segue a URL de download literalmente (`http://localhost:8222/...`, do `DOMAIN` de dev): `scripts/tls-proxy.mjs` também escuta em 8222 dentro
-do container do `bw`.
-
+The `bw` CLI follows the download URL literally (`http://localhost:8222/...`, from the development `DOMAIN`): `scripts/tls-proxy.mjs` also listens on 8222 inside
+the `bw` container.
