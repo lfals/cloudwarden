@@ -26,7 +26,7 @@
 								autocapitalize="off"
 								spellcheck="false"
 								required
-								:disabled="busy"
+								:disabled="locked"
 								:readonly="mode === 'login'"
 								:error="hasError"
 								@update:model-value="error = ''" />
@@ -36,10 +36,10 @@
 								:label="t('cloudwarden', 'Master password')"
 								autocomplete="current-password"
 								required
-								:disabled="busy"
+								:disabled="locked"
 								:error="hasError"
 								@update:model-value="error = ''" />
-							<NcCheckboxRadioSwitch v-model="rememberEmail" :disabled="busy">{{ t('cloudwarden', 'Remember email on this device') }}</NcCheckboxRadioSwitch>
+							<NcCheckboxRadioSwitch v-model="rememberEmail" :disabled="locked">{{ t('cloudwarden', 'Remember email on this device') }}</NcCheckboxRadioSwitch>
 						</template>
 						<template v-else>
 							<p class="hint" role="status">{{ codeHint }}</p>
@@ -51,22 +51,22 @@
 								autocomplete="one-time-code"
 								spellcheck="false"
 								required
-								:disabled="busy"
+								:disabled="locked"
 								:error="hasError"
 								@update:model-value="error = ''" />
-							<NcCheckboxRadioSwitch v-model="remember" :disabled="busy">{{ t('cloudwarden', 'Remember this device for 30 days') }}</NcCheckboxRadioSwitch>
-							<NcButton v-if="method === 1" wide variant="secondary" :disabled="busy" @click="requestEmailCode">{{ t('cloudwarden', 'Resend code by email') }}</NcButton>
-							<NcButton v-if="method === 0 && providers.includes(1)" wide variant="secondary" :disabled="busy" @click="requestEmailCode">{{ t('cloudwarden', 'Receive the code by email') }}</NcButton>
-							<NcButton v-if="method === 1 && providers.includes(0)" wide variant="secondary" :disabled="busy" @click="useAuthenticator">{{ t('cloudwarden', 'Use the authenticator app') }}</NcButton>
+							<NcCheckboxRadioSwitch v-model="remember" :disabled="locked">{{ t('cloudwarden', 'Remember this device for 30 days') }}</NcCheckboxRadioSwitch>
+							<NcButton v-if="method === 1" wide variant="secondary" :disabled="locked" @click="requestEmailCode">{{ t('cloudwarden', 'Resend code by email') }}</NcButton>
+							<NcButton v-if="method === 0 && providers.includes(1)" wide variant="secondary" :disabled="locked" @click="requestEmailCode">{{ t('cloudwarden', 'Receive the code by email') }}</NcButton>
+							<NcButton v-if="method === 1 && providers.includes(0)" wide variant="secondary" :disabled="locked" @click="useAuthenticator">{{ t('cloudwarden', 'Use the authenticator app') }}</NcButton>
 						</template>
 						<NcNoteCard v-if="error" type="error" show-alert>{{ error }}</NcNoteCard>
-						<NcButton type="submit" variant="primary" wide :disabled="busy || ssoRedirecting">
+						<NcButton type="submit" variant="primary" wide :disabled="locked">
 							<template v-if="busy" #icon>
 								<NcLoadingIcon :size="20" />
 							</template>
 							{{ busy ? t('cloudwarden', 'Unlocking…') : needsCode ? t('cloudwarden', 'Verify') : t('cloudwarden', 'Unlock') }}
 						</NcButton>
-						<NcButton v-if="needsCode" wide variant="tertiary" :disabled="busy" @click="cancelCode">{{ t('cloudwarden', 'Back') }}</NcButton>
+						<NcButton v-if="needsCode" wide variant="tertiary" :disabled="locked" @click="cancelCode">{{ t('cloudwarden', 'Back') }}</NcButton>
 					</form>
 					<!-- SSO é uma alternativa ao login convencional, não um substituto: o e-mail dele é sempre o do Nextcloud. -->
 					<SsoLogin v-if="mode === 'sso' && initial.vaultUrl"
@@ -122,6 +122,7 @@ const busy = ref(false)
 const ssoActive = ref(false)
 const ssoRedirecting = ref(false)
 const sso = ref<{ clearError: () => void } | null>(null)
+const locked = computed(() => busy.value || ssoRedirecting.value)
 const error = ref('')
 const hasError = computed(() => error.value !== '')
 const code = ref('')
@@ -151,12 +152,16 @@ function focusLogin() {
 onMounted(focusLogin)
 
 /** Indo para o provedor: a senha digitada no formulário convencional não fica para trás. */
-function leaveForSso(value: boolean) {
+async function leaveForSso(value: boolean) {
 	ssoRedirecting.value = value
 	if (value) {
 		password.value = ''
 		error.value = ''
+		return
 	}
+	// A ida ao provedor não aconteceu: o botão focado foi desabilitado, devolve o foco ao formulário.
+	await nextTick()
+	focusLogin()
 }
 
 // Voltar do passo do SSO devolve o foco ao formulário convencional, já visível.

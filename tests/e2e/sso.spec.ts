@@ -109,11 +109,18 @@ test.describe('login com SSO ativado', () => {
 	test('ir para o SSO apaga a senha digitada e trava o login convencional', async ({ page }) => {
 		// 204: o navegador fica na página, como enquanto o provedor ainda não respondeu.
 		await page.route(`${VAULT}/**`, (route) => route.fulfill({ status: 204 }))
+		await page.clock.install()
 		await openInSsoMode(page)
 		await page.getByLabel('Senha mestra').fill('digitada-antes')
 		await ssoButton(page).click()
 		await expect(page.getByLabel('Senha mestra')).toHaveValue('')
 		await expect(page.getByRole('button', { name: 'Desbloquear', exact: true })).toBeDisabled()
+		await expect(page.getByLabel('Senha mestra')).toBeDisabled()
+		// A página não saiu: depois de um tempo os dois logins voltam a funcionar.
+		await page.clock.fastForward(20_000)
+		await expect(page.getByLabel('Senha mestra')).toBeEnabled()
+		await expect(page.getByLabel('Senha mestra')).toBeFocused()
+		await expect(ssoButton(page)).toBeEnabled()
 	})
 
 	test('enviar o login convencional limpa o erro antigo do SSO', async ({ page }) => {
