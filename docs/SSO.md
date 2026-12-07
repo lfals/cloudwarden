@@ -11,7 +11,7 @@ server:
 | Vaultwarden | Cloudwarden screen |
 |---|---|
 | `SSO_ENABLED=true`, `SSO_ONLY=false` | E-mail and master password and, below it, **Use single sign-on** |
-| `SSO_ENABLED=true`, `SSO_ONLY=true` | Only **Use single sign-on** |
+| `SSO_ENABLED=true`, `SSO_ONLY=true` | Only SSO: an e-mail field, filled in with the Nextcloud e-mail, and **Use single sign-on** |
 | `SSO_ENABLED=false` | Only e-mail and master password |
 
 SSO only authenticates: the master password is still needed to decrypt the vault,
@@ -20,8 +20,10 @@ in the browser, after returning from the provider.
 The app finds this out by itself: the Nextcloud server sends Vaultwarden a token
 request without any credential and reads why it was refused. The answer is cached
 for one minute, so a change on the server takes up to that long to appear. If it
-cannot be read, both sign-ins are shown; Vaultwarden still enforces its own
-policy.
+cannot be read, both sign-ins are shown (and the server is asked again after 15
+seconds); Vaultwarden still enforces its own policy. The cache needs a
+[memory cache](https://docs.nextcloud.com/server/latest/admin_manual/configuration_server/caching_configuration.html)
+in Nextcloud; without one, every page load asks Vaultwarden.
 
 This guide covers what is specific to Cloudwarden and using **Nextcloud as the
 identity provider**. Everything about the Vaultwarden server is in its official
@@ -134,9 +136,11 @@ What matters to Cloudwarden:
 
 - `DOMAIN` must be the same URL configured in Cloudwarden.
 - `SSO_ONLY=false` keeps master password sign-in. With `true`, Vaultwarden rejects
-  it and the app hides the e-mail and master password form. Existing vaults that
-  are not linked to SSO can then no longer be opened: enable it only after every
-  user has signed in through SSO at least once.
+  it and the app hides the e-mail and master password form. Vaults that are not
+  linked to SSO can then no longer be opened, and with
+  `SSO_SIGNUPS_MATCH_EMAIL=false` existing vaults are **never** linked. Before
+  enabling it, make sure every existing vault can sign in through SSO; see
+  [Account and Email handling](https://github.com/dani-garcia/vaultwarden/wiki/Enabling-SSO-support-using-OpenId-Connect#account-and-email-handling).
 - `offline_access` in `SSO_SCOPES` is required to renew the session.
 - Set the client secret through your secret management mechanism, never in
   Nextcloud or in the browser, and keep `SSO_DEBUG_TOKENS` off.
@@ -214,15 +218,19 @@ account to prevent two concurrent sign-ups.
   `sessionStorage`, for at most five minutes. Tokens, master password and keys stay
   in memory.
 - The code is exchanged through the Vaultwarden API. The app requires the profile
-  e-mail to be the system e-mail of the Nextcloud session, and to be verified.
+  e-mail to be verified and to be the system e-mail of the Nextcloud session. With
+  `SSO_ONLY=true` that e-mail comes filled in and can be edited: the profile must
+  then match what was typed. The field does not choose the account; the provider
+  does. With Nextcloud as the provider it always returns the Nextcloud e-mail, so
+  editing only helps with a provider that knows the person by another address.
 - For a new account, the browser generates the keys (Argon2id) and initializes the
   vault; the server revalidates the profile and does not accept an e-mail from the
-  form. The Vaultwarden server remains responsible for rejecting initialization of
-  existing accounts.
+  form: a new vault can only be created for the Nextcloud e-mail. The Vaultwarden
+  server remains responsible for rejecting initialization of existing accounts.
 - In the SSO flow, TOTP is the only Vaultwarden second factor supported. Other
   factors are neither disabled nor bypassed.
-- SSO always uses the Nextcloud e-mail; password sign-in accepts any vault on the
-  same Vaultwarden.
+- Next to the password form, SSO always uses the Nextcloud e-mail; password
+  sign-in accepts any vault on the same Vaultwarden.
 - Locking erases local tokens and keys. SSO does not recover a forgotten master
   password and does not guarantee immediate revocation of tokens: plan revocation
   at the provider and in Vaultwarden.
@@ -235,10 +243,11 @@ account to prevent two concurrent sign-ups.
 |---|---|
 | The SSO option is disabled in the administration | `cloudwarden_sso_vault_url` differs from the saved URL (trailing slash, `http`) |
 | **Use single sign-on** does not appear | User without a system e-mail, `allow_user_to_change_email` is not `false`, or `SSO_ENABLED` is off in Vaultwarden |
-| With `SSO_ONLY=true` the e-mail and password form still appears | The user has no valid system e-mail, the bridge is not configured for the URL, or the server could not be reached |
+| With `SSO_ONLY=true` the e-mail and password form still appears | The bridge is not configured for the URL, the server could not be reached, or the one-minute cache has not expired |
+| "Single sign-on needs a valid managed institutional email" | User without a system e-mail, or `allow_user_to_change_email` is not `false` |
 | "Could not authenticate with SSO" | The Vaultwarden log. For `You need to verify your email with your provider`, see [User e-mail](#user-e-mail) |
 | The web vault opens instead of the app after the provider | The bridge from step 3 is not in the request path |
-| "The authenticated account does not match the institutional email" | The provider returned an e-mail other than the system e-mail |
+| "The authenticated account does not match the institutional email" (or "the email you entered") | The provider returned an e-mail other than the one expected |
 | Forgot the master password of a test account | It cannot be reset. Delete the account in the [administration panel](https://github.com/dani-garcia/vaultwarden/wiki/Enabling-admin-page) and sign in through SSO again. **The vault contents are lost** |
 
 Other provider or server errors: [Troubleshooting](https://github.com/dani-garcia/vaultwarden/wiki/Enabling-SSO-support-using-OpenId-Connect#troubleshooting).

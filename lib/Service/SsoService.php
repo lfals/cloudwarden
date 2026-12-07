@@ -56,15 +56,20 @@ final class SsoService {
 			return ['email' => '', 'mode' => 'unavailable'];
 		}
 		$email = $this->provisioning->email();
-		if ($email === '') {
-			return ['email' => '', 'mode' => 'missing_email'];
-		}
 		try {
 			$base = $this->base();
 		} catch (\Throwable) {
-			return ['email' => $email, 'mode' => 'unavailable'];
+			return ['email' => $email, 'mode' => $email === '' ? 'missing_email' : 'unavailable'];
 		}
 		$policy = $this->serverPolicy($base);
+		if ($email === '') {
+			// With SSO_ONLY the password form would be refused too: say so instead of offering it.
+			$state = ['email' => '', 'mode' => 'missing_email'];
+			if ($policy === 'only') {
+				$state['ssoOnly'] = true;
+			}
+			return $state;
+		}
 		if ($policy === 'disabled') {
 			return ['email' => $email, 'mode' => 'disabled'];
 		}
@@ -80,13 +85,20 @@ final class SsoService {
 	 * Vaultwarden exposes no field for this, but it refuses a token request that carries only the grant type with a
 	 * distinct message in each case (checked on 1.37.5). No credential or account is involved. Anything else is
 	 * 'unknown', which keeps both sign-ins on screen: the server still enforces its own policy.
+	 * This runs while the page is rendered: timeouts are short, 'unknown' is remembered briefly and a failing
+	 * cache never breaks the page.
 	 */
 	private function serverPolicy(string $base): string {
-		$cache = $this->caches->createDistributed(Application::APP_ID . '_sso_policy');
 		$key = hash('sha256', $base);
-		$cached = $cache->get($key);
-		if (is_string($cached)) {
-			return $cached;
+		$cache = null;
+		try {
+			$cache = $this->caches->createDistributed(Application::APP_ID . '_sso_policy');
+			$cached = $cache->get($key);
+			if (is_string($cached)) {
+				return $cached;
+			}
+		} catch (\Throwable) {
+			// Ask the server instead.
 		}
 		$password = $this->refusal($base, 'password');
 		if ($password === 'SSO sign-in is required') {
@@ -100,8 +112,10 @@ final class SsoService {
 		} else {
 			$policy = 'unknown';
 		}
-		if ($policy !== 'unknown') {
-			$cache->set($key, $policy, 60);
+		try {
+			$cache?->set($key, $policy, $policy === 'unknown' ? 15 : 60);
+		} catch (\Throwable) {
+			// Without the cache the next page load asks again.
 		}
 		return $policy;
 	}
@@ -113,8 +127,8 @@ final class SsoService {
 				'headers' => ['Accept' => 'application/json'],
 				'allow_redirects' => false,
 				'http_errors' => false,
-				'timeout' => 5,
-				'connect_timeout' => 3,
+				'timeout' => 3,
+				'connect_timeout' => 2,
 				'nextcloud' => ['allow_local_address' => true],
 			]);
 			$body = json_decode((string)$response->getBody(), true);

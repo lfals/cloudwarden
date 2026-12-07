@@ -23,17 +23,17 @@ async function openInSsoMode(page: Page, hash = '', email = SSO_EMAIL, extra: Re
 }
 
 /** Simula a volta do provedor: transação pendente no sessionStorage e código no fragmento. */
-async function returnFromSso(page: Page, email: string, token: Record<string, unknown>): Promise<void> {
+async function returnFromSso(page: Page, email: string, token: Record<string, unknown>, options: { institutional?: string; returned?: string; extra?: Record<string, unknown> } = {}): Promise<void> {
 	const state = 'cw1-' + 'a'.repeat(43)
 	await page.addInitScript(({ state, email, vaultUrl }) => {
 		if (!location.hash.startsWith('#cloudwarden-sso?')) return
 		sessionStorage.setItem('cloudwarden.sso.pending', JSON.stringify({ state, email, vaultUrl, verifier: 'b'.repeat(43), expires: Date.now() + 60_000 }))
 	}, { state, email, vaultUrl: VAULT })
 	await page.route('**/proxy/identity/connect/token', (route) => route.fulfill({ json: token }))
-	await page.route('**/proxy/api/accounts/profile', (route) => route.fulfill({ json: { email, emailVerified: true } }))
+	await page.route('**/proxy/api/accounts/profile', (route) => route.fulfill({ json: { email: options.returned ?? email, emailVerified: true } }))
 	const query = new URLSearchParams({ state, code: 'codigo', iss: VAULT, scope: 'api offline_access' })
 	await page.goto('about:blank')
-	await openInSsoMode(page, `#cloudwarden-sso?${query}`, email)
+	await openInSsoMode(page, `#cloudwarden-sso?${query}`, options.institutional ?? email, options.extra)
 }
 
 const ssoButton = (page: Page) => page.getByRole('button', { name: 'Usar autenticação única' })
@@ -50,15 +50,55 @@ test.describe('login com SSO ativado', () => {
 		expect(axe.violations).toEqual([])
 	})
 
-	test('com SSO_ONLY aparece só o SSO, sem o formulário de e-mail e senha', async ({ page }) => {
+	test('com SSO_ONLY aparece só o SSO, com o e-mail do Nextcloud preenchido e editável', async ({ page }) => {
 		await openInSsoMode(page, '', SSO_EMAIL, { ssoOnly: true })
 		await expect(ssoButton(page)).toBeFocused()
-		await expect(page.getByLabel('E-mail', { exact: true })).toHaveCount(0)
+		await expect(page.getByLabel('E-mail', { exact: true })).toHaveValue(SSO_EMAIL)
+		await expect(page.getByLabel('E-mail', { exact: true })).toBeEditable()
 		await expect(page.getByLabel('Senha mestra')).toHaveCount(0)
 		await expect(page.getByRole('button', { name: 'Desbloquear', exact: true })).toHaveCount(0)
 		await expect(page.getByText('ou', { exact: true })).toHaveCount(0)
 		const axe = await new AxeBuilder({ page }).include('.cloudwarden').analyze()
 		expect(axe.violations).toEqual([])
+	})
+
+	test('com SSO_ONLY o e-mail editado vale para a conta que volta do provedor', async ({ page }) => {
+		await page.route(`${VAULT}/**`, (route) => route.fulfill({ contentType: 'text/html', body: 'provedor' }))
+		await openInSsoMode(page, '', SSO_EMAIL, { ssoOnly: true })
+		await page.getByLabel('E-mail', { exact: true }).fill(' Outro@Exemplo.com ')
+		await ssoButton(page).click()
+		await page.waitForURL(`${VAULT}/identity/connect/authorize?**`)
+
+		const token = { access_token: 'a.b.c', UserDecryptionOptions: { HasMasterPassword: true } }
+		await returnFromSso(page, 'outro@exemplo.com', token, { institutional: SSO_EMAIL, extra: { ssoOnly: true } })
+		await expect(page.getByLabel('E-mail', { exact: true })).toHaveValue('outro@exemplo.com')
+		await expect(page.getByLabel('E-mail', { exact: true })).not.toBeEditable()
+		await expect(page.getByLabel('Senha mestra')).toBeFocused()
+	})
+
+	test('com SSO_ONLY a conta diferente da digitada é recusada, e cofre novo só no e-mail institucional', async ({ page }) => {
+		const token = { access_token: 'a.b.c', UserDecryptionOptions: { HasMasterPassword: true } }
+		const edited = { institutional: SSO_EMAIL, extra: { ssoOnly: true } }
+		await returnFromSso(page, 'outro@exemplo.com', token, { ...edited, returned: SSO_EMAIL })
+		await expect(page.getByText('A conta autenticada não corresponde ao e-mail informado.')).toBeVisible()
+		await expect(page.getByLabel('E-mail', { exact: true })).toHaveValue('outro@exemplo.com')
+
+		await returnFromSso(page, 'outro@exemplo.com', { access_token: 'a.b.c', UserDecryptionOptions: { HasMasterPassword: false } }, edited)
+		await expect(page.getByText('Um cofre novo só pode ser criado para o seu e-mail institucional.')).toBeVisible()
+		await expect(page.getByLabel('Senha mestra')).toHaveCount(0)
+	})
+
+	test('SSO_ONLY sem e-mail institucional avisa em vez de oferecer a senha', async ({ page }) => {
+		await openInSsoMode(page, '', '', { mode: 'missing_email', ssoOnly: true })
+		await expect(page.getByText('A autenticação única precisa de um e-mail institucional')).toBeVisible()
+		await expect(page.getByLabel('Senha mestra')).toHaveCount(0)
+		await expect(ssoButton(page)).toHaveCount(0)
+	})
+
+	test('SSO desligado no servidor deixa só o login convencional', async ({ page }) => {
+		await openInSsoMode(page, '', SSO_EMAIL, { mode: 'disabled' })
+		await expect(page.getByLabel('Senha mestra')).toBeVisible()
+		await expect(ssoButton(page)).toHaveCount(0)
 	})
 
 	test('e-mail e senha mestra desbloqueiam um cofre com outro e-mail', async ({ page }) => {

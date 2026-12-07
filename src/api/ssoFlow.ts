@@ -20,6 +20,7 @@ export interface SsoAttempt {
 export interface SsoCallback {
 	code: string
 	verifier: string
+	email: string
 	expires: number
 }
 
@@ -44,8 +45,10 @@ export async function beginSso(vaultUrl: string, email: string): Promise<string>
 }
 
 /** Consume exactly once, even on mismatch. The bridge delivers the response in a fragment,
- * not a query string: it never reaches the Nextcloud HTTP server or its access log. */
-export function consumeSsoCallback(vaultUrl: string, email: string): SsoCallback | null {
+ * not a query string: it never reaches the Nextcloud HTTP server or its access log.
+ * `requiredEmail` is omitted only when the e-mail was typed by the person: the caller then
+ * compares the authenticated account with the returned `email`. */
+export function consumeSsoCallback(vaultUrl: string, requiredEmail?: string): SsoCallback | null {
 	if (!location.hash.startsWith(CALLBACK)) return null
 	const hash = location.hash
 	history.replaceState(history.state, '', location.pathname + location.search)
@@ -58,7 +61,8 @@ export function consumeSsoCallback(vaultUrl: string, email: string): SsoCallback
 		if (params.getAll(name).length !== 1) throw new Error('Invalid SSO response')
 	}
 	const code = params.get('code')
-	if (!attempt || attempt.vaultUrl !== vaultUrl || attempt.email !== email
+	if (!attempt || attempt.vaultUrl !== vaultUrl
+		|| typeof attempt.email !== 'string' || !attempt.email || (requiredEmail !== undefined && attempt.email !== requiredEmail)
 		|| !Number.isFinite(attempt.expires) || attempt.expires <= Date.now()
 		|| !/^cw1-[A-Za-z0-9_-]{43}$/.test(attempt.state)
 		|| !/^[A-Za-z0-9_-]{43}$/.test(attempt.verifier)
@@ -67,7 +71,7 @@ export function consumeSsoCallback(vaultUrl: string, email: string): SsoCallback
 		|| !code || code.length > 4096 || Array.from(code).some(c => c.charCodeAt(0) <= 32 || c.charCodeAt(0) === 127)) {
 		throw new Error('Invalid or expired SSO response')
 	}
-	return { code, verifier: attempt.verifier, expires: attempt.expires }
+	return { code, verifier: attempt.verifier, email: attempt.email, expires: attempt.expires }
 }
 
 export function clearSsoAttempt(): void {

@@ -11,6 +11,7 @@
 					<h1>{{ displayName }}</h1>
 
 					<RegistrationView v-if="mode === 'create'" :email="email" @created="created" />
+					<NcNoteCard v-else-if="ssoOnlyWithoutEmail" type="warning">{{ t('cloudwarden', 'Single sign-on needs a valid managed institutional email. Ask your administrator to set one on your account.') }}</NcNoteCard>
 					<form v-else-if="!ssoOnly" v-show="!ssoActive" :aria-busy="busy" @submit.prevent="submit">
 						<!-- Sem criação possível o login convencional continua disponível: o desbloqueio não depende da credencial administrativa. -->
 						<NcNoteCard v-if="mode === 'missing_email'" type="warning">{{ t('cloudwarden', 'To create a new vault, ask your administrator for a valid managed institutional email. If you already have a vault, sign in as usual.') }}</NcNoteCard>
@@ -68,7 +69,7 @@
 						</NcButton>
 						<NcButton v-if="needsCode" wide variant="tertiary" :disabled="locked" @click="cancelCode">{{ t('cloudwarden', 'Back') }}</NcButton>
 					</form>
-					<!-- SSO é uma alternativa ao login convencional, não um substituto: o e-mail dele é sempre o do Nextcloud. -->
+					<!-- Com o login convencional na tela o SSO usa o e-mail do Nextcloud; sozinho (SSO_ONLY) ele vem preenchido e editável. -->
 					<SsoLogin v-if="mode === 'sso' && initial.vaultUrl"
 						ref="sso"
 						v-show="!needsCode"
@@ -114,7 +115,8 @@ const initial = loadState<{ email: string; mode?: 'create' | 'login' | 'missing_
 const mode = ref(initial.mode)
 if (initial.mode !== 'sso') clearSsoAttempt()
 // SSO_ONLY no Vaultwarden: o login por senha seria recusado, então o formulário nem aparece.
-const ssoOnly = initial.mode === 'sso' && initial.ssoOnly === true
+const ssoOnly = initial.mode === 'sso' && Boolean(initial.vaultUrl) && initial.ssoOnly === true
+const ssoOnlyWithoutEmail = initial.mode === 'missing_email' && initial.ssoOnly === true
 const managed = initial.mode === 'create' || initial.mode === 'login'
 const rememberedEmail = getRememberedEmail()
 // Prioridade (login convencional): e-mail lembrado neste dispositivo > e-mail do Nextcloud > vazio.

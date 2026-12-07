@@ -47,7 +47,7 @@ describe('native SSO redirect transaction', () => {
 	it('consumes only once and clears the browser fragment', async () => {
 		const { attempt } = await callback()
 		const fragment = current.hash
-		expect(consumeSsoCallback(base, email)).toEqual({ code: 'test-code', verifier: attempt.verifier, expires: attempt.expires })
+		expect(consumeSsoCallback(base, email)).toEqual({ code: 'test-code', verifier: attempt.verifier, email, expires: attempt.expires })
 		expect(values.size).toBe(0)
 		expect(current.hash).toBe('')
 		current.hash = fragment
@@ -82,6 +82,16 @@ describe('native SSO redirect transaction', () => {
 		await callback()
 		current.hash += '&code=duplicate'
 		expect(() => consumeSsoCallback(base, email)).toThrow()
+	})
+
+	it('returns the typed email of the transaction when none is required', async () => {
+		await callback()
+		expect(consumeSsoCallback(base)?.email).toBe(email)
+		await callback()
+		const attempt = JSON.parse(values.get('cloudwarden.sso.pending')!)
+		delete attempt.email
+		values.set('cloudwarden.sso.pending', JSON.stringify(attempt))
+		expect(() => consumeSsoCallback(base)).toThrow()
 	})
 
 	it('clears abandoned flows', async () => {

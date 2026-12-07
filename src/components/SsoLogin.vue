@@ -8,8 +8,12 @@
 		<!-- At rest the error sits above the divider, so it does not split "or" from its button. -->
 		<NcNoteCard v-if="error && !active" class="sso-note" type="error" show-alert>{{ error }}</NcNoteCard>
 		<p v-if="!active && !only" class="sso-divider">{{ t('cloudwarden', 'or') }}</p>
-		<p v-else-if="!active">{{ t('cloudwarden', 'Sign in with your institutional account to authenticate with Vaultwarden.') }}</p>
-		<NcTextField v-else :model-value="email" :label="t('cloudwarden', 'Email')" type="email" readonly />
+		<!-- SSO as the only sign-in: the person may say which vault account they expect the provider to return. -->
+		<template v-else-if="!active">
+			<p id="cloudwarden-sso-intro">{{ t('cloudwarden', 'Sign in with your institutional account to authenticate with Vaultwarden.') }}</p>
+			<NcTextField v-model="account" :label="t('cloudwarden', 'Email')" type="email" autocomplete="username" autocapitalize="off" spellcheck="false" required :disabled="busy || disabled" @update:model-value="error = ''" />
+		</template>
+		<NcTextField v-else :model-value="account" :label="t('cloudwarden', 'Email')" type="email" readonly />
 		<template v-if="phase === 'totp'">
 			<p>{{ t('cloudwarden', 'Enter the 6-digit code from your authenticator app.') }}</p>
 			<NcTextField ref="totpField" v-model="totp" :label="t('cloudwarden', 'Verification code')" autocomplete="one-time-code" inputmode="numeric" :disabled="busy" required />
@@ -21,7 +25,7 @@
 			<NcPasswordField v-if="phase === 'create'" v-model="confirmation" :label="t('cloudwarden', 'Confirm master password')" autocomplete="new-password" :disabled="busy" required />
 		</template>
 		<NcNoteCard v-if="error && active" type="error" show-alert>{{ error }}</NcNoteCard>
-		<NcButton ref="submitButton" type="submit" :variant="active || only ? 'primary' : 'secondary'" wide :disabled="busy || disabled">
+		<NcButton ref="submitButton" type="submit" :variant="active || only ? 'primary' : 'secondary'" wide :disabled="busy || disabled" :aria-describedby="only && !active ? 'cloudwarden-sso-intro' : undefined">
 			<template v-if="busy" #icon><NcLoadingIcon :size="20" /></template>
 			{{ phase === 'start' ? t('cloudwarden', 'Use single sign-on') : phase === 'totp' ? t('cloudwarden', 'Verify') : phase === 'create' ? t('cloudwarden', 'Confirm and create my vault') : t('cloudwarden', 'Unlock') }}
 		</NcButton>
@@ -48,6 +52,8 @@ import { useSession } from '../stores/session'
 const props = defineProps<{ email: string; vaultUrl: string; disabled?: boolean; only?: boolean }>()
 const emit = defineEmits<{ active: [value: boolean]; redirecting: [value: boolean] }>()
 const session = useSession()
+// The vault account expected back from the provider. Only editable when SSO is the only sign-in.
+const account = ref(props.email)
 const phase = ref<'start' | 'totp' | 'create' | 'unlock'>('start')
 const busy = ref(false)
 // Back from the identity provider, while the code is still being exchanged (phase is still 'start').
@@ -79,7 +85,7 @@ function clearError() {
 	error.value = ''
 }
 const submitButton = ref<{ $el?: HTMLElement } | null>(null)
-/** With SSO as the only sign-in there is no field to focus, only this button. */
+/** With SSO as the only sign-in the e-mail comes filled in: the next action is this button. */
 function focus() {
 	submitButton.value?.$el?.focus()
 }
@@ -142,14 +148,22 @@ async function exchange() {
 		if (!token) throw new Error('Missing access token')
 		const profile = await ssoProfile(token)
 		if (gen !== generation) return
-		if (normalizeEmail(pick<string>(profile, 'email') ?? '') !== props.email || pick(profile, 'emailVerified') !== true) {
+		if (normalizeEmail(pick<string>(profile, 'email') ?? '') !== account.value || pick(profile, 'emailVerified') !== true) {
 			reset()
-			error.value = t('cloudwarden', 'The authenticated account does not match the institutional email.')
+			error.value = account.value === props.email
+				? t('cloudwarden', 'The authenticated account does not match the institutional email.')
+				: t('cloudwarden', 'The authenticated account does not match the email you entered.')
 			return
 		}
 		const options = pick<Record<string, unknown>>(result, 'UserDecryptionOptions') ?? {}
 		const hasPassword = pick(options, 'HasMasterPassword')
 		if (hasPassword !== true && hasPassword !== false) throw new Error('Unsupported SSO response')
+		// The server only initializes a vault for the Nextcloud e-mail: do not ask for a new password in vain.
+		if (!hasPassword && account.value !== props.email) {
+			reset()
+			error.value = t('cloudwarden', 'A new vault can only be created for your institutional email.')
+			return
+		}
 		response = result
 		callback = null
 		phase.value = hasPassword ? 'unlock' : 'create'
@@ -164,9 +178,13 @@ async function exchange() {
 			error.value = t('cloudwarden', 'Invalid or expired code. Try the next code from the app.')
 		} else {
 			reset()
-			error.value = e instanceof TwoFactorRequiredError
-				? t('cloudwarden', 'This second factor does not work with single sign-on yet. Try your email and master password.')
-				: t('cloudwarden', 'Could not authenticate with SSO. Check the configuration or try again.')
+			if (!(e instanceof TwoFactorRequiredError)) {
+				error.value = t('cloudwarden', 'Could not authenticate with SSO. Check the configuration or try again.')
+			} else {
+				error.value = props.only
+					? t('cloudwarden', 'This second factor does not work with single sign-on yet. Contact your administrator.')
+					: t('cloudwarden', 'This second factor does not work with single sign-on yet. Try your email and master password.')
+			}
 		}
 	} finally {
 		if (gen === generation) busy.value = false
@@ -187,10 +205,11 @@ async function submit() {
 	error.value = ''
 	busy.value = true
 	if (phase.value === 'start') {
+		account.value = normalizeEmail(account.value)
 		// Both forms stay locked until the browser leaves the page, so the two sign-ins never race.
 		emit('redirecting', true)
 		try {
-			const url = await beginSso(props.vaultUrl, props.email)
+			const url = await beginSso(props.vaultUrl, account.value)
 			if (gen === generation) {
 				location.assign(url)
 				redirectTimer = setTimeout(stayed, REDIRECT_TIMEOUT)
@@ -212,7 +231,7 @@ async function submit() {
 			}
 			const token = pick<string>(response, 'access_token')
 			if (!token) throw new Error('Missing access token')
-			const keys = await registrationKeys(props.email, password.value, controller.signal)
+			const keys = await registrationKeys(account.value, password.value, controller.signal)
 			if (gen !== generation) return
 			await initializeSso(token, keys, controller.signal)
 			if (gen !== generation) return
@@ -220,7 +239,7 @@ async function submit() {
 			response = { ...response, Key: keys.key, PrivateKey: keys.privateKey, Kdf: 1, KdfIterations: 3, KdfMemory: 64, KdfParallelism: 4 }
 			phase.value = 'unlock'
 		}
-		await session.unlockSso(props.email, password.value, response)
+		await session.unlockSso(account.value, password.value, response)
 	} catch {
 		if (gen !== generation) return
 		if (initialized) {
@@ -244,8 +263,9 @@ async function submit() {
 onMounted(() => {
 	window.addEventListener('pageshow', restored)
 	try {
-		callback = consumeSsoCallback(props.vaultUrl, props.email)
+		callback = consumeSsoCallback(props.vaultUrl, props.only ? undefined : props.email)
 		if (callback) {
+			account.value = callback.email
 			returning.value = true
 			expireAt(callback.expires)
 			void exchange()

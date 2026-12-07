@@ -100,13 +100,33 @@ final class SsoServiceTest extends TestCase {
 
 	public function testServerWithSsoTurnedOffOffersNoSso(): void {
 		$this->server('client_id cannot be blank', 'SSO sign-in is not available');
+		$this->cache->expects($this->once())->method('set')->with($this->anything(), 'disabled', 60);
 		$this->assertSame(['email' => self::EMAIL, 'mode' => 'disabled'], $this->sso->state());
 	}
 
-	public function testUnreadableServerKeepsBothSignInsAndIsNotCached(): void {
+	public function testUnreadableServerKeepsBothSignInsAndIsRememberedBriefly(): void {
 		$this->client->method('post')->willThrowException(new \RuntimeException('unreachable'));
-		$this->cache->expects($this->never())->method('set');
+		$this->cache->expects($this->once())->method('set')->with($this->anything(), 'unknown', 15);
 		$this->assertSame(['email' => self::EMAIL, 'mode' => 'sso', 'vaultUrl' => self::BASE], $this->sso->state());
+	}
+
+	public function testUnexpectedSecondAnswerIsUnknown(): void {
+		$this->server('client_id cannot be blank', 'something else');
+		$this->cache->expects($this->once())->method('set')->with($this->anything(), 'unknown', 15);
+		$this->assertSame(['email' => self::EMAIL, 'mode' => 'sso', 'vaultUrl' => self::BASE], $this->sso->state());
+	}
+
+	public function testFailingCacheDoesNotBreakThePage(): void {
+		$this->server('SSO sign-in is required');
+		$this->cache->method('get')->willThrowException(new \RuntimeException('cache down'));
+		$this->cache->method('set')->willThrowException(new \RuntimeException('cache down'));
+		$this->assertTrue($this->sso->state()['ssoOnly'] ?? false);
+	}
+
+	public function testSsoOnlyWithoutManagedEmailDoesNotOfferThePasswordForm(): void {
+		$this->editable = true;
+		$this->server('SSO sign-in is required');
+		$this->assertSame(['email' => '', 'mode' => 'missing_email', 'ssoOnly' => true], $this->sso->state());
 	}
 
 	public function testCachedServerPolicyAvoidsNewRequests(): void {
