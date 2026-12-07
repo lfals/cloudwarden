@@ -41,7 +41,7 @@ import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcPasswordField from '@nextcloud/vue/components/NcPasswordField'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
-import { beginSso, consumeSsoCallback, clearSsoAttempt, type SsoCallback } from '../api/ssoFlow'
+import { beginSso, consumeSsoCallback, clearSsoAttempt, pendingSsoEmail, type SsoCallback } from '../api/ssoFlow'
 import { ssoToken, ssoProfile, initializeSso } from '../api/proxyTransport'
 import { pick } from '../api/endpoints'
 import { TwoFactorRequiredError, TwoFactorInvalidError } from '../api/errors'
@@ -209,7 +209,7 @@ async function submit() {
 		// Both forms stay locked until the browser leaves the page, so the two sign-ins never race.
 		emit('redirecting', true)
 		try {
-			const url = await beginSso(props.vaultUrl, account.value)
+			const url = await beginSso(props.vaultUrl, props.email, account.value)
 			if (gen === generation) {
 				location.assign(url)
 				redirectTimer = setTimeout(stayed, REDIRECT_TIMEOUT)
@@ -262,10 +262,12 @@ async function submit() {
 
 onMounted(() => {
 	window.addEventListener('pageshow', restored)
+	// Read before consuming: a refused or expired return must not silently swap the typed e-mail back.
+	account.value = pendingSsoEmail(props.email) ?? props.email
 	try {
-		callback = consumeSsoCallback(props.vaultUrl, props.only ? undefined : props.email)
+		callback = consumeSsoCallback(props.vaultUrl, props.email)
 		if (callback) {
-			account.value = callback.email
+			account.value = callback.expected
 			returning.value = true
 			expireAt(callback.expires)
 			void exchange()

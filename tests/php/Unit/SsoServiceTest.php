@@ -129,6 +129,18 @@ final class SsoServiceTest extends TestCase {
 		$this->assertSame(['email' => '', 'mode' => 'missing_email', 'ssoOnly' => true], $this->sso->state());
 	}
 
+	public function testWithoutManagedEmailAndSsoTurnedOffThereIsNothingToWarnAbout(): void {
+		$this->editable = true;
+		$this->server('client_id cannot be blank', 'SSO sign-in is not available');
+		$this->assertSame(['email' => '', 'mode' => 'disabled'], $this->sso->state());
+	}
+
+	public function testWithoutManagedEmailAndUnreadableServerKeepsThePasswordForm(): void {
+		$this->editable = true;
+		$this->client->method('post')->willThrowException(new \RuntimeException('unreachable'));
+		$this->assertSame(['email' => '', 'mode' => 'missing_email'], $this->sso->state());
+	}
+
 	public function testCachedServerPolicyAvoidsNewRequests(): void {
 		$this->cache->method('get')->willReturn('only');
 		$this->client->expects($this->never())->method('post');

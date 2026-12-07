@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Vitor Mattos
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { beginSso, consumeSsoCallback, clearSsoAttempt } from '../../src/api/ssoFlow'
+import { beginSso, consumeSsoCallback, clearSsoAttempt, pendingSsoEmail } from '../../src/api/ssoFlow'
 
 const base = 'https://vault.example.test'
 const email = 'managed@example.test'
@@ -47,7 +47,7 @@ describe('native SSO redirect transaction', () => {
 	it('consumes only once and clears the browser fragment', async () => {
 		const { attempt } = await callback()
 		const fragment = current.hash
-		expect(consumeSsoCallback(base, email)).toEqual({ code: 'test-code', verifier: attempt.verifier, email, expires: attempt.expires })
+		expect(consumeSsoCallback(base, email)).toEqual({ code: 'test-code', verifier: attempt.verifier, expected: email, expires: attempt.expires })
 		expect(values.size).toBe(0)
 		expect(current.hash).toBe('')
 		current.hash = fragment
@@ -84,14 +84,17 @@ describe('native SSO redirect transaction', () => {
 		expect(() => consumeSsoCallback(base, email)).toThrow()
 	})
 
-	it('returns the typed email of the transaction when none is required', async () => {
-		await callback()
-		expect(consumeSsoCallback(base)?.email).toBe(email)
-		await callback()
-		const attempt = JSON.parse(values.get('cloudwarden.sso.pending')!)
-		delete attempt.email
-		values.set('cloudwarden.sso.pending', JSON.stringify(attempt))
-		expect(() => consumeSsoCallback(base)).toThrow()
+	it('keeps the typed email apart from the Nextcloud user, who must be the same on return', async () => {
+		const start = async () => {
+			const url = new URL(await beginSso(base, email, 'typed@example.test'))
+			current.hash = '#cloudwarden-sso?' + new URLSearchParams({ state: url.searchParams.get('state')!, code: 'test-code', scope: 'api offline_access', iss: base })
+		}
+		await start()
+		expect(pendingSsoEmail(email)).toBe('typed@example.test')
+		expect(pendingSsoEmail('other@example.test')).toBeNull()
+		expect(consumeSsoCallback(base, email)?.expected).toBe('typed@example.test')
+		await start()
+		expect(() => consumeSsoCallback(base, 'other@example.test')).toThrow()
 	})
 
 	it('clears abandoned flows', async () => {
