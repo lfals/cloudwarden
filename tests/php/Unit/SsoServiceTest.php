@@ -14,6 +14,7 @@ use OCP\Http\Client\IClient;
 use OCP\Http\Client\IClientService;
 use OCP\Http\Client\IResponse;
 use OCP\IAppConfig;
+use OCP\ICache;
 use OCP\ICacheFactory;
 use OCP\IConfig;
 use OCP\IUser;
@@ -34,6 +35,7 @@ final class SsoServiceTest extends TestCase {
 	private string $mode = 'sso';
 	private string $bound = self::BASE;
 	private bool $editable = false;
+	private ICache&MockObject $cache;
 
 	protected function setUp(): void {
 		$this->appConfig = $this->createMock(IAppConfig::class);
@@ -56,7 +58,10 @@ final class SsoServiceTest extends TestCase {
 		$policy = new ProxyPolicy();
 		$provisioning = new ProvisioningService($this->appConfig, $this->config, $session, $clients, $this->createMock(ICacheFactory::class), $policy);
 		$this->locks = $this->createMock(ILockingProvider::class);
-		$this->sso = new SsoService($this->appConfig, $this->config, $policy, $provisioning, $clients, $this->locks);
+		$this->cache = $this->createMock(ICache::class);
+		$factory = $this->createMock(ICacheFactory::class);
+		$factory->method('createDistributed')->willReturn($this->cache);
+		$this->sso = new SsoService($this->appConfig, $this->config, $policy, $provisioning, $clients, $this->locks, $factory);
 	}
 
 	private function response(int $status, array $body = []): IResponse {
@@ -70,9 +75,49 @@ final class SsoServiceTest extends TestCase {
 		return $this->sso->initialize('Bearer aaa.bbb.ccc', base64_encode(str_repeat('a', 32)), '2.YQ==|YQ==|YQ==', 'YQ==', '2.YQ==|YQ==|YQ==');
 	}
 
+	/** Replies to the credential-less token probes the way Vaultwarden does. */
+	private function server(string $password, string $code = 'client_id cannot be blank'): void {
+		$this->client->method('post')->willReturnCallback(function (string $url, array $options) use ($password, $code): IResponse {
+			$this->assertSame(self::BASE . '/identity/connect/token', $url);
+			$this->assertSame(['grant_type'], array_keys($options['body']), 'the probe must not carry credentials');
+			$this->assertArrayNotHasKey('Authorization', $options['headers'] ?? []);
+			$this->assertFalse($options['allow_redirects']);
+			return $this->response(400, ['message' => $options['body']['grant_type'] === 'password' ? $password : $code]);
+		});
+	}
+
+	public function testServerWithSsoAndPasswordKeepsBothSignIns(): void {
+		$this->server('client_id cannot be blank');
+		$this->cache->expects($this->once())->method('set')->with($this->anything(), 'enabled', 60);
+		$this->assertSame(['email' => self::EMAIL, 'mode' => 'sso', 'vaultUrl' => self::BASE], $this->sso->state());
+	}
+
+	public function testSsoOnlyServerIsReportedSoThePasswordFormIsHidden(): void {
+		$this->server('SSO sign-in is required');
+		$this->cache->expects($this->once())->method('set')->with($this->anything(), 'only', 60);
+		$this->assertSame(['email' => self::EMAIL, 'mode' => 'sso', 'vaultUrl' => self::BASE, 'ssoOnly' => true], $this->sso->state());
+	}
+
+	public function testServerWithSsoTurnedOffOffersNoSso(): void {
+		$this->server('client_id cannot be blank', 'SSO sign-in is not available');
+		$this->assertSame(['email' => self::EMAIL, 'mode' => 'disabled'], $this->sso->state());
+	}
+
+	public function testUnreadableServerKeepsBothSignInsAndIsNotCached(): void {
+		$this->client->method('post')->willThrowException(new \RuntimeException('unreachable'));
+		$this->cache->expects($this->never())->method('set');
+		$this->assertSame(['email' => self::EMAIL, 'mode' => 'sso', 'vaultUrl' => self::BASE], $this->sso->state());
+	}
+
+	public function testCachedServerPolicyAvoidsNewRequests(): void {
+		$this->cache->method('get')->willReturn('only');
+		$this->client->expects($this->never())->method('post');
+		$this->assertTrue($this->sso->state()['ssoOnly'] ?? false);
+	}
+
 	public function testStateUsesOnlyManagedEmailAndNoAdministrativeCredential(): void {
 		$this->client->expects($this->never())->method('get');
-		$this->client->expects($this->never())->method('post');
+		$this->server('client_id cannot be blank');
 		$this->assertSame(['email' => self::EMAIL, 'mode' => 'sso', 'vaultUrl' => self::BASE], $this->sso->state());
 		$this->editable = true;
 		$this->assertSame('missing_email', $this->sso->state()['mode']);

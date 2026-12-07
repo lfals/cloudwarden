@@ -7,7 +7,8 @@
 		<!-- At rest SSO is only an alternative below the conventional form; it takes over the card once it is under way. -->
 		<!-- At rest the error sits above the divider, so it does not split "or" from its button. -->
 		<NcNoteCard v-if="error && !active" class="sso-note" type="error" show-alert>{{ error }}</NcNoteCard>
-		<p v-if="!active" class="sso-divider">{{ t('cloudwarden', 'or') }}</p>
+		<p v-if="!active && !only" class="sso-divider">{{ t('cloudwarden', 'or') }}</p>
+		<p v-else-if="!active">{{ t('cloudwarden', 'Sign in with your institutional account to authenticate with Vaultwarden.') }}</p>
 		<NcTextField v-else :model-value="email" :label="t('cloudwarden', 'Email')" type="email" readonly />
 		<template v-if="phase === 'totp'">
 			<p>{{ t('cloudwarden', 'Enter the 6-digit code from your authenticator app.') }}</p>
@@ -20,7 +21,7 @@
 			<NcPasswordField v-if="phase === 'create'" v-model="confirmation" :label="t('cloudwarden', 'Confirm master password')" autocomplete="new-password" :disabled="busy" required />
 		</template>
 		<NcNoteCard v-if="error && active" type="error" show-alert>{{ error }}</NcNoteCard>
-		<NcButton type="submit" :variant="active ? 'primary' : 'secondary'" wide :disabled="busy || disabled">
+		<NcButton ref="submitButton" type="submit" :variant="active || only ? 'primary' : 'secondary'" wide :disabled="busy || disabled">
 			<template v-if="busy" #icon><NcLoadingIcon :size="20" /></template>
 			{{ phase === 'start' ? t('cloudwarden', 'Use single sign-on') : phase === 'totp' ? t('cloudwarden', 'Verify') : phase === 'create' ? t('cloudwarden', 'Confirm and create my vault') : t('cloudwarden', 'Unlock') }}
 		</NcButton>
@@ -44,7 +45,7 @@ import { registrationKeys, validMasterPassword } from '../crypto/registration'
 import { normalizeEmail } from '../crypto/kdf'
 import { useSession } from '../stores/session'
 
-const props = defineProps<{ email: string; vaultUrl: string; disabled?: boolean }>()
+const props = defineProps<{ email: string; vaultUrl: string; disabled?: boolean; only?: boolean }>()
 const emit = defineEmits<{ active: [value: boolean]; redirecting: [value: boolean] }>()
 const session = useSession()
 const phase = ref<'start' | 'totp' | 'create' | 'unlock'>('start')
@@ -77,7 +78,12 @@ watch([phase, busy], async () => {
 function clearError() {
 	error.value = ''
 }
-defineExpose({ clearError })
+const submitButton = ref<{ $el?: HTMLElement } | null>(null)
+/** With SSO as the only sign-in there is no field to focus, only this button. */
+function focus() {
+	submitButton.value?.$el?.focus()
+}
+defineExpose({ clearError, focus })
 
 /** Back button of the browser restoring the page from its cache: the redirect is over. */
 function restored(event: PageTransitionEvent) {

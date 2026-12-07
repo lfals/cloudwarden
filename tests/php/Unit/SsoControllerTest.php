@@ -32,7 +32,7 @@ final class SsoControllerTest extends TestCase {
 		$session = $this->createMock(IUserSession::class);
 		$clients = $this->createMock(IClientService::class);
 		$provisioning = new ProvisioningService($this->appConfig, $config, $session, $clients, $this->createMock(ICacheFactory::class), new ProxyPolicy());
-		$sso = new SsoService($this->appConfig, $config, new ProxyPolicy(), $provisioning, $clients, $this->createMock(ILockingProvider::class));
+		$sso = new SsoService($this->appConfig, $config, new ProxyPolicy(), $provisioning, $clients, $this->createMock(ILockingProvider::class), $this->createMock(ICacheFactory::class));
 		return new SsoController($this->createMock(IRequest::class), $this->appConfig, $provisioning, $sso);
 	}
 

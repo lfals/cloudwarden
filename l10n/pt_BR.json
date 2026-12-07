@@ -237,6 +237,7 @@
 		"To enable SSO, configure OpenID Connect in Vaultwarden and the fixed callback in your reverse proxy as described in the deployment guide. SSO does not use an admin token.": "Para habilitar SSO, configure OpenID Connect no Vaultwarden e o retorno fixo no proxy reverso conforme o guia de implantação. SSO não usa token administrativo.",
 		"Save authentication mode": "Salvar modo de autenticação",
 		"or": "ou",
+		"Sign in with your institutional account to authenticate with Vaultwarden.": "Entre com sua conta institucional para autenticar no Vaultwarden.",
 		"Use single sign-on": "Usar autenticação única",
 		"The SSO session expired. Start again.": "A sessão SSO expirou. Inicie novamente.",
 		"The authenticated account does not match the institutional email.": "A conta autenticada não corresponde ao e-mail institucional.",

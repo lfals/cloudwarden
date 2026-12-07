@@ -10,10 +10,10 @@ const APP = '/index.php/apps/cloudwarden/'
 const VAULT = 'https://vault.example.test'
 const SSO_EMAIL = 'admin@exemplo.com'
 
-async function openInSsoMode(page: Page, hash = '', email = SSO_EMAIL): Promise<void> {
+async function openInSsoMode(page: Page, hash = '', email = SSO_EMAIL, extra: Record<string, unknown> = {}): Promise<void> {
 	await page.route(`**${APP}`, async (route) => {
 		const response = await route.fetch()
-		const value = Buffer.from(JSON.stringify({ email, mode: 'sso', vaultUrl: VAULT })).toString('base64')
+		const value = Buffer.from(JSON.stringify({ email, mode: 'sso', vaultUrl: VAULT, ...extra })).toString('base64')
 		const pattern = /(id="initial-state-cloudwarden-login"[^>]*value=")[^"]*"/
 		const original = await response.text()
 		expect(original, 'initial state "login" não encontrado na página').toMatch(pattern)
@@ -46,6 +46,17 @@ test.describe('login com SSO ativado', () => {
 		await expect(page.getByRole('button', { name: 'Desbloquear', exact: true })).toBeVisible()
 		await expect(ssoButton(page)).toBeVisible()
 		await expect(page.getByRole('link', { name: /cofre web/i })).toHaveCount(0)
+		const axe = await new AxeBuilder({ page }).include('.cloudwarden').analyze()
+		expect(axe.violations).toEqual([])
+	})
+
+	test('com SSO_ONLY aparece só o SSO, sem o formulário de e-mail e senha', async ({ page }) => {
+		await openInSsoMode(page, '', SSO_EMAIL, { ssoOnly: true })
+		await expect(ssoButton(page)).toBeFocused()
+		await expect(page.getByLabel('E-mail', { exact: true })).toHaveCount(0)
+		await expect(page.getByLabel('Senha mestra')).toHaveCount(0)
+		await expect(page.getByRole('button', { name: 'Desbloquear', exact: true })).toHaveCount(0)
+		await expect(page.getByText('ou', { exact: true })).toHaveCount(0)
 		const axe = await new AxeBuilder({ page }).include('.cloudwarden').analyze()
 		expect(axe.violations).toEqual([])
 	})

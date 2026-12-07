@@ -11,7 +11,7 @@
 					<h1>{{ displayName }}</h1>
 
 					<RegistrationView v-if="mode === 'create'" :email="email" @created="created" />
-					<form v-else v-show="!ssoActive" :aria-busy="busy" @submit.prevent="submit">
+					<form v-else-if="!ssoOnly" v-show="!ssoActive" :aria-busy="busy" @submit.prevent="submit">
 						<!-- Sem criação possível o login convencional continua disponível: o desbloqueio não depende da credencial administrativa. -->
 						<NcNoteCard v-if="mode === 'missing_email'" type="warning">{{ t('cloudwarden', 'To create a new vault, ask your administrator for a valid managed institutional email. If you already have a vault, sign in as usual.') }}</NcNoteCard>
 						<NcNoteCard v-else-if="mode === 'unavailable'" type="warning">{{ t('cloudwarden', 'Could not check whether you already have a vault. If you do, sign in as usual; to create a new one, reload the page or contact your administrator.') }}</NcNoteCard>
@@ -74,6 +74,7 @@
 						v-show="!needsCode"
 						:email="initial.email"
 						:vault-url="initial.vaultUrl"
+						:only="ssoOnly"
 						:disabled="busy"
 						@active="ssoActive = $event"
 						@redirecting="leaveForSso" />
@@ -109,9 +110,11 @@ const session = useSession()
 const displayName = loadState<string>('cloudwarden', 'displayName', t('cloudwarden', 'Cloudwarden'))
 // Contas gerenciadas (cadastro integrado) usam o e-mail institucional e não o lembrado neste dispositivo.
 // No modo SSO o formulário convencional segue livre: o cofre da pessoa pode ter outro e-mail.
-const initial = loadState<{ email: string; mode?: 'create' | 'login' | 'missing_email' | 'unavailable' | 'sso'; vaultUrl?: string }>('cloudwarden', 'login', { email: '' })
+const initial = loadState<{ email: string; mode?: 'create' | 'login' | 'missing_email' | 'unavailable' | 'disabled' | 'sso'; vaultUrl?: string; ssoOnly?: boolean }>('cloudwarden', 'login', { email: '' })
 const mode = ref(initial.mode)
 if (initial.mode !== 'sso') clearSsoAttempt()
+// SSO_ONLY no Vaultwarden: o login por senha seria recusado, então o formulário nem aparece.
+const ssoOnly = initial.mode === 'sso' && initial.ssoOnly === true
 const managed = initial.mode === 'create' || initial.mode === 'login'
 const rememberedEmail = getRememberedEmail()
 // Prioridade (login convencional): e-mail lembrado neste dispositivo > e-mail do Nextcloud > vazio.
@@ -121,7 +124,7 @@ const password = ref('')
 const busy = ref(false)
 const ssoActive = ref(false)
 const ssoRedirecting = ref(false)
-const sso = ref<{ clearError: () => void } | null>(null)
+const sso = ref<{ clearError: () => void; focus: () => void } | null>(null)
 const locked = computed(() => busy.value || ssoRedirecting.value)
 const error = ref('')
 const hasError = computed(() => error.value !== '')
@@ -146,7 +149,8 @@ const codeField = ref<{ focus?: () => void } | null>(null)
 
 /** Ao abrir e ao bloquear: com o e-mail já preenchido o foco vai para a senha mestra; sem e-mail, para o e-mail. */
 function focusLogin() {
-	(email.value.trim() ? passwordField : emailField).value?.focus?.()
+	if (ssoOnly) sso.value?.focus()
+	else (email.value.trim() ? passwordField : emailField).value?.focus?.()
 }
 
 onMounted(focusLogin)
