@@ -12,7 +12,10 @@ const b64url = (bytes: Uint8Array): string => btoa(String.fromCharCode(...bytes)
 export interface SsoAttempt {
 	state: string
 	verifier: string
+	/** Nextcloud user who started the transaction: must be the same one on return. */
 	email: string
+	/** E-mail the authenticated vault account must have. */
+	expected: string
 	vaultUrl: string
 	expires: number
 }
@@ -20,15 +23,15 @@ export interface SsoAttempt {
 export interface SsoCallback {
 	code: string
 	verifier: string
-	email: string
+	expected: string
 	expires: number
 }
 
-export async function beginSso(vaultUrl: string, email: string): Promise<string> {
+export async function beginSso(vaultUrl: string, email: string, expected = email): Promise<string> {
 	const state = SSO_STATE_PREFIX + b64url(crypto.getRandomValues(new Uint8Array(32)))
 	const verifier = b64url(crypto.getRandomValues(new Uint8Array(32)))
 	const challenge = b64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))))
-	const attempt: SsoAttempt = { state, verifier, email, vaultUrl, expires: Date.now() + TTL }
+	const attempt: SsoAttempt = { state, verifier, email, expected, vaultUrl, expires: Date.now() + TTL }
 	sessionStorage.setItem(STORAGE_KEY, JSON.stringify(attempt))
 	const url = new URL(vaultUrl + '/identity/connect/authorize')
 	url.search = new URLSearchParams({
@@ -45,10 +48,8 @@ export async function beginSso(vaultUrl: string, email: string): Promise<string>
 }
 
 /** Consume exactly once, even on mismatch. The bridge delivers the response in a fragment,
- * not a query string: it never reaches the Nextcloud HTTP server or its access log.
- * `requiredEmail` is omitted only when the e-mail was typed by the person: the caller then
- * compares the authenticated account with the returned `email`. */
-export function consumeSsoCallback(vaultUrl: string, requiredEmail?: string): SsoCallback | null {
+ * not a query string: it never reaches the Nextcloud HTTP server or its access log. */
+export function consumeSsoCallback(vaultUrl: string, email: string): SsoCallback | null {
 	if (!location.hash.startsWith(CALLBACK)) return null
 	const hash = location.hash
 	history.replaceState(history.state, '', location.pathname + location.search)
@@ -62,7 +63,7 @@ export function consumeSsoCallback(vaultUrl: string, requiredEmail?: string): Ss
 	}
 	const code = params.get('code')
 	if (!attempt || attempt.vaultUrl !== vaultUrl
-		|| typeof attempt.email !== 'string' || !attempt.email || (requiredEmail !== undefined && attempt.email !== requiredEmail)
+		|| attempt.email !== email || typeof attempt.expected !== 'string' || !attempt.expected
 		|| !Number.isFinite(attempt.expires) || attempt.expires <= Date.now()
 		|| !/^cw1-[A-Za-z0-9_-]{43}$/.test(attempt.state)
 		|| !/^[A-Za-z0-9_-]{43}$/.test(attempt.verifier)
@@ -71,7 +72,17 @@ export function consumeSsoCallback(vaultUrl: string, requiredEmail?: string): Ss
 		|| !code || code.length > 4096 || Array.from(code).some(c => c.charCodeAt(0) <= 32 || c.charCodeAt(0) === 127)) {
 		throw new Error('Invalid or expired SSO response')
 	}
-	return { code, verifier: attempt.verifier, email: attempt.email, expires: attempt.expires }
+	return { code, verifier: attempt.verifier, expected: attempt.expected, expires: attempt.expires }
+}
+
+/** E-mail typed for the pending transaction of this user, to keep it on screen even if the return is refused. */
+export function pendingSsoEmail(email: string): string | null {
+	try {
+		const attempt = JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? 'null') as Partial<SsoAttempt> | null
+		return attempt?.email === email && typeof attempt.expected === 'string' && attempt.expected ? attempt.expected : null
+	} catch {
+		return null
+	}
 }
 
 export function clearSsoAttempt(): void {

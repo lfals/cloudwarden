@@ -62,6 +62,9 @@ final class SsoService {
 			return ['email' => $email, 'mode' => $email === '' ? 'missing_email' : 'unavailable'];
 		}
 		$policy = $this->serverPolicy($base);
+		if ($policy === 'disabled') {
+			return ['email' => $email, 'mode' => 'disabled'];
+		}
 		if ($email === '') {
 			// With SSO_ONLY the password form would be refused too: say so instead of offering it.
 			$state = ['email' => '', 'mode' => 'missing_email'];
@@ -69,9 +72,6 @@ final class SsoService {
 				$state['ssoOnly'] = true;
 			}
 			return $state;
-		}
-		if ($policy === 'disabled') {
-			return ['email' => $email, 'mode' => 'disabled'];
 		}
 		$state = ['email' => $email, 'mode' => 'sso', 'vaultUrl' => $base];
 		if ($policy === 'only') {

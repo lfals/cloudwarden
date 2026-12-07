@@ -25,10 +25,10 @@ async function openInSsoMode(page: Page, hash = '', email = SSO_EMAIL, extra: Re
 /** Simula a volta do provedor: transação pendente no sessionStorage e código no fragmento. */
 async function returnFromSso(page: Page, email: string, token: Record<string, unknown>, options: { institutional?: string; returned?: string; extra?: Record<string, unknown> } = {}): Promise<void> {
 	const state = 'cw1-' + 'a'.repeat(43)
-	await page.addInitScript(({ state, email, vaultUrl }) => {
+	await page.addInitScript(({ state, email, institutional, vaultUrl }) => {
 		if (!location.hash.startsWith('#cloudwarden-sso?')) return
-		sessionStorage.setItem('cloudwarden.sso.pending', JSON.stringify({ state, email, vaultUrl, verifier: 'b'.repeat(43), expires: Date.now() + 60_000 }))
-	}, { state, email, vaultUrl: VAULT })
+		sessionStorage.setItem('cloudwarden.sso.pending', JSON.stringify({ state, email: institutional, expected: email, vaultUrl, verifier: 'b'.repeat(43), expires: Date.now() + 60_000 }))
+	}, { state, email, institutional: options.institutional ?? email, vaultUrl: VAULT })
 	await page.route('**/proxy/identity/connect/token', (route) => route.fulfill({ json: token }))
 	await page.route('**/proxy/api/accounts/profile', (route) => route.fulfill({ json: { email: options.returned ?? email, emailVerified: true } }))
 	const query = new URLSearchParams({ state, code: 'codigo', iss: VAULT, scope: 'api offline_access' })
@@ -69,8 +69,11 @@ test.describe('login com SSO ativado', () => {
 		await ssoButton(page).click()
 		await page.waitForURL(`${VAULT}/identity/connect/authorize?**`)
 
-		const token = { access_token: 'a.b.c', UserDecryptionOptions: { HasMasterPassword: true } }
-		await returnFromSso(page, 'outro@exemplo.com', token, { institutional: SSO_EMAIL, extra: { ssoOnly: true } })
+		// A transação é a que o app gravou: a volta não a reescreve.
+		const state = new URL(page.url()).searchParams.get('state')!
+		await page.route('**/proxy/identity/connect/token', (route) => route.fulfill({ json: { access_token: 'a.b.c', UserDecryptionOptions: { HasMasterPassword: true } } }))
+		await page.route('**/proxy/api/accounts/profile', (route) => route.fulfill({ json: { email: 'outro@exemplo.com', emailVerified: true } }))
+		await page.goto(APP + '#cloudwarden-sso?' + new URLSearchParams({ state, code: 'codigo', iss: VAULT, scope: 'api offline_access' }))
 		await expect(page.getByLabel('E-mail', { exact: true })).toHaveValue('outro@exemplo.com')
 		await expect(page.getByLabel('E-mail', { exact: true })).not.toBeEditable()
 		await expect(page.getByLabel('Senha mestra')).toBeFocused()

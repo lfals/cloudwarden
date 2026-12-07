@@ -20,8 +20,8 @@ in the browser, after returning from the provider.
 The app finds this out by itself: the Nextcloud server sends Vaultwarden a token
 request without any credential and reads why it was refused. The answer is cached
 for one minute, so a change on the server takes up to that long to appear. If it
-cannot be read, both sign-ins are shown (and the server is asked again after 15
-seconds); Vaultwarden still enforces its own policy. The cache needs a
+cannot be read, both sign-ins are shown and that result is kept for 15 seconds:
+page loads after that ask again. Vaultwarden still enforces its own policy. The cache needs a
 [memory cache](https://docs.nextcloud.com/server/latest/admin_manual/configuration_server/caching_configuration.html)
 in Nextcloud; without one, every page load asks Vaultwarden.
 
