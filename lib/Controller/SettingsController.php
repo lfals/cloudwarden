@@ -20,7 +20,7 @@ use OCP\IRequest;
 use OCP\IUserSession;
 use Psr\Log\LoggerInterface;
 
-/** Configuração do servidor Vaultwarden. Só administradores (sem #[NoAdminRequired]): a URL é definida pelo admin (D9/D20). */
+/** Configuração do servidor Vaultwarden. Só administradores (sem #[NoAdminRequired]): a URL é definida pelo admin. */
 class SettingsController extends Controller {
 	public function __construct(
 		IRequest $request,

@@ -36,7 +36,7 @@ async function hmac(key: Uint8Array, data: Uint8Array): Promise<Uint8Array> {
 	return new Uint8Array(await subtle().sign('HMAC', k, bs(data)))
 }
 
-/** HKDF-Expand (RFC 5869) sem Extract, como o Bitwarden usa. Não usar o HKDF do WebCrypto (D1). */
+/** HKDF-Expand (RFC 5869) sem Extract, como o Bitwarden usa. Não usar o HKDF do WebCrypto. */
 export async function hkdfExpand(prk: Uint8Array, info: string, length: number): Promise<Uint8Array> {
 	const infoB = enc.encode(info)
 	const out = new Uint8Array(length)
@@ -57,7 +57,7 @@ export async function stretchMasterKey(masterKey: Uint8Array): Promise<{ enc: Ui
 }
 
 // ---------------------------------------------------------------------------
-// Parâmetros de KDF vindos do servidor: piso (D4) e teto (D26) para não aceitar
+// Parâmetros de KDF vindos do servidor: piso e teto para não aceitar
 // um KDF fraco nem travar o navegador com parâmetros abusivos.
 export const KDF_LIMITS = {
 	pbkdf2: { minIterations: PBKDF2_MIN_ITERATIONS, maxIterations: 10_000_000 },

@@ -80,7 +80,7 @@ class ProxyController extends Controller {
 			'headers' => $this->policy->upstreamHeaders($headers) + $this->clientIpHeaders(),
 			'allow_redirects' => false,
 			'timeout' => $isAttachment ? 120 : 15,
-			'nextcloud' => ['allow_local_address' => true], // só neste cliente, URL definida pelo admin (D8)
+			'nextcloud' => ['allow_local_address' => true], // só neste cliente, URL definida pelo admin
 		];
 		if ($method === 'POST' || $method === 'PUT') {
 			$maxBody = $kind === ProxyPolicy::KIND_UPLOAD ? ProxyPolicy::MAX_ATTACHMENT_BYTES : self::MAX_BODY;
@@ -135,7 +135,7 @@ class ProxyController extends Controller {
 	}
 
 	/**
-	 * IP real do usuário para o Vaultwarden (D24). Sem isso ele só vê o IP do servidor Nextcloud e o limite de
+	 * IP real do usuário para o Vaultwarden. Sem isso ele só vê o IP do servidor Nextcloud e o limite de
 	 * tentativas de login vira um só para todos: quem erra senhas bloqueia o login dos demais. O valor vem de
 	 * getRemoteAddress() (que respeita `trusted_proxies`), nunca de um cabeçalho enviado pelo navegador.
 	 * O Vaultwarden só confia nesse cabeçalho se `IP_HEADER` o nomear (padrão `X-Real-IP`).

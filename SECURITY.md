@@ -20,7 +20,7 @@ within a week.
 ## Out of scope
 
 - A compromised Nextcloud server or administrator: whoever controls the server controls the JavaScript that runs the cryptography. This is a known, documented
-  limit (see `docs/revisao-seguranca.md`).
+  limit (see `docs/security-review.md`).
 - Vulnerabilities in Nextcloud, Vaultwarden or the Bitwarden clients themselves. Report those to their projects.
 - Findings that need physical access to an unlocked device.
 

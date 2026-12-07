@@ -61,13 +61,13 @@ bash scripts/package.sh                    # creates build/cloudwarden-<version>
 Run `php occ upgrade` after replacing the app folder with a newer version.
 
 Then, as an administrator, open *Administration → Cloudwarden* and enter the HTTPS address of your Vaultwarden. Back up your Vaultwarden data
-**before** using the write features. The full guide (network, rate limits, IP forwarding, SMTP, backups) is in [`docs/IMPLANTACAO.md`](docs/IMPLANTACAO.md) (Portuguese).
+**before** using the write features. The full guide (network, rate limits, IP forwarding, SMTP, backups) is in [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
 
 ## Security
 
 - Independent reimplementation of the Bitwarden client protocol: no code was copied from other clients. Behavior was checked against a real Vaultwarden
   and against the official `bw` CLI (alternating edits, attachments, backup and restore).
-- Threat model, what was reviewed and the accepted risks: [`docs/revisao-seguranca.md`](docs/revisao-seguranca.md) (Portuguese).
+- Threat model, what was reviewed and the accepted risks: [`docs/security-review.md`](docs/security-review.md).
 - **No external audit.** If you control the Nextcloud server you control the JavaScript that runs the cryptography, so this is not a defense against a
   compromised Nextcloud. Keep your own backups of the vault.
 - Found a vulnerability? Please follow [`SECURITY.md`](SECURITY.md) instead of opening a public issue.
@@ -92,7 +92,7 @@ npm run e2e:setup                           # test accounts and seed data
 | `scripts/backup-restore-test.sh` | cold backup and proven restore |
 
 Everything runs in containers; nothing needs to be installed on the host. More: [`CONTRIBUTING.md`](CONTRIBUTING.md), [`docs/api-notes.md`](docs/api-notes.md)
-(observed Vaultwarden API), [`docs/acessibilidade.md`](docs/acessibilidade.md), [`docs/relatorio-interop-fase1.md`](docs/relatorio-interop-fase1.md).
+(observed Vaultwarden API), [`docs/accessibility.md`](docs/accessibility.md), [`docs/interop-report-phase1.md`](docs/interop-report-phase1.md).
 
 ## License
 

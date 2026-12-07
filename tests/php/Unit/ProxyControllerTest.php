@@ -124,7 +124,7 @@ final class ProxyControllerTest extends TestCase {
 		$this->assertSame($body, $opts['body'], 'corpo repassado sem reinterpretar');
 		$this->assertFalse($opts['allow_redirects']);
 		$this->assertSame(15, $opts['timeout']);
-		$this->assertTrue($opts['nextcloud']['allow_local_address'], 'só neste cliente (D8)');
+		$this->assertTrue($opts['nextcloud']['allow_local_address'], 'só neste cliente');
 		$h = $opts['headers'];
 		$this->assertSame('Bearer tok', $h['Authorization'], 'token remontado a partir do X-Cloudwarden-Authorization');
 		$this->assertSame('YUBiLmM', $h['Auth-Email']);
