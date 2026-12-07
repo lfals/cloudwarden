@@ -45,3 +45,20 @@ test('admin renames the app, the label follows across pages, and blank restores 
 	await expect(page.getByRole('heading', { level: 1, name: original, exact: true })).toBeVisible()
 	await checkNavigation(page, original)
 })
+
+test('only a rejected name blames the input; other failures show a generic error', async ({ page }) => {
+	await page.goto(settings)
+	const field = page.getByLabel('Nome de exibição do aplicativo', { exact: true })
+	const button = page.getByRole('button', { name: 'Salvar nome de exibição', exact: true })
+	const rejected = page.getByText('Não foi possível salvar o nome.')
+
+	await field.fill('<b>')
+	await button.click()
+	await expect(rejected).toBeVisible()
+
+	await page.route('**/apps/cloudwarden/settings/display-name', route => route.fulfill({ status: 500, body: '' }))
+	await field.fill(custom)
+	await button.click()
+	await expect(page.getByText('Não foi possível salvar.', { exact: true })).toBeVisible()
+	await expect(rejected).toBeHidden()
+})

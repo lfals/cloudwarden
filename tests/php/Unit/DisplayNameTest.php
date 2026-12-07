@@ -43,6 +43,10 @@ final class DisplayNameTest extends TestCase {
 		$this->assertSame('Cofre 🔐', DisplayName::normalize("\u{00A0}Cofre 🔐  "));
 		$this->assertSame(str_repeat('á', 80), DisplayName::normalize(str_repeat('á', 80)));
 		$this->assertSame('', DisplayName::normalize('  '));
+		// Spacing marks are visible on their own.
+		$this->assertSame("\u{0903}", DisplayName::normalize("\u{0903}"));
+		// Invisible joiners stay valid next to visible characters.
+		$this->assertSame("👩\u{200D}💻", DisplayName::normalize("👩\u{200D}💻"));
 	}
 
 	#[DataProvider('invalidNames')]
@@ -62,6 +66,12 @@ final class DisplayNameTest extends TestCase {
 			[str_repeat('🔐', 81)],
 			["\xff"],
 			[str_repeat(' ', 600)],
+			["\u{200B}"],
+			["\u{2060}\u{FEFF}"],
+			["\u{3164} \u{2800}"],
+			["\u{2065}"],
+			["\u{FFF0}\u{E0000}"],
+			['0'],
 		];
 	}
 }

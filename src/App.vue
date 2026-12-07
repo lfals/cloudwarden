@@ -320,6 +320,7 @@ async function lock() {
 }
 
 .cloudwarden h1 {
+	overflow-wrap: anywhere; /* a custom display name may have no spaces */
 	margin: 0;
 	font-size: 28px;
 	font-weight: 600;

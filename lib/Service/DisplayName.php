@@ -53,6 +53,11 @@ final class DisplayName {
 		if (mb_strlen($name, 'UTF-8') > self::MAX_LENGTH) {
 			throw new \InvalidArgumentException('Display name too long');
 		}
+		// A name made only of invisible characters would blank the menu and headings.
+		// "0" is empty() to PHP, so Nextcloud would drop it from the tab title.
+		if ($name === '0' || ($name !== '' && preg_match('/[^\p{Z}\p{Mn}\p{Me}\p{Cf}\x{115F}\x{1160}\x{2065}\x{2800}\x{3164}\x{FFA0}\x{FFF0}-\x{FFF8}\x{E0000}-\x{E0FFF}]/u', $name) !== 1)) {
+			throw new \InvalidArgumentException('Display name is not visible');
+		}
 		return $name;
 	}
 }
