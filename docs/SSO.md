@@ -5,9 +5,23 @@
 -->
 # Enabling single sign-on (OpenID Connect)
 
-With SSO enabled, the Cloudwarden screen shows the e-mail and master password
-sign-in and, below it, **Use single sign-on**. SSO only authenticates: the master
-password is still needed to decrypt the vault, in the browser.
+With SSO enabled, what the Cloudwarden screen offers follows the Vaultwarden
+server:
+
+| Vaultwarden | Cloudwarden screen |
+|---|---|
+| `SSO_ENABLED=true`, `SSO_ONLY=false` | E-mail and master password and, below it, **Use single sign-on** |
+| `SSO_ENABLED=true`, `SSO_ONLY=true` | Only **Use single sign-on** |
+| `SSO_ENABLED=false` | Only e-mail and master password |
+
+SSO only authenticates: the master password is still needed to decrypt the vault,
+in the browser, after returning from the provider.
+
+The app finds this out by itself: the Nextcloud server sends Vaultwarden a token
+request without any credential and reads why it was refused. The answer is cached
+for one minute, so a change on the server takes up to that long to appear. If it
+cannot be read, both sign-ins are shown; Vaultwarden still enforces its own
+policy.
 
 This guide covers what is specific to Cloudwarden and using **Nextcloud as the
 identity provider**. Everything about the Vaultwarden server is in its official
@@ -120,7 +134,9 @@ What matters to Cloudwarden:
 
 - `DOMAIN` must be the same URL configured in Cloudwarden.
 - `SSO_ONLY=false` keeps master password sign-in. With `true`, Vaultwarden rejects
-  it, even though the form stays visible in the app.
+  it and the app hides the e-mail and master password form. Existing vaults that
+  are not linked to SSO can then no longer be opened: enable it only after every
+  user has signed in through SSO at least once.
 - `offline_access` in `SSO_SCOPES` is required to renew the session.
 - Set the client secret through your secret management mechanism, never in
   Nextcloud or in the browser, and keep `SSO_DEBUG_TOKENS` off.
@@ -218,7 +234,8 @@ account to prevent two concurrent sign-ups.
 | Symptom | What to check |
 |---|---|
 | The SSO option is disabled in the administration | `cloudwarden_sso_vault_url` differs from the saved URL (trailing slash, `http`) |
-| **Use single sign-on** does not appear | User without a system e-mail, or `allow_user_to_change_email` is not `false` |
+| **Use single sign-on** does not appear | User without a system e-mail, `allow_user_to_change_email` is not `false`, or `SSO_ENABLED` is off in Vaultwarden |
+| With `SSO_ONLY=true` the e-mail and password form still appears | The user has no valid system e-mail, the bridge is not configured for the URL, or the server could not be reached |
 | "Could not authenticate with SSO" | The Vaultwarden log. For `You need to verify your email with your provider`, see [User e-mail](#user-e-mail) |
 | The web vault opens instead of the app after the provider | The bridge from step 3 is not in the request path |
 | "The authenticated account does not match the institutional email" | The provider returned an e-mail other than the system e-mail |

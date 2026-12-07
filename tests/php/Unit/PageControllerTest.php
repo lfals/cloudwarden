@@ -44,6 +44,7 @@ final class PageControllerTest extends TestCase {
 			$this->disabledProvisioning($session),
 			$this->createMock(IClientService::class),
 			$this->createMock(ILockingProvider::class),
+			$this->createMock(ICacheFactory::class),
 		);
 	}
 
@@ -130,7 +131,7 @@ final class PageControllerTest extends TestCase {
 		$config = $this->createMock(IConfig::class);
 		$config->method('getSystemValueString')->willReturnCallback(fn (string $key): string => $key === 'cloudwarden_sso_vault_url' ? $boundUrl : '');
 		$provisioning = new ProvisioningService($appConfig, $config, $session, $this->createMock(IClientService::class), $this->createMock(ICacheFactory::class), new ProxyPolicy());
-		$sso = new SsoService($appConfig, $config, new ProxyPolicy(), $provisioning, $this->createMock(IClientService::class), $this->createMock(ILockingProvider::class));
+		$sso = new SsoService($appConfig, $config, new ProxyPolicy(), $provisioning, $this->createMock(IClientService::class), $this->createMock(ILockingProvider::class), $this->createMock(ICacheFactory::class));
 		return new PageController($this->createMock(IRequest::class), $session, $initialState, $provisioning, $sso, $this->displayName());
 	}
 

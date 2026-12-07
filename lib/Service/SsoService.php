@@ -9,6 +9,7 @@ namespace OCA\Cloudwarden\Service;
 use OCA\Cloudwarden\AppInfo\Application;
 use OCP\Http\Client\IClientService;
 use OCP\IAppConfig;
+use OCP\ICacheFactory;
 use OCP\IConfig;
 use OCP\Lock\ILockingProvider;
 
@@ -20,6 +21,7 @@ final class SsoService {
 		private ProvisioningService $provisioning,
 		private IClientService $clients,
 		private ILockingProvider $locks,
+		private ICacheFactory $caches,
 	) {
 	}
 
@@ -48,7 +50,7 @@ final class SsoService {
 		return AuthenticationMode::get($this->appConfig) === AuthenticationMode::SSO;
 	}
 
-	/** @return array{email: string, mode: string, vaultUrl?: string} */
+	/** @return array{email: string, mode: string, vaultUrl?: string, ssoOnly?: bool} */
 	public function state(): array {
 		if (!$this->enabled()) {
 			return ['email' => '', 'mode' => 'unavailable'];
@@ -58,9 +60,67 @@ final class SsoService {
 			return ['email' => '', 'mode' => 'missing_email'];
 		}
 		try {
-			return ['email' => $email, 'mode' => 'sso', 'vaultUrl' => $this->base()];
+			$base = $this->base();
 		} catch (\Throwable) {
 			return ['email' => $email, 'mode' => 'unavailable'];
+		}
+		$policy = $this->serverPolicy($base);
+		if ($policy === 'disabled') {
+			return ['email' => $email, 'mode' => 'disabled'];
+		}
+		$state = ['email' => $email, 'mode' => 'sso', 'vaultUrl' => $base];
+		if ($policy === 'only') {
+			$state['ssoOnly'] = true;
+		}
+		return $state;
+	}
+
+	/**
+	 * What the server accepts: SSO_ONLY ('only'), SSO_ENABLED ('enabled') or no SSO ('disabled').
+	 * Vaultwarden exposes no field for this, but it refuses a token request that carries only the grant type with a
+	 * distinct message in each case (checked on 1.37.5). No credential or account is involved. Anything else is
+	 * 'unknown', which keeps both sign-ins on screen: the server still enforces its own policy.
+	 */
+	private function serverPolicy(string $base): string {
+		$cache = $this->caches->createDistributed(Application::APP_ID . '_sso_policy');
+		$key = hash('sha256', $base);
+		$cached = $cache->get($key);
+		if (is_string($cached)) {
+			return $cached;
+		}
+		$password = $this->refusal($base, 'password');
+		if ($password === 'SSO sign-in is required') {
+			$policy = 'only';
+		} elseif ($password === 'client_id cannot be blank') {
+			$policy = match ($this->refusal($base, 'authorization_code')) {
+				'client_id cannot be blank' => 'enabled',
+				'SSO sign-in is not available' => 'disabled',
+				default => 'unknown',
+			};
+		} else {
+			$policy = 'unknown';
+		}
+		if ($policy !== 'unknown') {
+			$cache->set($key, $policy, 60);
+		}
+		return $policy;
+	}
+
+	private function refusal(string $base, string $grantType): string {
+		try {
+			$response = $this->clients->newClient()->post($base . '/identity/connect/token', [
+				'body' => ['grant_type' => $grantType],
+				'headers' => ['Accept' => 'application/json'],
+				'allow_redirects' => false,
+				'http_errors' => false,
+				'timeout' => 5,
+				'connect_timeout' => 3,
+				'nextcloud' => ['allow_local_address' => true],
+			]);
+			$body = json_decode((string)$response->getBody(), true);
+			return $response->getStatusCode() === 400 && is_array($body) && is_string($body['message'] ?? null) ? $body['message'] : '';
+		} catch (\Throwable) {
+			return '';
 		}
 	}
 
