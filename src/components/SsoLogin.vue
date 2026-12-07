@@ -5,6 +5,8 @@
 <template>
 	<form :aria-busy="busy" @submit.prevent="submit">
 		<!-- At rest SSO is only an alternative below the conventional form; it takes over the card once it is under way. -->
+		<!-- At rest the error sits above the divider, so it does not split "or" from its button. -->
+		<NcNoteCard v-if="error && !active" class="sso-note" type="error" show-alert>{{ error }}</NcNoteCard>
 		<p v-if="!active" class="sso-divider">{{ t('cloudwarden', 'or') }}</p>
 		<NcTextField v-else :model-value="email" :label="t('cloudwarden', 'Email')" type="email" readonly />
 		<template v-if="phase === 'totp'">
@@ -17,7 +19,7 @@
 			<NcPasswordField v-model="password" :label="t('cloudwarden', 'Master password')" :autocomplete="phase === 'create' ? 'new-password' : 'current-password'" :disabled="busy" required />
 			<NcPasswordField v-if="phase === 'create'" v-model="confirmation" :label="t('cloudwarden', 'Confirm master password')" autocomplete="new-password" :disabled="busy" required />
 		</template>
-		<NcNoteCard v-if="error" type="error" show-alert>{{ error }}</NcNoteCard>
+		<NcNoteCard v-if="error && active" type="error" show-alert>{{ error }}</NcNoteCard>
 		<NcButton type="submit" :variant="active ? 'primary' : 'secondary'" wide :disabled="busy || disabled">
 			<template v-if="busy" #icon><NcLoadingIcon :size="20" /></template>
 			{{ phase === 'start' ? t('cloudwarden', 'Use single sign-on') : phase === 'totp' ? t('cloudwarden', 'Verify') : phase === 'create' ? t('cloudwarden', 'Confirm and create my vault') : t('cloudwarden', 'Unlock') }}
@@ -225,5 +227,8 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.sso-divider { text-align: center; color: var(--color-text-maxcontrast); }
+/* The card gap above is half the form gap below: even out "or". */
+/* The form gap already spaces the card; its own margin would leave a hole above "or". */
+form > .sso-note { margin: 0; }
+.sso-divider { margin-top: 8px; text-align: center; color: var(--color-text-maxcontrast); }
 </style>
