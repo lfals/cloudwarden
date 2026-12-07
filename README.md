@@ -61,7 +61,7 @@ bash scripts/package.sh                    # creates build/cloudwarden-<version>
 Run `php occ upgrade` after replacing the app folder with a newer version.
 
 Then, as an administrator, open *Administration → Cloudwarden* and enter the HTTPS address of your Vaultwarden. Back up your Vaultwarden data
-**before** using the write features. The full guide (network, rate limits, IP forwarding, SMTP, backups) is in [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
+**before** using the write features. The full guide (network, rate limits, IP forwarding, SMTP, backups) is in [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md). To enable single sign-on, see [`docs/SSO.md`](docs/SSO.md).
 
 ## Security
 

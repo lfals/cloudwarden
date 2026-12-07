@@ -61,7 +61,7 @@ bash scripts/package.sh                    # gera build/cloudwarden-<versão>.ta
 Depois de trocar a pasta do app por uma versão mais nova, rode `php occ upgrade`.
 
 Depois, como administrador, abra *Administração → Cloudwarden* e informe o endereço HTTPS do seu Vaultwarden. Faça backup dos dados do Vaultwarden **antes** de usar os
-recursos de escrita. O guia completo (rede, limites de taxa, IP do usuário, SMTP, backups) está em [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) (em inglês).
+recursos de escrita. O guia completo (rede, limites de taxa, IP do usuário, SMTP, backups) está em [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) (em inglês). Para ativar o SSO, veja [`docs/SSO.md`](docs/SSO.md) (em inglês).
 
 ## Segurança
 
