@@ -131,6 +131,12 @@ does not use the administrative credential of the integrated sign-up mode. An
 existing integrated sign-up configuration is kept as the migration default when
 the `authentication_mode` key does not exist.
 
+In SSO mode the screen keeps the e-mail and master password sign-in and offers
+**Use single sign-on** below it: SSO always uses the Nextcloud e-mail, and the
+conventional sign-in accepts any vault on the same Vaultwarden. With
+`SSO_ONLY=true` Vaultwarden rejects password sign-in, even though the form stays
+visible.
+
 ### Vaultwarden and identity provider
 
 The API contract of this implementation was checked against Vaultwarden 1.37.5.
