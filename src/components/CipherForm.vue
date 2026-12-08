@@ -10,13 +10,13 @@
 
 		<template v-if="d.type === 1 && d.login">
 			<div class="form__pw">
-				<NcTextField v-model="d.login.username" :label="t('cloudwarden', 'Username')" autocomplete="off" spellcheck="false" :disabled="busy" />
+				<NcTextField ref="usernameField" v-model="d.login.username" :label="t('cloudwarden', 'Username')" autocomplete="off" spellcheck="false" :disabled="busy" />
 				<NcButton variant="secondary" :aria-label="t('cloudwarden', 'Generate username')" :aria-expanded="gen === 'username'" :disabled="busy" @click="toggleGen('username')">{{ t('cloudwarden', 'Generate') }}</NcButton>
 			</div>
 			<PasswordGenerator v-if="gen === 'username' && !busy" initial-mode="username" @use="useGenerated" />
 			<div class="form__pw">
-				<NcPasswordField v-model="d.login.password" :label="t('cloudwarden', 'Password')" autocomplete="new-password" :disabled="busy" />
-				<NcButton variant="secondary" :aria-expanded="gen === 'password'" :disabled="busy" @click="toggleGen('password')">{{ t('cloudwarden', 'Generate') }}</NcButton>
+				<NcPasswordField ref="passwordField" v-model="d.login.password" :label="t('cloudwarden', 'Password')" autocomplete="new-password" :disabled="busy" />
+				<NcButton variant="secondary" :aria-label="t('cloudwarden', 'Generate password')" :aria-expanded="gen === 'password'" :disabled="busy" @click="toggleGen('password')">{{ t('cloudwarden', 'Generate') }}</NcButton>
 			</div>
 			<PasswordGenerator v-if="gen === 'password' && !busy" @use="useGenerated" />
 			<NcPasswordField v-model="d.login.totp" :label="t('cloudwarden', 'Authenticator key (TOTP)')" autocomplete="off" spellcheck="false" :disabled="busy" :error="totpInvalid" :helper-text="totpInvalid ? t('cloudwarden', 'Invalid key. Use the base32 secret or an otpauth:// URI.') : ''" />
@@ -125,6 +125,8 @@ const stale = ref(false)
 const touched = ref(false)
 /** Campo cujo botão "Gerar" abriu o gerador. */
 const gen = ref<'username' | 'password' | null>(null)
+const usernameField = ref<{ focus?: () => void } | null>(null)
+const passwordField = ref<{ focus?: () => void } | null>(null)
 const heading = ref<HTMLElement | null>(null)
 
 const totpInvalid = computed(() => {
@@ -146,9 +148,12 @@ function toggleGen(field: 'username' | 'password') {
 }
 
 // O modo escolhido no gerador decide o campo, mesmo que ele tenha sido aberto pelo outro.
-function useGenerated(value: string, field: 'username' | 'password') {
+async function useGenerated(value: string, field: 'username' | 'password') {
 	if (d.login) d.login[field] = value
 	gen.value = null
+	// O botão acionado some junto com o gerador: o foco vai para o campo preenchido.
+	await nextTick()
+	;(field === 'username' ? usernameField : passwordField).value?.focus?.()
 }
 
 async function submit() {

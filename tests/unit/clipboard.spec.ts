@@ -87,4 +87,11 @@ describe('área de transferência', () => {
 		await vi.advanceTimersByTimeAsync(60_000)
 		expect(writes).toEqual([])
 	})
+
+	it('bloquear com a cópia ainda em andamento não deixa o segredo na área de transferência', async () => {
+		const copying = copySecret('segredo')
+		await clearClipboardNow()
+		await copying
+		expect(content).toBe('')
+	})
 })
