@@ -79,3 +79,70 @@ export function passwordEntropyBits(o: PasswordOptions): number {
 	return Math.round(o.length * Math.log2(size))
 }
 export const passphraseEntropyBits = (words: number): number => Math.round(words * Math.log2(WORDLIST.length))
+
+export type UsernameKind = 'subaddress' | 'catchall' | 'words'
+export interface UsernameOptions {
+	kind: UsernameKind
+	/** E-mail-base do subendereço. */
+	baseEmail: string
+	/** Domínio com captura total (catch-all). */
+	domain: string
+	/** Tamanho da parte aleatória (subendereço e catch-all). */
+	length: number
+	/** Separador e capitalização valem só para o usuário aleatório. */
+	separator: string
+	capitalize: boolean
+}
+export const DEFAULT_USERNAME_OPTIONS: UsernameOptions = { kind: 'subaddress', baseEmail: '', domain: '', length: 8, separator: '-', capitalize: false }
+export const USERNAME_RANDOM_LENGTH = { min: 4, max: 32 }
+
+const RANDOM_CHARS = SETS.lower + SETS.digits
+const MAX_EMAIL = 254
+const MAX_LOCAL = 64
+// Parte local sem aspas (RFC 5322, dot-atom): sem espaços, controles nem "@".
+const LOCAL = /^[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*$/
+// Rótulo de domínio; aceita letras acentuadas (IDN), sem hífen nas pontas.
+const LABEL = /^(?!-)[\p{L}\p{M}\p{N}-]{1,63}(?<!-)$/u
+
+function isDomain(domain: string): boolean {
+	const labels = domain.split('.')
+	return labels.length >= 2 && labels.every((l) => LABEL.test(l)) && !/^\d+$/.test(labels[labels.length - 1])
+}
+
+/** Monta o endereço e só o devolve se couber nos limites de um e-mail. */
+function address(local: string, domain: string): string {
+	const email = `${local}@${domain}`
+	if (local.length > MAX_LOCAL || email.length > MAX_EMAIL) throw new RangeError(t('cloudwarden', 'The generated address would be too long. Shorten the random part or the base.'))
+	return email
+}
+
+function randomPart(length: number, rng: Rng): string {
+	const n = Math.trunc(length)
+	if (!(n >= USERNAME_RANDOM_LENGTH.min && n <= USERNAME_RANDOM_LENGTH.max)) throw new RangeError(t('cloudwarden', 'Length must be between {min} and {max}', { min: USERNAME_RANDOM_LENGTH.min, max: USERNAME_RANDOM_LENGTH.max }))
+	return Array.from({ length: n }, () => RANDOM_CHARS[rng(RANDOM_CHARS.length)]).join('')
+}
+
+/**
+ * Gera um usuário ou e-mail: subendereço (`base+xxxx@dominio`), catch-all (`xxxx@dominio`)
+ * ou duas palavras e um número. Lança, sem gerar nada, se a entrada for inválida.
+ */
+export function generateUsername(o: UsernameOptions, rng: Rng = randomInt): string {
+	if (o.kind === 'subaddress') {
+		const [local, domain, ...rest] = o.baseEmail.split('@')
+		// Uma etiqueta já presente no e-mail-base é substituída, não acumulada.
+		const base = local.split('+')[0]
+		if (rest.length || !domain || !LOCAL.test(local) || !LOCAL.test(base) || !isDomain(domain)) throw new Error(t('cloudwarden', 'Enter a valid base email, like name@example.com'))
+		return address(`${base}+${randomPart(o.length, rng)}`, domain)
+	}
+	if (o.kind === 'catchall') {
+		if (!isDomain(o.domain)) throw new Error(t('cloudwarden', 'Enter a valid domain, like example.com'))
+		return address(randomPart(o.length, rng), o.domain)
+	}
+	const separator = o.separator.slice(0, 3)
+	if (/[\s\p{C}@]/u.test(separator)) throw new Error(t('cloudwarden', 'The separator cannot contain spaces, control characters or @'))
+	const words = [0, 1].map(() => {
+		const w = WORDLIST[rng(WORDLIST.length)]
+		return o.capitalize ? w[0].toUpperCase() + w.slice(1) : w
+	})
+	return words.join(separator) + String(rng(100)).padStart(2, '0')
+}
