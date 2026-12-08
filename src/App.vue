@@ -10,6 +10,20 @@
 				<div class="cloudwarden">
 					<h1>{{ displayName }}</h1>
 
+					<!-- Só aparece quando este navegador tem um registro de desbloqueio rápido; vale também com SSO_ONLY. -->
+					<NcNoteCard v-if="session.quickDisabled" type="warning" show-alert>{{ t('cloudwarden', 'Quick unlock disabled; use your master password.') }}</NcNoteCard>
+					<div v-if="showQuick" class="quick">
+						<NcButton ref="quickButton" wide variant="primary" :disabled="locked || !quickRecord" @click="quickUnlock()">
+							<template v-if="quickBusy" #icon>
+								<NcLoadingIcon :size="20" />
+							</template>
+							{{ quickBusy ? t('cloudwarden', 'Unlocking…') : t('cloudwarden', 'Unlock with Touch ID or passkey') }}
+						</NcButton>
+					</div>
+					<!-- A região viva existe antes do texto, para o leitor de tela anunciar a mudança. -->
+					<p class="hint quick-status" role="status">{{ quickStatus }}</p>
+					<NcNoteCard v-if="quickError" type="error" show-alert>{{ quickError }}</NcNoteCard>
+
 					<RegistrationView v-if="mode === 'create'" :email="email" @created="created" />
 					<NcNoteCard v-else-if="ssoOnlyWithoutEmail" type="warning">{{ t('cloudwarden', 'Single sign-on needs a valid managed institutional email. Ask your administrator to set one on your account.') }}</NcNoteCard>
 					<form v-else-if="!ssoOnly" v-show="!ssoActive" :aria-busy="busy" @submit.prevent="submit">
@@ -61,7 +75,7 @@
 							<NcButton v-if="method === 1 && providers.includes(0)" wide variant="secondary" :disabled="locked" @click="useAuthenticator">{{ t('cloudwarden', 'Use the authenticator app') }}</NcButton>
 						</template>
 						<NcNoteCard v-if="error" type="error" show-alert>{{ error }}</NcNoteCard>
-						<NcButton type="submit" variant="primary" wide :disabled="locked">
+						<NcButton type="submit" :variant="showQuick ? 'secondary' : 'primary'" wide :disabled="locked">
 							<template v-if="busy" #icon>
 								<NcLoadingIcon :size="20" />
 							</template>
@@ -69,17 +83,6 @@
 						</NcButton>
 						<NcButton v-if="needsCode" wide variant="tertiary" :disabled="locked" @click="cancelCode">{{ t('cloudwarden', 'Back') }}</NcButton>
 					</form>
-					<!-- Só aparece quando este navegador tem um registro de desbloqueio rápido; vale também com SSO_ONLY. -->
-					<div v-if="showQuick" class="quick">
-						<NcNoteCard v-if="quickError" type="error" show-alert>{{ quickError }}</NcNoteCard>
-						<NcButton ref="quickButton" wide :variant="ssoOnly ? 'primary' : 'secondary'" :disabled="locked || !quickRecord" @click="quickUnlock">
-							<template v-if="quickBusy" #icon>
-								<NcLoadingIcon :size="20" />
-							</template>
-							{{ quickBusy ? t('cloudwarden', 'Unlocking…') : t('cloudwarden', 'Unlock with passkey') }}
-						</NcButton>
-					</div>
-					<NcNoteCard v-else-if="quickError" type="error" show-alert>{{ quickError }}</NcNoteCard>
 					<!-- Com o login convencional na tela o SSO usa o e-mail do Nextcloud; sozinho (SSO_ONLY) ele vem preenchido e editável. -->
 					<SsoLogin v-if="mode === 'sso' && initial.vaultUrl"
 						ref="sso"
@@ -87,6 +90,7 @@
 						:email="initial.email"
 						:vault-url="initial.vaultUrl"
 						:only="ssoOnly"
+						:secondary="showQuick"
 						:disabled="busy || quickBusy"
 						@active="ssoActive = $event"
 						@redirecting="leaveForSso" />
@@ -112,7 +116,7 @@ import VaultView from './components/VaultView.vue'
 import RegistrationView from './components/RegistrationView.vue'
 import SsoLogin from './components/SsoLogin.vue'
 import { clearSsoAttempt } from './api/ssoFlow'
-import { LoginCancelledError, QuickUnlockExpiredError, TwoFactorInvalidError, TwoFactorRequiredError } from './api/errors'
+import { LoginCancelledError, QuickUnlockDisabledError, TwoFactorInvalidError, TwoFactorRequiredError } from './api/errors'
 import { isPromptDismissed } from './api/passkey'
 import type { QuickRecord } from './api/quickUnlockStore'
 import { useSession } from './stores/session'
@@ -162,7 +166,7 @@ const emailField = ref<{ focus?: () => void } | null>(null)
 const passwordField = ref<{ focus?: () => void } | null>(null)
 const codeField = ref<{ focus?: () => void } | null>(null)
 
-/** Ao abrir e ao bloquear: com o e-mail já preenchido o foco vai para a senha mestra; sem e-mail, para o e-mail. */
+/** Ao abrir e ao bloquear (e, achado um registro, o foco passa ao botão do desbloqueio rápido): com o e-mail já preenchido o foco vai para a senha mestra; sem e-mail, para o e-mail. */
 function focusLogin() {
 	if (ssoOnly) sso.value?.focus()
 	else (email.value.trim() ? passwordField : emailField).value?.focus?.()
@@ -199,23 +203,43 @@ function persistEmail() {
 // Desbloqueio rápido: procura o registro deste dispositivo para o e-mail na tela (com a conta gerenciada, só o dele).
 const quickRecord = ref<QuickRecord | null>(null)
 const quickError = ref('')
+const quickStatus = ref('')
 const quickButton = ref<{ $el?: HTMLElement } | null>(null)
 const needsCode = ref(false)
 const showQuick = computed(() => quickRecord.value !== null && mode.value !== 'create' && !ssoOnlyWithoutEmail && !needsCode.value && !ssoActive.value)
 let lookup = 0
+let screenOpened = true // a tela de bloqueio acabou de abrir: o registro achado recebe o foco
+let autoPending = true // a tentativa automática só vale ao abrir o app, nunca depois de um bloqueio
 async function findQuickUnlock() {
 	const my = ++lookup
 	const found = session.unlocked ? null : await session.quickUnlockFor(email.value, mode.value === 'login')
-	if (my === lookup) quickRecord.value = found
+	if (my !== lookup) return
+	quickRecord.value = found
+	if (session.unlocked) {
+		screenOpened = true
+		autoPending = false
+		return
+	}
+	const opened = screenOpened
+	const auto = autoPending && found?.auto === true
+	screenOpened = false
+	autoPending = false
+	await nextTick()
+	if (!opened || !showQuick.value || locked.value || password.value) return // quem já está digitando não é interrompido
+	quickButton.value?.$el?.focus()
+	if (auto && document.visibilityState === 'visible') await quickUnlock(true)
 }
 watch([email, () => session.unlocked, mode], () => { void findQuickUnlock() }, { immediate: true })
 
-async function quickUnlock() {
+/** `auto`: tentativa feita pelo app. Se for dispensada, nada é dito: a pessoa não pediu. */
+async function quickUnlock(auto = false) {
 	const record = quickRecord.value
 	if (!record || locked.value) return
 	quickBusy.value = true
 	quickError.value = ''
+	quickStatus.value = ''
 	error.value = ''
+	session.quickDisabled = false
 	sso.value?.clearError()
 	try {
 		await session.unlockWithPasskey(record)
@@ -223,11 +247,14 @@ async function quickUnlock() {
 	} catch (e) {
 		if (e instanceof LoginCancelledError) return
 		const status = (e as { response?: { status?: number } })?.response?.status
-		quickError.value = e instanceof QuickUnlockExpiredError ? e.message
-			: isPromptDismissed(e) ? t('cloudwarden', 'The passkey request was cancelled or timed out.')
-				: status === 429 ? t('cloudwarden', 'Too many attempts. Please wait a moment.')
-					: t('cloudwarden', 'Could not unlock with the passkey.')
-		await findQuickUnlock() // um registro expirado já foi apagado
+		if (isPromptDismissed(e)) {
+			// O WebAuthn não diz se a pessoa cancelou ou se a credencial não existe mais; por isso o registro fica.
+			if (!auto) quickStatus.value = t('cloudwarden', 'Passkey not used. Try again or use your master password. If the passkey was removed from your device, disable quick unlock in the settings.')
+		} else if (!(e instanceof QuickUnlockDisabledError)) { // esse já tem o aviso próprio
+			quickError.value = status === 429 ? t('cloudwarden', 'Too many attempts. Please wait a moment.')
+				: t('cloudwarden', 'Could not unlock with the passkey.')
+		}
+		await findQuickUnlock() // um registro invalidado já foi apagado
 	} finally {
 		quickBusy.value = false
 	}
@@ -271,6 +298,7 @@ async function created(masterPassword: string) {
 async function submit() {
 	if (quickBusy.value) return
 	quickError.value = ''
+	quickStatus.value = ''
 	if (ssoRedirecting.value) return // Enter no campo enviaria o formulário mesmo com o botão desabilitado
 	sso.value?.clearError()
 	let normalized: string | undefined
@@ -385,6 +413,7 @@ async function cancelCode() {
 
 async function lock() {
 	quickError.value = ''
+	quickStatus.value = ''
 	session.lock()
 	await nextTick()
 	focusLogin()
@@ -431,7 +460,10 @@ async function lock() {
 }
 
 .cloudwarden p { margin: 0; }
-.quick { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.quick { display: flex; flex-direction: column; gap: 8px; margin-block: 8px; }
+.quick :deep(.button-vue) { height: auto; }
+.quick :deep(.button-vue__text) { white-space: normal; } /* o rótulo quebra linha em telas estreitas, sem ser cortado */
+.quick-status:empty { margin-top: -8px; } /* vazio, não ocupa o espaçamento do cartão */
 .hint { color: var(--color-text-maxcontrast); }
 .cloudwarden form .hint { margin-bottom: 4px; }
 </style>

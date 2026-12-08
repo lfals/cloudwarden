@@ -12,6 +12,8 @@ export interface QuickRecord extends QuickBinding {
 	iv: Uint8Array
 	data: Uint8Array
 	createdAt: string
+	/** Tentar o desbloqueio rápido sozinho ao abrir o app. Preferência, fora do que o AES-GCM autentica. */
+	auto?: boolean
 }
 
 const DB = 'cloudwarden'
@@ -57,12 +59,22 @@ async function run<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore, do
 
 export const putRecord = (record: QuickRecord) => run<void>('readwrite', (store) => { store.put(record) })
 
-/** Regrava só se o registro daquela credencial ainda existe: desativar não pode ser desfeito por uma renovação atrasada. */
+/**
+ * Regrava só se o registro daquela credencial ainda existe: desativar não pode ser desfeito por uma renovação atrasada.
+ * A preferência `auto` é a gravada agora, não a de quando a sessão abriu.
+ */
 export const replaceRecord = (record: QuickRecord) => run<void>('readwrite', (store) => {
 	const req = store.get([record.owner, record.account])
 	req.onsuccess = () => {
 		const current = req.result as QuickRecord | undefined
-		if (current && String(current.credentialId) === String(record.credentialId)) store.put(record)
+		if (current && String(current.credentialId) === String(record.credentialId)) store.put({ ...record, auto: current.auto })
+	}
+})
+
+export const setRecordAuto = (owner: string, account: string, auto: boolean) => run<void>('readwrite', (store) => {
+	const req = store.get([owner, account])
+	req.onsuccess = () => {
+		if (req.result) store.put({ ...(req.result as QuickRecord), auto })
 	}
 })
 

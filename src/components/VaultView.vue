@@ -40,9 +40,7 @@
 				<NcActions ref="optionsMenu" :aria-label="t('cloudwarden', 'Options')" :menu-name="t('cloudwarden', 'Options')" variant="tertiary">
 					<NcActionButton close-after-click @click="$emit('lock')">{{ t('cloudwarden', 'Lock') }}</NcActionButton>
 					<NcActionButton close-after-click :disabled="busy" @click="generatorOpen = true">{{ t('cloudwarden', 'Generator') }}</NcActionButton>
-					<NcActionButton v-if="quickSupported" close-after-click :disabled="busy" @click="toggleQuickUnlock">
-						{{ quickEnabled ? t('cloudwarden', 'Disable quick unlock') : t('cloudwarden', 'Enable quick unlock') }}
-					</NcActionButton>
+					<NcActionButton close-after-click :disabled="busy" @click="openSettings">{{ t('cloudwarden', 'Settings') }}</NcActionButton>
 				</NcActions>
 			</div>
 		</div>
@@ -97,13 +95,14 @@
 			:message="t('cloudwarden', 'The folder “{nome}” will be deleted. The items inside it are not erased: they end up with no folder.', { nome: folderTarget?.name ?? '' })"
 			:confirm-label="t('cloudwarden', 'Delete folder')" @confirm="deleteFolder" />
 		<NameDialog v-model:open="nameOpen" :title="folderTarget ? t('cloudwarden', 'Rename folder') : t('cloudwarden', 'New folder')" :initial="folderTarget?.name" @save="saveFolder" />
+		<SettingsDialog v-if="settingsOpen" @close="closeSettings" @enable="enableQuickUnlock" @disabled="onQuickDisabled" />
 		<QuickUnlockDialog v-if="quickOpen" @close="closeQuickDialog" @enabled="onQuickEnabled" />
 		<GeneratorDialog v-if="generatorOpen" @close="closeGenerator" @create="createFromGenerator" />
 	</div>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { n, t } from '@nextcloud/l10n'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcActions from '@nextcloud/vue/components/NcActions'
@@ -117,8 +116,7 @@ import ConfirmDialog from './ConfirmDialog.vue'
 import GeneratorDialog from './GeneratorDialog.vue'
 import NameDialog from './NameDialog.vue'
 import QuickUnlockDialog from './QuickUnlockDialog.vue'
-import { passkeySupported } from '../api/passkey'
-import { hasUid } from '../api/quickUnlockStore'
+import SettingsDialog from './SettingsDialog.vue'
 import { typeName } from './labels'
 import { draftFromCipher, type DecryptedAttachment, type DecryptedCipher } from '../crypto/cipher'
 import { MAX_ATTACHMENT_BYTES } from '../crypto/attachment'
@@ -148,23 +146,29 @@ const attachmentTarget = ref<DecryptedAttachment | null>(null)
 const nameOpen = ref(false)
 const folderTarget = ref<{ id: string; name: string } | null>(null)
 
-// Desbloqueio rápido: a opção só existe com contexto seguro, WebAuthn com PRF e um UID para isolar o registro.
-const quickSupported = ref(false)
-const quickEnabled = ref(false)
+const settingsOpen = ref(false)
 const quickOpen = ref(false)
-onMounted(async () => {
-	try {
-		if (!hasUid() || !(await passkeySupported())) return
-		quickEnabled.value = await session.hasQuickUnlock()
-		quickSupported.value = true
-	} catch { /* armazenamento indisponível: a opção não aparece */ }
-})
-
-async function toggleQuickUnlock() {
-	if (!quickEnabled.value) { error.value = ''; status.value = ''; quickOpen.value = true; return }
-	if (await run(() => session.disableQuickUnlock(), t('cloudwarden', 'Quick unlock disabled on this device.'))) quickEnabled.value = false
+function openSettings() {
+	error.value = ''
+	status.value = ''
+	settingsOpen.value = true
+}
+async function closeSettings() {
+	if (!settingsOpen.value) return
+	settingsOpen.value = false
 	await nextTick()
 	focusOptions()
+}
+/** Como em createFromGenerator: o próximo diálogo só abre depois que este devolveu o foco. */
+async function enableQuickUnlock() {
+	settingsOpen.value = false
+	await nextTick()
+	await new Promise((resolve) => setTimeout(resolve))
+	quickOpen.value = true
+}
+async function onQuickDisabled() {
+	status.value = t('cloudwarden', 'Quick unlock disabled on this device.')
+	await closeSettings()
 }
 async function closeQuickDialog() {
 	if (!quickOpen.value) return
@@ -173,7 +177,6 @@ async function closeQuickDialog() {
 	focusOptions()
 }
 async function onQuickEnabled() {
-	quickEnabled.value = true
 	status.value = t('cloudwarden', 'Quick unlock enabled on this device.')
 	await closeQuickDialog()
 }
