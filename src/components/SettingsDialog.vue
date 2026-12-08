@@ -12,7 +12,7 @@
 			<p v-if="state === 'unsupported'">{{ t('cloudwarden', 'Quick unlock is not available in this browser or at this address.') }}</p>
 			<template v-else-if="state === 'off'">
 				<p>{{ t('cloudwarden', 'Disabled on this device.') }}</p>
-				<NcButton wide variant="primary" @click="$emit('enable')">{{ t('cloudwarden', 'Enable quick unlock') }}</NcButton>
+				<NcButton ref="enableButton" wide variant="primary" @click="$emit('enable')">{{ t('cloudwarden', 'Enable quick unlock') }}</NcButton>
 			</template>
 			<template v-else-if="state === 'on'">
 				<p>{{ t('cloudwarden', 'Enabled on this device since {date}.', { date: since }) }}</p>
@@ -52,6 +52,7 @@ const auto = ref(false)
 const busy = ref(false)
 const confirming = ref(false)
 const error = ref('')
+const enableButton = ref<{ $el?: HTMLElement } | null>(null)
 const disableButton = ref<{ $el?: HTMLElement } | null>(null)
 const cancelButton = ref<{ $el?: HTMLElement } | null>(null)
 const failed = () => t('cloudwarden', 'Could not complete the operation. Please try again.')
@@ -75,18 +76,22 @@ onMounted(async () => {
 	}
 })
 
-// Os controles não são desabilitados enquanto gravam: o navegador tiraria o foco do que foi acionado.
+/**
+ * O checkbox nativo já mudou quando isto roda: o valor acompanha na hora e volta se a gravação falhar, senão o
+ * leitor de tela anunciaria um estado que não foi salvo. Sem trava: o IndexedDB grava na ordem dos pedidos.
+ */
 async function setAuto(value: boolean) {
-	if (busy.value) return
 	error.value = ''
-	busy.value = true
+	auto.value = value
 	try {
-		if (await session.setQuickUnlockAuto(value)) auto.value = value
-		else state.value = 'off' // desativado em outra aba
+		if (await session.setQuickUnlockAuto(value)) return
+		// Desativado em outra aba: o switch some, e o foco vai para o que sobrou.
+		state.value = await passkeySupported() ? 'off' : 'unsupported'
+		await nextTick()
+		enableButton.value?.$el?.focus()
 	} catch {
+		auto.value = !value
 		error.value = failed()
-	} finally {
-		busy.value = false
 	}
 }
 async function ask() {
@@ -104,6 +109,7 @@ async function cancel() {
 async function disable() {
 	if (busy.value) return
 	busy.value = true
+	error.value = ''
 	try {
 		await session.disableQuickUnlock()
 		emit('disabled')

@@ -218,6 +218,17 @@ test.describe('desbloqueio rápido', () => {
 		await page.keyboard.press('Space')
 		await expect(auto).toBeChecked()
 		await expect(auto).toBeFocused()
+		// Gravação que falha: o checkbox volta ao que está salvo.
+		await page.evaluate(() => {
+			const put = IDBObjectStore.prototype.put
+			IDBObjectStore.prototype.put = function() {
+				IDBObjectStore.prototype.put = put
+				throw new DOMException('quota', 'QuotaExceededError')
+			}
+		})
+		await page.keyboard.press('Space')
+		await expect(panel.getByRole('alert')).toBeVisible()
+		await expect(auto).toBeChecked()
 		await page.keyboard.press('Escape')
 		await expect(panel).toBeHidden()
 

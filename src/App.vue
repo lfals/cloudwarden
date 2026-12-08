@@ -11,7 +11,7 @@
 					<h1>{{ displayName }}</h1>
 
 					<!-- Só aparece quando este navegador tem um registro de desbloqueio rápido; vale também com SSO_ONLY. -->
-					<NcNoteCard v-if="session.quickDisabled" type="warning" show-alert>{{ t('cloudwarden', 'Quick unlock disabled; use your master password.') }}</NcNoteCard>
+					<NcNoteCard v-if="session.quickDisabled && !needsCode && !ssoActive" type="warning" show-alert>{{ t('cloudwarden', 'Quick unlock disabled; use your master password.') }}</NcNoteCard>
 					<div v-if="showQuick" class="quick">
 						<NcButton ref="quickButton" wide variant="primary" :disabled="locked || !quickRecord" @click="quickUnlock">
 							<template v-if="quickBusy" #icon>
@@ -93,6 +93,7 @@
 						:secondary="showQuick"
 						:disabled="busy || quickBusy"
 						@active="ssoActive = $event"
+						@typed="typed"
 						@redirecting="leaveForSso" />
 				</div>
 			</div>
@@ -225,7 +226,11 @@ async function findQuickUnlock() {
 	screenOpened = false
 	autoPending = false
 	await nextTick()
-	if (!opened || !showQuick.value || locked.value || password.value) return // quem já está digitando não é interrompido
+	if (!opened || locked.value || password.value) return // quem já está digitando não é interrompido
+	if (!showQuick.value) {
+		if (session.quickDisabled) focusLogin() // bloqueio por token recusado no meio da sessão: o foco não fica no body
+		return
+	}
 	quickButton.value?.$el?.focus()
 	if (auto && document.visibilityState === 'visible') await quickUnlock()
 }
@@ -468,7 +473,7 @@ async function lock() {
 
 .cloudwarden p { margin: 0; }
 .quick { display: flex; flex-direction: column; gap: 8px; margin-block: 8px; }
-.quick :deep(.button-vue) { height: auto; }
+.quick :deep(.button-vue) { height: auto; padding-block: 6px; }
 .quick :deep(.button-vue__text) { white-space: normal; } /* o rótulo quebra linha em telas estreitas, sem ser cortado */
 .quick-status:empty { margin-top: -8px; } /* vazio, não ocupa o espaçamento do cartão */
 .hint { color: var(--color-text-maxcontrast); }
