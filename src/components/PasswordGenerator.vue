@@ -19,12 +19,10 @@
 				<template #icon><NcIconSvgWrapper :path="status === copiedText ? ICON_CHECK : ICON_COPY" /></template>
 			</NcButton>
 		</div>
-		<div v-if="error" :id="`${id}-error`">
-			<NcNoteCard type="error" show-alert>{{ error }}</NcNoteCard>
-		</div>
+		<NcNoteCard v-if="error" type="error" show-alert>{{ error }}</NcNoteCard>
 		<p v-else-if="missing" class="gen__hint">{{ missing }}</p>
 		<!-- A linha tem altura fixa: o aviso de cópia não empurra as opções nem o botão. -->
-		<div class="gen__meta gen__hint">
+		<div :class="(error || missing) && !status ? 'gen__sr' : 'gen__meta gen__hint'">
 			<span v-if="preview && mode !== 'username'">{{ t('cloudwarden', 'Approximate strength: {bits} bits', { bits }) }}</span>
 			<span class="gen__status" role="status">{{ status }}</span>
 		</div>
@@ -47,12 +45,18 @@
 					<NcCheckboxRadioSwitch v-model="pw.symbols"><span class="gen__sr">{{ t('cloudwarden', 'Symbols') }} </span>!@#…</NcCheckboxRadioSwitch>
 				</fieldset>
 				<div class="gen__mins">
-					<label class="gen__field">{{ t('cloudwarden', 'Minimum numbers') }}
-						<input v-model.number="pw.minDigits" type="number" :min="PASSWORD_MINIMUM.min" :max="PASSWORD_MINIMUM.max" :disabled="!pw.digits" :aria-invalid="pw.digits && !validMinimum(pw.minDigits!)" :aria-describedby="pw.digits && !validMinimum(pw.minDigits!) ? `${id}-error` : undefined">
-					</label>
-					<label class="gen__field">{{ t('cloudwarden', 'Minimum special characters') }}
-						<input v-model.number="pw.minSymbols" type="number" :min="PASSWORD_MINIMUM.min" :max="PASSWORD_MINIMUM.max" :disabled="!pw.symbols" :aria-invalid="pw.symbols && !validMinimum(pw.minSymbols!)" :aria-describedby="pw.symbols && !validMinimum(pw.minSymbols!) ? `${id}-error` : undefined">
-					</label>
+					<div class="gen__min">
+						<label class="gen__field">{{ t('cloudwarden', 'Minimum numbers') }}
+							<input v-model.number="pw.minDigits" type="number" :min="PASSWORD_MINIMUM.min" :max="PASSWORD_MINIMUM.max" :disabled="!pw.digits" :aria-invalid="pw.digits && !validMinimum(pw.minDigits!)" :aria-describedby="pw.digits && !validMinimum(pw.minDigits!) ? `${id}-digits` : undefined">
+						</label>
+						<p v-if="pw.digits && !validMinimum(pw.minDigits!)" :id="`${id}-digits`" class="gen__hint">{{ t('cloudwarden', 'Enter a whole number between {min} and {max}.', PASSWORD_MINIMUM) }}</p>
+					</div>
+					<div class="gen__min">
+						<label class="gen__field">{{ t('cloudwarden', 'Minimum special characters') }}
+							<input v-model.number="pw.minSymbols" type="number" :min="PASSWORD_MINIMUM.min" :max="PASSWORD_MINIMUM.max" :disabled="!pw.symbols" :aria-invalid="pw.symbols && !validMinimum(pw.minSymbols!)" :aria-describedby="pw.symbols && !validMinimum(pw.minSymbols!) ? `${id}-symbols` : undefined">
+						</label>
+						<p v-if="pw.symbols && !validMinimum(pw.minSymbols!)" :id="`${id}-symbols`" class="gen__hint">{{ t('cloudwarden', 'Enter a whole number between {min} and {max}.', PASSWORD_MINIMUM) }}</p>
+					</div>
 				</div>
 				<NcCheckboxRadioSwitch v-model="pw.avoidAmbiguous">{{ t('cloudwarden', 'Avoid ambiguous characters') }}</NcCheckboxRadioSwitch>
 			</div>
@@ -225,6 +229,8 @@ onBeforeUnmount(() => { resetCopied(); preview.value = '' })
 .gen__include { display: flex; flex-wrap: wrap; column-gap: 12px; margin: 0; padding: 0; border: 0; }
 .gen__include legend { margin-block-end: 4px; font-weight: bold; }
 .gen__mins { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px 16px; }
+.gen__min { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.gen__min .gen__field { flex: 1; }
 .gen__sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .gen__hint { margin: 0; color: var(--color-text-maxcontrast); font-size: 13px; }
 </style>

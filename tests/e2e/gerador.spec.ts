@@ -194,9 +194,15 @@ test.describe('gerador avulso', () => {
 
 		await digits.fill('10')
 		await expect(digits).toHaveAttribute('aria-invalid', 'true')
-		await expect(digits).toHaveAccessibleDescription(/mínimo de números/i)
+		await expect(digits).toHaveAccessibleDescription('Informe um número inteiro entre 1 e 9.')
 		await expect(dialog(page).getByLabel('Mínimo de caracteres especiais')).toHaveAttribute('aria-invalid', 'false')
 		expect((await axe(page).analyze()).violations, 'diálogo: erro de mínimo').toEqual([])
+		// Com os dois inválidos, cada campo descreve o próprio erro.
+		const symbols = dialog(page).getByLabel('Mínimo de caracteres especiais')
+		await symbols.fill('10')
+		const ids = await Promise.all([digits, symbols].map((f) => f.getAttribute('aria-describedby')))
+		expect(new Set(ids).size).toBe(2)
+		await symbols.fill('1')
 		await dialog(page).locator('.checkbox-content', { hasText: '0-9' }).click()
 		await expect(digits).toBeDisabled()
 		await expect(dialog(page).locator('output')).toHaveText(/^\D{20}$/)
