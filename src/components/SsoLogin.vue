@@ -11,7 +11,7 @@
 		<!-- SSO as the only sign-in: the person may say which vault account they expect the provider to return. -->
 		<template v-else-if="!active">
 			<p id="cloudwarden-sso-intro">{{ t('cloudwarden', 'Sign in with your institutional account to authenticate with Vaultwarden.') }}</p>
-			<NcTextField v-model="account" :label="t('cloudwarden', 'Email')" type="email" autocomplete="username" autocapitalize="off" spellcheck="false" required :disabled="busy || disabled" @update:model-value="error = ''" />
+			<NcTextField v-model="account" :label="t('cloudwarden', 'Email')" type="email" autocomplete="username" autocapitalize="off" spellcheck="false" required :disabled="busy || disabled" @update:model-value="error = ''; emit('typed')" />
 		</template>
 		<NcTextField v-else :model-value="account" :label="t('cloudwarden', 'Email')" type="email" readonly />
 		<template v-if="phase === 'totp'">
@@ -50,7 +50,7 @@ import { normalizeEmail } from '../crypto/kdf'
 import { useSession } from '../stores/session'
 
 const props = defineProps<{ email: string; vaultUrl: string; disabled?: boolean; only?: boolean; secondary?: boolean }>()
-const emit = defineEmits<{ active: [value: boolean]; redirecting: [value: boolean] }>()
+const emit = defineEmits<{ active: [value: boolean]; redirecting: [value: boolean]; typed: [] }>()
 const session = useSession()
 // The vault account expected back from the provider. Only editable when SSO is the only sign-in.
 const account = ref(props.email)

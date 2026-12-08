@@ -354,6 +354,27 @@ describe('desbloquear', () => {
 		untouched(session)
 		expect(await session.quickUnlockFor(EMAIL)).toBeNull()
 	})
+	it('desativado e ativado de novo enquanto o desbloqueio corre: a tentativa antiga não vale', async () => {
+		const { session, record } = await lockedWithRecord()
+		api.sync.mockImplementationOnce(async () => {
+			await putRecord({ ...record, credentialId: new Uint8Array(16).fill(9) })
+			return syncData()
+		})
+		await expect(session.unlockWithPasskey(record)).rejects.toThrow()
+		untouched(session)
+		expect(await session.quickUnlockFor(EMAIL)).not.toBeNull()
+	})
+	it.each([
+		['ilegível', 'nao-e-uma-encstring'],
+		['de outro tipo', `0.${Buffer.alloc(16).toString('base64')}|${Buffer.alloc(16).toString('base64')}`],
+	])('chave privada %s não prova nada: desbloqueia e mantém o registro', async (_label, privateKey) => {
+		const { session, record } = await lockedWithRecord()
+		api.sync.mockResolvedValue({ ...syncData(), profile: { id: 'user-1', email: EMAIL, key: wrapped, privateKey } })
+		await session.unlockWithPasskey(record)
+		expect(session.unlocked).toBe(true)
+		expect(session.quickDisabled).toBe(false)
+		expect(await session.quickUnlockInfo()).not.toBeNull()
+	})
 	it('usa o registro gravado agora, não a cópia lida quando a tela abriu', async () => {
 		const { session, record } = await lockedWithRecord()
 		await session.unlockWithPasskey(record) // "outra aba" renova o token

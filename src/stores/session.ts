@@ -402,15 +402,15 @@ export const useSession = defineStore('session', () => {
 			// A chave guardada precisa abrir a chave privada da conta: se não abre, a chave do usuário mudou.
 			const priv = pick<string>(profile, 'privateKey')
 			parseEncString(wrapped)
-			try {
-				if (typeof priv === 'string' && priv) (await decrypt(parseEncString(priv), uk)).fill(0)
-			} catch {
-				await invalidate()
-			}
+			// Só um MAC recusado prova isso: uma chave privada ilegível ou de outro formato não apaga o registro.
+			let sealedPrivate: ReturnType<typeof parseEncString> | undefined
+			try { if (typeof priv === 'string' && priv) sealedPrivate = parseEncString(priv) } catch { /* sem o que conferir */ }
+			if (sealedPrivate?.type === 2) (await decrypt(sealedPrivate, uk).catch(invalidate)).fill(0)
 			if (normalizeEmail(pick<string>(profile, 'email') ?? '') !== email) throw failed()
 			const profileId = pick<string>(profile, 'id')
 			decrypted = await decryptSync(data, uk, undefined, null)
-			await stored() // desativado enquanto o pedido estava aberto
+			// Desativado (ou desativado e ativado de novo) enquanto o desbloqueio corria: esta tentativa não vale mais.
+			if (String((await stored()).credentialId) !== String(record.credentialId)) throw failed()
 
 			guard()
 			published = true
