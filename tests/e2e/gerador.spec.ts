@@ -3,7 +3,7 @@
 // Gerador de senha, frase e usuário/e-mail: dentro do formulário de item e avulso, na barra do cofre. Pré-requisito: scripts/e2e-setup.sh.
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { ACCOUNTS, unlock } from './helpers'
+import { ACCOUNTS, chooseOption, unlock, unlockedUi } from './helpers'
 
 const axe = (page: Page) => new AxeBuilder({ page })
 	.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'])
@@ -97,7 +97,9 @@ const stored = (page: Page) => page.evaluate(async () => {
 })
 
 test.describe('gerador avulso', () => {
-	const button = (page: Page) => page.getByRole('button', { name: 'Gerador', exact: true })
+	const item = (page: Page) => page.getByRole('menuitem', { name: 'Gerador', exact: true })
+	/** Pelo teclado, a partir do botão "Opções" focado. */
+	const openByKey = async (page: Page, key: string) => { await unlockedUi(page).press(key); await item(page).press(key) }
 	const dialog = (page: Page) => page.getByRole('dialog', { name: 'Gerador' })
 	/** O foco só entra no diálogo ao fim da animação; antes disso o axe mediria cores ainda transparentes. */
 	const opened = async (page: Page) => {
@@ -107,9 +109,9 @@ test.describe('gerador avulso', () => {
 	/** Fechado de fato: fora do DOM (inclusive depois da animação de saída) e com o foco de volta no botão. */
 	const closed = async (page: Page) => {
 		await expect(page.locator('[role=dialog]')).toHaveCount(0)
-		await expect(button(page)).toBeFocused()
+		await expect(unlockedUi(page)).toBeFocused()
 	}
-	const open = async (page: Page) => { await button(page).click(); await opened(page) }
+	const open = async (page: Page) => { await chooseOption(page, 'Gerador'); await opened(page) }
 
 	test('abre por mouse e teclado; Esc fecha e o foco volta ao botão', async ({ page }) => {
 		await unlock(page, ACCOUNTS.pbkdf2.email)
@@ -118,7 +120,7 @@ test.describe('gerador avulso', () => {
 		await closed(page)
 
 		for (const key of ['Enter', 'Space']) {
-			await page.keyboard.press(key)
+			await openByKey(page, key)
 			await opened(page)
 			await page.keyboard.press('Escape')
 			await closed(page)
@@ -133,8 +135,8 @@ test.describe('gerador avulso', () => {
 		// E o botão de fechar do próprio diálogo; reabrir sem esperar a animação de saída não é ignorado.
 		await open(page)
 		await dialog(page).getByRole('button', { name: 'Fechar' }).click()
-		await expect(button(page)).toBeFocused()
-		await button(page).press('Enter')
+		await expect(unlockedUi(page)).toBeFocused()
+		await openByKey(page, 'Enter')
 		await page.waitForTimeout(500)
 		await opened(page)
 		await dialog(page).getByRole('button', { name: 'Fechar' }).click()

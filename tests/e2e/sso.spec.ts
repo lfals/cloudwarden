@@ -4,7 +4,7 @@
 // state da página; o provedor de identidade e a troca do código não fazem parte do ambiente de teste.
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { ACCOUNTS, fillCredentials, password } from './helpers'
+import { ACCOUNTS, fillCredentials, lockVault, password, unlockedUi } from './helpers'
 
 const APP = '/index.php/apps/cloudwarden/'
 const VAULT = 'https://vault.example.test'
@@ -128,7 +128,7 @@ test.describe('login com SSO ativado', () => {
 	test('e-mail e senha mestra desbloqueiam um cofre com outro e-mail', async ({ page }) => {
 		await openInSsoMode(page)
 		await fillCredentials(page, ACCOUNTS.pbkdf2.email)
-		await expect(page.getByRole('button', { name: 'Bloquear', exact: true })).toBeVisible({ timeout: 60_000 })
+		await expect(unlockedUi(page)).toBeVisible({ timeout: 60_000 })
 	})
 
 	test('o botão de SSO leva ao Vaultwarden com PKCE', async ({ page }) => {
@@ -170,12 +170,12 @@ test.describe('login com SSO ativado', () => {
 		const real = page.waitForResponse((r) => r.url().endsWith('/proxy/identity/connect/token') && r.ok())
 		await fillCredentials(page, email)
 		const token = await (await real).json() as Record<string, unknown>
-		await expect(page.getByRole('button', { name: 'Bloquear', exact: true })).toBeVisible({ timeout: 60_000 })
+		await expect(unlockedUi(page)).toBeVisible({ timeout: 60_000 })
 
 		await returnFromSso(page, email, { ...token, UserDecryptionOptions: { HasMasterPassword: true } })
 		await page.getByLabel('Senha mestra').filter({ visible: true }).fill(password())
 		await page.getByRole('button', { name: 'Desbloquear', exact: true }).click()
-		await page.getByRole('button', { name: 'Bloquear', exact: true }).click({ timeout: 60_000 })
+		await lockVault(page)
 		await expect(page.getByLabel('E-mail', { exact: true })).toBeEditable()
 		await expect(page.getByLabel('Senha mestra')).toBeVisible()
 		await expect(ssoButton(page)).toBeVisible()

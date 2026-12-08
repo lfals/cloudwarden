@@ -4,7 +4,7 @@
 // auto-lock, criar/editar/lixeira/excluir e acessibilidade (axe). Pré-requisito: scripts/e2e-setup.sh.
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
-import { ACCOUNTS, clearMailbox, fillCredentials, itemButton, latestEmailCode, mailCount, openApp, totpCodes, totpSecret, unlock } from './helpers'
+import { ACCOUNTS, clearMailbox, fillCredentials, itemButton, latestEmailCode, lockVault, mailCount, openApp, totpCodes, totpSecret, unlock, unlockedUi } from './helpers'
 
 // Regras fora do escopo do app (elementos do próprio Nextcloud).
 const axe = (page: import('@playwright/test').Page) => new AxeBuilder({ page })
@@ -21,7 +21,7 @@ test.describe('login e leitura', () => {
 		await page.getByRole('button', { name: 'Copiar Senha' }).click()
 		await expect(page.getByRole('button', { name: 'Copiar Senha' })).toContainText('Copiado')
 		expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('s3nha-fict1cia!')
-		await page.getByRole('button', { name: 'Bloquear', exact: true }).click()
+		await lockVault(page)
 		await expect(page.getByLabel('Senha mestra')).toBeVisible()
 		await expect(page.locator('button.item')).toHaveCount(0)
 	})
@@ -54,7 +54,7 @@ test.describe('login e leitura', () => {
 		await page.getByLabel('Senha mestra').fill('senha-errada-123')
 		await page.getByRole('button', { name: 'Desbloquear', exact: true }).click()
 		await expect(page.getByText('E-mail ou senha mestra incorretos.')).toBeVisible()
-		await expect(page.getByRole('button', { name: 'Bloquear', exact: true })).toHaveCount(0)
+		await expect(unlockedUi(page)).toHaveCount(0)
 	})
 
 	test('2FA: código errado é recusado e o código certo desbloqueia', async ({ page }) => {
@@ -70,7 +70,7 @@ test.describe('login e leitura', () => {
 		for (const c of totpCodes(totpSecret())) {
 			await code.fill(c)
 			await page.getByRole('button', { name: 'Verificar', exact: true }).click()
-			try { await expect(page.getByRole('button', { name: 'Bloquear', exact: true })).toBeVisible({ timeout: 20_000 }); ok = true; break } catch { /* tenta o próximo */ }
+			try { await expect(unlockedUi(page)).toBeVisible({ timeout: 20_000 }); ok = true; break } catch { /* tenta o próximo */ }
 		}
 		expect(ok, 'nenhum código TOTP foi aceito').toBe(true)
 	})
@@ -86,7 +86,7 @@ test.describe('login e leitura', () => {
 		await expect(page.getByText('Código inválido ou expirado. Peça um novo código por e-mail.')).toBeVisible()
 		await code.fill(await latestEmailCode())
 		await page.getByRole('button', { name: 'Verificar', exact: true }).click()
-		await expect(page.getByRole('button', { name: 'Bloquear', exact: true })).toBeVisible({ timeout: 30_000 })
+		await expect(unlockedUi(page)).toBeVisible({ timeout: 30_000 })
 		await expect(page.getByText('6 itens')).toBeVisible()
 	})
 
@@ -101,7 +101,7 @@ test.describe('login e leitura', () => {
 		await expect.poll(mailCount).toBe(2) // o reenvio chegou
 		await page.getByLabel('Código de verificação').fill(await latestEmailCode(2))
 		await page.getByRole('button', { name: 'Verificar', exact: true }).click()
-		await expect(page.getByRole('button', { name: 'Bloquear', exact: true })).toBeVisible({ timeout: 30_000 })
+		await expect(unlockedUi(page)).toBeVisible({ timeout: 30_000 })
 	})
 
 	test('lembrar este dispositivo: depois de bloquear, o desbloqueio não pede mais o código', async ({ page }) => {
@@ -112,12 +112,12 @@ test.describe('login e leitura', () => {
 		await page.getByText('Lembrar este dispositivo por 30 dias').click() // o input do NcCheckboxRadioSwitch fica sob o rótulo
 		await expect(page.getByRole('checkbox', { name: 'Lembrar este dispositivo por 30 dias' })).toBeChecked()
 		await page.getByRole('button', { name: 'Verificar', exact: true }).click()
-		await expect(page.getByRole('button', { name: 'Bloquear', exact: true })).toBeVisible({ timeout: 30_000 })
+		await expect(unlockedUi(page)).toBeVisible({ timeout: 30_000 })
 
-		await page.getByRole('button', { name: 'Bloquear', exact: true }).click()
+		await lockVault(page)
 		await clearMailbox()
 		await fillCredentials(page, ACCOUNTS.emailTwoFactor.email)
-		await expect(page.getByRole('button', { name: 'Bloquear', exact: true })).toBeVisible({ timeout: 30_000 })
+		await expect(unlockedUi(page)).toBeVisible({ timeout: 30_000 })
 		expect(await mailCount(), 'nenhum e-mail: o token do dispositivo dispensou o segundo fator').toBe(0)
 	})
 
@@ -135,7 +135,7 @@ test.describe('login e leitura', () => {
 		await unlock(page, ACCOUNTS.pbkdf2.email)
 		await page.clock.fastForward('16:00')
 		await expect(page.getByLabel('Senha mestra')).toBeVisible()
-		await expect(page.getByRole('button', { name: 'Bloquear', exact: true })).toHaveCount(0)
+		await expect(unlockedUi(page)).toHaveCount(0)
 	})
 })
 
@@ -336,7 +336,7 @@ test.describe('acessibilidade (axe)', () => {
 		await openApp(page)
 		expect((await axe(page).analyze()).violations, 'tela de desbloqueio').toEqual([])
 		await fillCredentials(page, ACCOUNTS.pbkdf2.email)
-		await expect(page.getByRole('button', { name: 'Bloquear', exact: true })).toBeVisible({ timeout: 60_000 })
+		await expect(unlockedUi(page)).toBeVisible({ timeout: 60_000 })
 		expect((await axe(page).analyze()).violations, 'lista').toEqual([])
 		await itemButton(page, 'GitHub (teste)').click()
 		await expect(page.getByRole('heading', { name: 'GitHub (teste)' })).toBeVisible()

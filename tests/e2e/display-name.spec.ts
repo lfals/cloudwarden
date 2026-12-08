@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Vitor Mattos
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { expect, test, type Page } from '@playwright/test'
-import { ACCOUNTS, fillCredentials, openApp } from './helpers'
+import { ACCOUNTS, fillCredentials, openApp, unlockedUi } from './helpers'
 
 const settings = '/index.php/settings/admin/cloudwarden'
 const app = '/index.php/apps/cloudwarden/'
@@ -36,7 +36,7 @@ test('admin renames the app, the label follows across pages, and blank restores 
 		await checkNavigation(page, custom)
 		await openApp(page)
 		await fillCredentials(page, ACCOUNTS.pbkdf2.email)
-		await expect(page.getByRole('button', { name: 'Bloquear', exact: true })).toBeVisible({ timeout: 60_000 })
+		await expect(unlockedUi(page)).toBeVisible({ timeout: 60_000 })
 		await expect(page.getByRole('heading', { level: 1, name: custom, exact: true })).toBeAttached()
 	} finally {
 		await saveName(page, '')

@@ -3,12 +3,11 @@
 // "Lembrar e-mail neste dispositivo" (issue 29). O usuário do Nextcloud do E2E é `admin` (storageState).
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { ACCOUNTS, fillCredentials, openApp, password, totpCodes, totpSecret } from './helpers'
+import { ACCOUNTS, fillCredentials, lockVault, openApp, password, totpCodes, totpSecret, unlockedUi } from './helpers'
 
 const KEY = 'cloudwarden.lastEmail.admin'
 const NC_EMAIL = 'admin@exemplo.com' // e-mail do admin no Nextcloud (scripts/e2e-setup.sh), usado quando nada foi lembrado
 const stored = (page: Page) => page.evaluate(() => Object.fromEntries(Object.entries(localStorage).filter(([k]) => k.startsWith('cloudwarden.lastEmail.'))))
-const lockedUi = (page: Page) => page.getByRole('button', { name: 'Bloquear', exact: true })
 const appKeys = (page: Page) => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('cloudwarden.')).sort())
 const remember = (page: Page) => page.getByLabel('Lembrar e-mail neste dispositivo')
 
@@ -21,12 +20,12 @@ test.describe('lembrar e-mail', () => {
 		await page.getByLabel('Senha mestra').fill(password())
 		await remember(page).check({ force: true })
 		await page.getByRole('button', { name: 'Desbloquear', exact: true }).click()
-		await expect(lockedUi(page)).toBeVisible({ timeout: 60_000 })
+		await expect(unlockedUi(page)).toBeVisible({ timeout: 60_000 })
 		// Além do identificador de dispositivo que o login já guardava, a única chave nova é a do e-mail.
 		expect(await appKeys(page)).toEqual(['cloudwarden.deviceIdentifier', KEY])
 		expect(await stored(page)).toEqual({ [KEY]: ACCOUNTS.pbkdf2.email }) // só o e-mail, normalizado; nada mais
 
-		await lockedUi(page).click()
+		await lockVault(page)
 		await expect(page.getByLabel('Senha mestra')).toBeFocused()
 		await expect(page.getByLabel('E-mail', { exact: true })).toHaveValue(typed) // o que foi digitado segue no campo
 		await expect(page.getByLabel('Senha mestra')).toHaveValue('')
@@ -44,9 +43,9 @@ test.describe('lembrar e-mail', () => {
 	test('sem marcar: nada é gravado', async ({ page }) => {
 		await openApp(page)
 		await fillCredentials(page, ACCOUNTS.pbkdf2.email)
-		await expect(lockedUi(page)).toBeVisible({ timeout: 60_000 })
+		await expect(unlockedUi(page)).toBeVisible({ timeout: 60_000 })
 		expect(await stored(page)).toEqual({})
-		await lockedUi(page).click()
+		await lockVault(page)
 		await expect(page.getByLabel('Senha mestra')).toBeFocused() // o e-mail digitado segue no campo
 		expect(await stored(page)).toEqual({})
 	})
@@ -60,7 +59,7 @@ test.describe('lembrar e-mail', () => {
 		await remember(page).uncheck({ force: true })
 		await page.getByLabel('Senha mestra').fill(password())
 		await page.getByRole('button', { name: 'Desbloquear', exact: true }).click()
-		await expect(lockedUi(page)).toBeVisible({ timeout: 60_000 })
+		await expect(unlockedUi(page)).toBeVisible({ timeout: 60_000 })
 		expect(await stored(page)).toEqual({})
 	})
 
@@ -94,8 +93,8 @@ test.describe('lembrar e-mail', () => {
 		for (const code of [now, next, prev]) { // um código já usado (replay) falha: tenta a janela seguinte antes da anterior
 			await page.getByLabel('Código de verificação').fill(code)
 			await page.getByRole('button', { name: 'Verificar', exact: true }).click()
-			await expect(lockedUi(page).or(invalid)).toBeVisible({ timeout: 30_000 })
-			if (await lockedUi(page).isVisible()) { ok = true; break }
+			await expect(unlockedUi(page).or(invalid)).toBeVisible({ timeout: 30_000 })
+			if (await unlockedUi(page).isVisible()) { ok = true; break }
 			expect(await stored(page)).toEqual({}) // código recusado: segue sem gravar
 		}
 		expect(ok).toBe(true)
@@ -135,8 +134,8 @@ test.describe('lembrar e-mail', () => {
 		await page.getByLabel('Senha mestra').fill(password())
 		await remember(page).check({ force: true })
 		await page.getByRole('button', { name: 'Desbloquear', exact: true }).click()
-		await expect(lockedUi(page)).toBeVisible({ timeout: 60_000 })
-		await lockedUi(page).click()
+		await expect(unlockedUi(page)).toBeVisible({ timeout: 60_000 })
+		await lockVault(page)
 		await expect(page.getByLabel('Senha mestra')).toBeVisible()
 		await page.reload() // nada foi lembrado: volta o e-mail do Nextcloud, não o digitado; opção desmarcada
 		await expect(page.getByLabel('E-mail', { exact: true })).toHaveValue(NC_EMAIL)

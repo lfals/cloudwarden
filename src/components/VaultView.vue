@@ -9,36 +9,43 @@
 			<p role="status">{{ status }}</p>
 			<NcNoteCard v-if="error" type="error" show-alert>{{ error }}</NcNoteCard>
 		</div>
-		<nav class="vault__nav" :aria-label="t('cloudwarden', 'Filters')">
-			<NcButton class="vault__lock" @click="$emit('lock')">{{ t('cloudwarden', 'Lock') }}</NcButton>
-			<NcButton ref="generatorButton" class="vault__generator" variant="tertiary" :disabled="busy" aria-haspopup="dialog" @click="generatorOpen = true">{{ t('cloudwarden', 'Generator') }}</NcButton>
-			<NcButton v-if="quickSupported" ref="quickButton" class="vault__quick" variant="tertiary" :disabled="busy" :aria-haspopup="quickEnabled ? undefined : 'dialog'" @click="toggleQuickUnlock">
-				{{ quickEnabled ? t('cloudwarden', 'Disable quick unlock') : t('cloudwarden', 'Enable quick unlock') }}
-			</NcButton>
-			<NcButton v-for="f in typeFilters" :key="String(f.id)" class="nav" :class="{ 'nav--active': isTypeActive(f.id) }" variant="tertiary"
-				:disabled="busy" :aria-pressed="isTypeActive(f.id)" @click="setType(f.id)">
-				{{ f.label }}
-			</NcButton>
-			<h2 class="vault__nav-title">{{ t('cloudwarden', 'Folders') }}</h2>
-			<div v-for="fo in vault.folders" :key="fo.id" class="vault__folder">
-				<NcButton class="nav vault__folder-btn" :class="{ 'nav--active': vault.folderFilter === fo.id }" variant="tertiary"
-					:disabled="busy" :aria-pressed="vault.folderFilter === fo.id" @click="setFolder(fo.id)">
-					{{ fo.name }}
+		<div class="vault__sidebar">
+			<nav class="vault__nav" :aria-label="t('cloudwarden', 'Filters')">
+				<NcButton v-for="f in typeFilters" :key="String(f.id)" class="nav" :class="{ 'nav--active': isTypeActive(f.id) }" variant="tertiary"
+					:disabled="busy" :aria-pressed="isTypeActive(f.id)" @click="setType(f.id)">
+					{{ f.label }}
 				</NcButton>
-				<NcActions :aria-label="t('cloudwarden', 'Actions for folder {nome}', { nome: fo.name })" :disabled="busy">
-					<NcActionButton close-after-click @click="openRename(fo)">{{ t('cloudwarden', 'Rename') }}</NcActionButton>
-					<NcActionButton close-after-click @click="askDeleteFolder(fo)">{{ t('cloudwarden', 'Delete') }}</NcActionButton>
+				<h2 class="vault__nav-title">{{ t('cloudwarden', 'Folders') }}</h2>
+				<div v-for="fo in vault.folders" :key="fo.id" class="vault__folder">
+					<NcButton class="nav vault__folder-btn" :class="{ 'nav--active': vault.folderFilter === fo.id }" variant="tertiary"
+						:disabled="busy" :aria-pressed="vault.folderFilter === fo.id" @click="setFolder(fo.id)">
+						{{ fo.name }}
+					</NcButton>
+					<NcActions :aria-label="t('cloudwarden', 'Actions for folder {nome}', { nome: fo.name })" :disabled="busy">
+						<NcActionButton close-after-click @click="openRename(fo)">{{ t('cloudwarden', 'Rename') }}</NcActionButton>
+						<NcActionButton close-after-click @click="askDeleteFolder(fo)">{{ t('cloudwarden', 'Delete') }}</NcActionButton>
+					</NcActions>
+				</div>
+				<NcButton class="nav" variant="tertiary" :disabled="busy" @click="openNewFolder">{{ t('cloudwarden', '+ New folder') }}</NcButton>
+				<template v-if="vault.organizations.length">
+					<h2 class="vault__nav-title">{{ t('cloudwarden', 'Organizations') }}</h2>
+					<NcButton v-for="o in vault.organizations" :key="o.id" class="nav" :class="{ 'nav--active': vault.orgFilter === o.id }" variant="tertiary"
+						:disabled="busy" :aria-pressed="vault.orgFilter === o.id" @click="setOrg(o.id)">
+						{{ o.name }}
+					</NcButton>
+				</template>
+			</nav>
+			<div class="vault__options">
+				<!-- O menu não é desabilitado inteiro: bloquear precisa funcionar mesmo com uma operação em andamento. -->
+				<NcActions ref="optionsMenu" :aria-label="t('cloudwarden', 'Options')" :menu-name="t('cloudwarden', 'Options')" variant="tertiary">
+					<NcActionButton close-after-click @click="$emit('lock')">{{ t('cloudwarden', 'Lock') }}</NcActionButton>
+					<NcActionButton close-after-click :disabled="busy" @click="generatorOpen = true">{{ t('cloudwarden', 'Generator') }}</NcActionButton>
+					<NcActionButton v-if="quickSupported" close-after-click :disabled="busy" @click="toggleQuickUnlock">
+						{{ quickEnabled ? t('cloudwarden', 'Disable quick unlock') : t('cloudwarden', 'Enable quick unlock') }}
+					</NcActionButton>
 				</NcActions>
 			</div>
-			<NcButton class="nav" variant="tertiary" :disabled="busy" @click="openNewFolder">{{ t('cloudwarden', '+ New folder') }}</NcButton>
-			<template v-if="vault.organizations.length">
-				<h2 class="vault__nav-title">{{ t('cloudwarden', 'Organizations') }}</h2>
-				<NcButton v-for="o in vault.organizations" :key="o.id" class="nav" :class="{ 'nav--active': vault.orgFilter === o.id }" variant="tertiary"
-					:disabled="busy" :aria-pressed="vault.orgFilter === o.id" @click="setOrg(o.id)">
-					{{ o.name }}
-				</NcButton>
-			</template>
-		</nav>
+		</div>
 
 		<section class="vault__list" :class="{ 'vault__list--hidden': vault.selected || editing }" :aria-label="t('cloudwarden', 'Items')">
 			<div class="vault__list-head">
@@ -128,7 +135,8 @@ const detail = ref<{ focus?: () => void } | null>(null)
 
 const editing = ref<{ cipher?: DecryptedCipher; newType?: number; prefill?: { username?: string; password?: string }; seq?: number } | null>(null)
 const generatorOpen = ref(false)
-const generatorButton = ref<{ $el: HTMLElement } | null>(null)
+const optionsMenu = ref<{ $el: HTMLElement } | null>(null)
+const focusOptions = () => optionsMenu.value?.$el.querySelector('button')?.focus()
 let generated = 0 // recria o formulário mesmo que já haja um item novo aberto
 const busy = ref(false)
 const status = ref('')
@@ -144,7 +152,6 @@ const folderTarget = ref<{ id: string; name: string } | null>(null)
 const quickSupported = ref(false)
 const quickEnabled = ref(false)
 const quickOpen = ref(false)
-const quickButton = ref<{ $el: HTMLElement } | null>(null)
 onMounted(async () => {
 	try {
 		if (!hasUid() || !(await passkeySupported())) return
@@ -157,13 +164,13 @@ async function toggleQuickUnlock() {
 	if (!quickEnabled.value) { error.value = ''; status.value = ''; quickOpen.value = true; return }
 	if (await run(() => session.disableQuickUnlock(), t('cloudwarden', 'Quick unlock disabled on this device.'))) quickEnabled.value = false
 	await nextTick()
-	quickButton.value?.$el.focus()
+	focusOptions()
 }
 async function closeQuickDialog() {
 	if (!quickOpen.value) return
 	quickOpen.value = false
 	await nextTick()
-	quickButton.value?.$el.focus()
+	focusOptions()
 }
 async function onQuickEnabled() {
 	quickEnabled.value = true
@@ -244,7 +251,7 @@ async function closeGenerator() {
 	if (!generatorOpen.value) return // o diálogo avisa ao começar a fechar e de novo ao terminar
 	generatorOpen.value = false
 	await nextTick()
-	generatorButton.value?.$el.focus()
+	focusOptions()
 }
 async function createFromGenerator(value: string, field: 'username' | 'password') {
 	generatorOpen.value = false
@@ -334,16 +341,14 @@ async function deleteFolder() {
 .vault { display: grid; grid-template-columns: 220px minmax(240px, 340px) 1fr; height: 100%; min-height: 0; color: var(--color-main-text); }
 .vault__feedback { grid-column: 1 / -1; padding-inline: 16px; }
 .vault:has(.vault__feedback) { grid-template-rows: auto 1fr; }
+.vault__sidebar { display: flex; flex-direction: column; min-height: 0; min-width: 0; border-inline-end: 1px solid var(--color-border); }
 .vault__nav, .vault__list, .vault__detail { padding: 16px; overflow-y: auto; box-sizing: border-box; min-height: 0; }
-.vault__nav { display: flex; flex-direction: column; gap: 4px; border-inline-end: 1px solid var(--color-border); }
+.vault__nav { flex: 1; display: flex; flex-direction: column; gap: 4px; }
+.vault__options { padding: 8px 16px; border-block-start: 1px solid var(--color-border); }
+.vault__options :deep(.action-item), .vault__options :deep(.button-vue) { width: 100%; }
 .vault__nav :deep(.button-vue) { width: 100%; }
 .vault__nav :deep(.button-vue__wrapper) { justify-content: flex-start; }
 .vault__nav :deep(.button-vue__text) { text-align: start; }
-.vault__generator { margin-bottom: 8px; }
-.vault__quick { margin-bottom: 8px; }
-/* O rótulo não cabe numa linha na coluna de 220px: quebra em vez de cortar. */
-.vault__nav .vault__quick :deep(.button-vue__text) { white-space: normal; line-height: 1.25; }
-.vault__nav .vault__lock :deep(.button-vue__wrapper), .vault__nav .vault__generator :deep(.button-vue__wrapper) { justify-content: center; }
 .nav--active { background: var(--color-primary-element-light) !important; font-weight: 600; }
 .vault__nav-title { margin: 12px 0 4px; padding-inline: 12px; font-size: 13px; font-weight: 400; color: var(--color-text-maxcontrast); }
 .vault__folder { display: flex; align-items: center; gap: 2px; }
@@ -368,12 +373,11 @@ async function deleteFolder() {
 @media (max-width: 900px) {
 	.vault:has(.vault__feedback) { grid-template-rows: auto auto 1fr; }
 	.vault { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
-	.vault__nav { flex-direction: row; align-items: center; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; padding: 8px 16px; border-inline-end: 0; border-block-end: 1px solid var(--color-border); }
+	.vault__sidebar { flex-direction: row; align-items: center; border-inline-end: 0; border-block-end: 1px solid var(--color-border); }
+	.vault__nav { flex-direction: row; align-items: center; flex-wrap: nowrap; min-width: 0; overflow-x: auto; overflow-y: hidden; padding: 8px 16px; }
 	.vault__nav :deep(.button-vue) { width: auto; flex-shrink: 0; }
 	.vault__nav > * { flex-shrink: 0; }
-	.vault__generator { margin: 0 8px 0 0; }
-	.vault__quick { margin: 0 8px 0 0; }
-	.vault__nav .vault__quick :deep(.button-vue__text) { white-space: nowrap; }
+	.vault__options { flex-shrink: 0; padding: 8px; border-block-start: 0; border-inline-start: 1px solid var(--color-border); }
 	.vault__nav-title { margin: 0 0 0 8px; padding: 0; }
 	.vault__list { border-inline-end: 0; }
 	.vault__list--hidden { display: none; }
