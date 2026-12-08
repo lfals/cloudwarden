@@ -20,7 +20,8 @@ The browser can support PRF while a particular authenticator does not: in that c
 3. **Disable quick unlock** deletes the record in this browser.
 
 The record is tied to the Nextcloud host name: changing it makes the passkey unusable. It stops working, and is deleted on the next attempt, when the
-refresh token is rejected (not used for 30 days, master password changed, or sessions deauthorized). Sign in with the master password and enable it again.
+refresh token is rejected (quick unlock not used for 30 days, even if the master password was used in between; master password changed; or sessions
+deauthorized). Sign in with the master password and enable it again.
 
 ## Manual test
 
