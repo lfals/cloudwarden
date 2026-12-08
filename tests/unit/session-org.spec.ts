@@ -21,6 +21,7 @@ const rsa = generateKeyPairSync('rsa', { modulusLength: 2048 })
 const privateKeyEnc = encWith(rsa.privateKey.export({ type: 'pkcs8', format: 'der' }) as Buffer, userKey)
 const orgKeyEnc = '4.' + publicEncrypt({ key: rsa.publicKey, oaepHash: 'sha1', padding: constants.RSA_PKCS1_OAEP_PADDING }, orgKey).toString('base64')
 
+vi.mock('@nextcloud/auth', () => ({ getCurrentUser: () => null })) // a session.ts o usa no desbloqueio rápido; fora do navegador ele não carrega
 const api = vi.hoisted(() => ({
 	prelogin: vi.fn(), token: vi.fn(), sync: vi.fn(), refresh: vi.fn(),
 	createCipher: vi.fn(), updateCipher: vi.fn(), trashCipher: vi.fn(), restoreCipher: vi.fn(), deleteCipher: vi.fn(),

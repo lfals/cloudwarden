@@ -12,6 +12,9 @@
 		<nav class="vault__nav" :aria-label="t('cloudwarden', 'Filters')">
 			<NcButton class="vault__lock" @click="$emit('lock')">{{ t('cloudwarden', 'Lock') }}</NcButton>
 			<NcButton ref="generatorButton" class="vault__generator" variant="tertiary" :disabled="busy" aria-haspopup="dialog" @click="generatorOpen = true">{{ t('cloudwarden', 'Generator') }}</NcButton>
+			<NcButton v-if="quickSupported" ref="quickButton" class="vault__quick" variant="tertiary" :disabled="busy" :aria-haspopup="quickEnabled ? undefined : 'dialog'" @click="toggleQuickUnlock">
+				{{ quickEnabled ? t('cloudwarden', 'Disable quick unlock') : t('cloudwarden', 'Enable quick unlock') }}
+			</NcButton>
 			<NcButton v-for="f in typeFilters" :key="String(f.id)" class="nav" :class="{ 'nav--active': isTypeActive(f.id) }" variant="tertiary"
 				:disabled="busy" :aria-pressed="isTypeActive(f.id)" @click="setType(f.id)">
 				{{ f.label }}
@@ -87,12 +90,13 @@
 			:message="t('cloudwarden', 'The folder “{nome}” will be deleted. The items inside it are not erased: they end up with no folder.', { nome: folderTarget?.name ?? '' })"
 			:confirm-label="t('cloudwarden', 'Delete folder')" @confirm="deleteFolder" />
 		<NameDialog v-model:open="nameOpen" :title="folderTarget ? t('cloudwarden', 'Rename folder') : t('cloudwarden', 'New folder')" :initial="folderTarget?.name" @save="saveFolder" />
+		<QuickUnlockDialog v-if="quickOpen" @close="closeQuickDialog" @enabled="onQuickEnabled" />
 		<GeneratorDialog v-if="generatorOpen" @close="closeGenerator" @create="createFromGenerator" />
 	</div>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { n, t } from '@nextcloud/l10n'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcActions from '@nextcloud/vue/components/NcActions'
@@ -105,6 +109,9 @@ import CipherForm from './CipherForm.vue'
 import ConfirmDialog from './ConfirmDialog.vue'
 import GeneratorDialog from './GeneratorDialog.vue'
 import NameDialog from './NameDialog.vue'
+import QuickUnlockDialog from './QuickUnlockDialog.vue'
+import { passkeySupported } from '../api/passkey'
+import { hasUid } from '../api/quickUnlockStore'
 import { typeName } from './labels'
 import { draftFromCipher, type DecryptedAttachment, type DecryptedCipher } from '../crypto/cipher'
 import { MAX_ATTACHMENT_BYTES } from '../crypto/attachment'
@@ -132,6 +139,37 @@ const confirmAttachment = ref(false)
 const attachmentTarget = ref<DecryptedAttachment | null>(null)
 const nameOpen = ref(false)
 const folderTarget = ref<{ id: string; name: string } | null>(null)
+
+// Desbloqueio rápido: a opção só existe com contexto seguro, WebAuthn com PRF e um UID para isolar o registro.
+const quickSupported = ref(false)
+const quickEnabled = ref(false)
+const quickOpen = ref(false)
+const quickButton = ref<{ $el: HTMLElement } | null>(null)
+onMounted(async () => {
+	try {
+		if (!hasUid() || !(await passkeySupported())) return
+		quickEnabled.value = await session.hasQuickUnlock()
+		quickSupported.value = true
+	} catch { /* armazenamento indisponível: a opção não aparece */ }
+})
+
+async function toggleQuickUnlock() {
+	if (!quickEnabled.value) { error.value = ''; status.value = ''; quickOpen.value = true; return }
+	if (await run(() => session.disableQuickUnlock(), t('cloudwarden', 'Quick unlock disabled on this device.'))) quickEnabled.value = false
+	await nextTick()
+	quickButton.value?.$el.focus()
+}
+async function closeQuickDialog() {
+	if (!quickOpen.value) return
+	quickOpen.value = false
+	await nextTick()
+	quickButton.value?.$el.focus()
+}
+async function onQuickEnabled() {
+	quickEnabled.value = true
+	status.value = t('cloudwarden', 'Quick unlock enabled on this device.')
+	await closeQuickDialog()
+}
 
 // Chaves SSH só aparecem no menu quando o cofre tem alguma (não é um tipo que se cria aqui).
 const typeFilters = computed<{ id: TypeFilter; label: string }[]>(() => [
@@ -302,6 +340,7 @@ async function deleteFolder() {
 .vault__nav :deep(.button-vue__wrapper) { justify-content: flex-start; }
 .vault__nav :deep(.button-vue__text) { text-align: start; }
 .vault__generator { margin-bottom: 8px; }
+.vault__quick { margin-bottom: 8px; }
 .vault__nav .vault__lock :deep(.button-vue__wrapper), .vault__nav .vault__generator :deep(.button-vue__wrapper) { justify-content: center; }
 .nav--active { background: var(--color-primary-element-light) !important; font-weight: 600; }
 .vault__nav-title { margin: 12px 0 4px; padding-inline: 12px; font-size: 13px; font-weight: 400; color: var(--color-text-maxcontrast); }

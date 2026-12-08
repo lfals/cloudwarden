@@ -34,3 +34,8 @@ export class StaleItemError extends Error {
 export class VaultLockedError extends Error {
 	constructor() { super(t('cloudwarden', 'Vault is locked')) }
 }
+
+/** O material do desbloqueio rápido não serve mais (refresh token recusado). A mensagem é traduzida para a UI. */
+export class QuickUnlockExpiredError extends Error {
+	constructor() { super(t('cloudwarden', 'Quick unlock expired. Enter your master password and enable it again.')) }
+}

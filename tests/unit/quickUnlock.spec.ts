@@ -1,0 +1,374 @@
+// SPDX-FileCopyrightText: 2026 Luis Amorim
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import 'fake-indexeddb/auto'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import { IDBFactory } from 'fake-indexeddb'
+import { createCipheriv, createHmac, pbkdf2Sync, randomBytes } from 'node:crypto'
+
+const EMAIL = 'pessoa@exemplo.com'
+const PW = 'senha-teste-123'
+const mk = pbkdf2Sync(PW, EMAIL, 100_000, 32, 'sha256')
+const expand = (i: string) => createHmac('sha256', mk).update(Buffer.concat([Buffer.from(i), Buffer.from([1])])).digest()
+const userKey = randomBytes(64)
+function encType2(buf: Buffer, key: Buffer) {
+	const iv = randomBytes(16); const c = createCipheriv('aes-256-cbc', key.subarray(0, 32), iv)
+	const ct = Buffer.concat([c.update(buf), c.final()])
+	const mac = createHmac('sha256', key.subarray(32)).update(Buffer.concat([iv, ct])).digest()
+	return `2.${iv.toString('base64')}|${ct.toString('base64')}|${mac.toString('base64')}`
+}
+const wrapped = encType2(userKey, Buffer.concat([expand('enc'), expand('mac')]))
+const name = (v: string) => encType2(Buffer.from(v), userKey)
+
+const api = vi.hoisted(() => ({ prelogin: vi.fn(), token: vi.fn(), sync: vi.fn(), refresh: vi.fn(), sendEmailCode: vi.fn() }))
+const nc = vi.hoisted(() => ({ uid: 'alice' as string | null }))
+vi.mock('../../src/api/proxyTransport', () => api)
+vi.mock('@nextcloud/auth', () => ({ getCurrentUser: () => (nc.uid ? { uid: nc.uid } : null) }))
+
+import { LoginCancelledError, QuickUnlockExpiredError, VaultLockedError } from '../../src/api/errors'
+import { passkeySupported, PrfUnsupportedError } from '../../src/api/passkey'
+import { findRecord } from '../../src/api/quickUnlockStore'
+import { useSession } from '../../src/stores/session'
+import { useVault } from '../../src/stores/vault'
+
+/** Autenticador de mentira: o PRF é um HMAC(segredo da credencial, salt), estável como o de verdade. */
+const authenticator = {
+	secrets: new Map<string, Buffer>(),
+	outputs: [] as Uint8Array[],
+	prfEnabled: true,
+	create: vi.fn(),
+	get: vi.fn(),
+	reset() {
+		this.secrets.clear(); this.outputs = []; this.prfEnabled = true
+		this.create.mockReset().mockImplementation(async () => {
+			const id = new Uint8Array(randomBytes(16))
+			this.secrets.set(Buffer.from(id).toString('hex'), randomBytes(32))
+			return { rawId: id.buffer, getClientExtensionResults: () => ({ prf: { enabled: this.prfEnabled } }) }
+		})
+		this.get.mockReset().mockImplementation(async ({ publicKey }) => {
+			const secret = this.secrets.get(Buffer.from(publicKey.allowCredentials[0].id).toString('hex'))
+			if (!secret) throw notAllowed()
+			const out = new Uint8Array(createHmac('sha256', secret).update(publicKey.extensions.prf.eval.first).digest())
+			const first = out.buffer.slice(out.byteOffset, out.byteOffset + out.byteLength)
+			this.outputs.push(new Uint8Array(first))
+			return { getClientExtensionResults: () => ({ prf: { results: { first } } }) }
+		})
+	},
+}
+const notAllowed = () => Object.assign(new Error('cancelado'), { name: 'NotAllowedError' })
+
+const syncData = () => ({
+	profile: { id: 'user-1', email: EMAIL, key: wrapped },
+	ciphers: [{ id: 'item-1', type: 2, name: name('Nota'), secureNote: { type: 0 }, folderId: 'folder-1' }],
+	folders: [{ id: 'folder-1', name: name('Pasta') }],
+})
+
+/** Todo o conteúdo do IndexedDB como texto, com os bytes decodificados. */
+async function dump(): Promise<string> {
+	const db = await new Promise<IDBDatabase>((resolve) => { const r = indexedDB.open('cloudwarden'); r.onsuccess = () => resolve(r.result) })
+	const all = await new Promise<Record<string, unknown>[]>((resolve) => { const r = db.transaction('quickUnlock').objectStore('quickUnlock').getAll(); r.onsuccess = () => resolve(r.result) })
+	db.close()
+	return all.map((rec) => Object.values(rec).map((v) => v instanceof Uint8Array
+		? [Buffer.from(v).toString('latin1'), Buffer.from(v).toString('base64'), Buffer.from(v).toString('hex')].join(' ') : String(v)).join(' ')).join('\n')
+}
+
+async function loggedIn() {
+	const session = useSession()
+	await session.login(EMAIL, PW)
+	return session
+}
+async function enabled() {
+	const session = await loggedIn()
+	const finish = await session.prepareQuickUnlock(PW)
+	await finish!()
+	return session
+}
+
+beforeEach(() => {
+	setActivePinia(createPinia())
+	nc.uid = 'alice'
+	authenticator.reset()
+	vi.stubGlobal('indexedDB', new IDBFactory())
+	vi.stubGlobal('isSecureContext', true)
+	vi.stubGlobal('location', { hostname: 'nuvem.exemplo.com' })
+	vi.stubGlobal('navigator', { credentials: { create: authenticator.create, get: authenticator.get } })
+	vi.stubGlobal('PublicKeyCredential', { getClientCapabilities: async () => ({ 'extension:prf': true }) })
+	api.prelogin.mockReset().mockResolvedValue({ kdf: 0, kdfIterations: 100_000 })
+	api.token.mockReset().mockResolvedValue({ Key: wrapped, access_token: 'access-0', refresh_token: 'refresh-0', expires_in: 3600 })
+	api.refresh.mockReset().mockResolvedValue({ access_token: 'access-1', refresh_token: 'refresh-1', expires_in: 3600 })
+	api.sync.mockReset().mockImplementation(async () => syncData())
+})
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
+
+describe('suporte do navegador', () => {
+	it('aceita contexto seguro com PRF anunciado', async () => {
+		expect(await passkeySupported()).toBe(true)
+	})
+	it.each([
+		['contexto inseguro', 'isSecureContext', false],
+		['sem PublicKeyCredential', 'PublicKeyCredential', undefined],
+		['sem getClientCapabilities', 'PublicKeyCredential', {}],
+		['sem PRF', 'PublicKeyCredential', { getClientCapabilities: async () => ({ 'extension:prf': false }) }],
+		['sem IndexedDB', 'indexedDB', undefined],
+		['host por IP', 'location', { hostname: '192.168.0.10' }],
+		['host IPv6', 'location', { hostname: '[::1]' }],
+	])('%s: não oferece', async (_label, global, value) => {
+		vi.stubGlobal(global, value)
+		expect(await passkeySupported()).toBe(false)
+		expect(await useSession().quickUnlockFor(EMAIL)).toBeNull()
+	})
+	it('IndexedDB que falha ao abrir não quebra a tela', async () => {
+		vi.stubGlobal('indexedDB', { open: () => { throw new Error('bloqueado') } })
+		await expect(useSession().quickUnlockFor(EMAIL)).resolves.toBeNull()
+	})
+})
+
+describe('ativar', () => {
+	it('senha errada: nem credencial nem registro', async () => {
+		const session = await loggedIn()
+		expect(await session.prepareQuickUnlock('errada')).toBeNull()
+		expect(authenticator.create).not.toHaveBeenCalled()
+		expect(await session.hasQuickUnlock()).toBe(false)
+	})
+	it('cofre bloqueado não ativa', async () => {
+		expect(await useSession().prepareQuickUnlock(PW)).toBeNull()
+	})
+	it('cria a credencial com verificação do usuário, rp.id do host e PRF; depois avalia o PRF', async () => {
+		const session = await enabled()
+		const created = authenticator.create.mock.calls[0][0].publicKey
+		expect(created.rp.id).toBe('nuvem.exemplo.com')
+		expect(created.authenticatorSelection.userVerification).toBe('required')
+		expect(created.extensions).toHaveProperty('prf')
+		expect(created.challenge).toHaveLength(32)
+		const asked = authenticator.get.mock.calls[0][0].publicKey
+		expect(asked.userVerification).toBe('required')
+		expect(asked.rpId).toBe('nuvem.exemplo.com')
+		expect(asked.extensions.prf.eval.first).toHaveLength(32)
+		expect(await session.hasQuickUnlock()).toBe(true)
+	})
+	it('o registro não contém chave do usuário, refresh token, e-mail nem UID em claro', async () => {
+		nc.uid = EMAIL // há instalações em que o UID é o próprio e-mail
+		await enabled()
+		const text = await dump()
+		expect(text).not.toBe('')
+		for (const secret of [EMAIL, 'refresh-0', userKey.toString('latin1'), userKey.toString('base64'), userKey.toString('hex'),
+			userKey.subarray(0, 32).toString('hex'), userKey.subarray(32).toString('hex')]) {
+			expect(text).not.toContain(secret)
+		}
+		const record = await findRecord(EMAIL)
+		expect(record).toMatchObject({ version: 1 })
+		expect(Number.isNaN(Date.parse(record!.createdAt))).toBe(false)
+	})
+	it('autenticador sem PRF: erro claro e nada gravado', async () => {
+		authenticator.prfEnabled = false
+		const session = await loggedIn()
+		const finish = await session.prepareQuickUnlock(PW)
+		await expect(finish!()).rejects.toBeInstanceOf(PrfUnsupportedError)
+		expect(await session.hasQuickUnlock()).toBe(false)
+	})
+	it('pedido do PRF cancelado: repetir reaproveita a credencial já criada', async () => {
+		const session = await loggedIn()
+		const finish = await session.prepareQuickUnlock(PW)
+		authenticator.get.mockRejectedValueOnce(notAllowed())
+		await expect(finish!()).rejects.toMatchObject({ name: 'NotAllowedError' })
+		expect(await session.hasQuickUnlock()).toBe(false)
+		await finish!()
+		expect(authenticator.create).toHaveBeenCalledTimes(1)
+		expect(await session.hasQuickUnlock()).toBe(true)
+	})
+	it('lock() com o pedido aberto: aborta e não grava', async () => {
+		const session = await loggedIn()
+		const finish = await session.prepareQuickUnlock(PW)
+		authenticator.get.mockImplementationOnce(({ signal }) => new Promise((_resolve, reject) => {
+			signal.addEventListener('abort', () => reject(Object.assign(new Error('abort'), { name: 'AbortError' })))
+		}))
+		const pending = finish!()
+		await vi.waitFor(() => expect(authenticator.get).toHaveBeenCalled())
+		session.lock()
+		await expect(pending).rejects.toBeInstanceOf(VaultLockedError)
+		expect(await findRecord(EMAIL)).toBeNull()
+	})
+	it('zera o segredo do PRF', async () => {
+		let seen: ArrayBuffer | undefined
+		const get = authenticator.get.getMockImplementation()!
+		authenticator.get.mockImplementation(async (options) => {
+			const result = await get(options)
+			seen = result.getClientExtensionResults().prf.results.first
+			return result
+		})
+		await enabled()
+		expect(new Uint8Array(seen!).every((b) => b === 0)).toBe(true)
+	})
+})
+
+describe('desbloquear', () => {
+	async function lockedWithRecord() {
+		const session = await enabled()
+		session.lock()
+		api.token.mockClear()
+		return { session, record: (await session.quickUnlockFor(EMAIL))! }
+	}
+	const untouched = (session: ReturnType<typeof useSession>) => {
+		expect(session.unlocked).toBe(false)
+		expect(session.hasKey()).toBe(false)
+		expect(useVault().items).toHaveLength(0)
+	}
+
+	it('reabre com itens e pastas, sem senha mestra, e mantém o reprompt funcionando', async () => {
+		const { session, record } = await lockedWithRecord()
+		await session.unlockWithPasskey(record)
+		expect(session.unlocked).toBe(true)
+		expect(useVault().items.map((i) => i.name)).toEqual(['Nota'])
+		expect(useVault().folders.map((f) => f.name)).toEqual(['Pasta'])
+		expect(session.accountEmail()).toBe(EMAIL)
+		expect(api.refresh).toHaveBeenCalledWith('refresh-0')
+		expect(api.sync).toHaveBeenLastCalledWith('access-1')
+		expect(api.token).not.toHaveBeenCalled()
+		expect(await session.verifyPassword(PW)).toBe(true)
+		expect(await session.freshAccessToken()).toBe('access-1')
+	})
+	it('guarda o refresh token renovado para a próxima vez', async () => {
+		const { session, record } = await lockedWithRecord()
+		await session.unlockWithPasskey(record)
+		session.lock()
+		await session.unlockWithPasskey((await session.quickUnlockFor(EMAIL))!)
+		expect(api.refresh).toHaveBeenLastCalledWith('refresh-1')
+	})
+	it('renovação no meio da sessão também é gravada', async () => {
+		api.token.mockResolvedValue({ Key: wrapped, access_token: 'access-0', refresh_token: 'refresh-0', expires_in: 1 })
+		api.refresh.mockResolvedValue({ access_token: 'access-9', refresh_token: 'refresh-9', expires_in: 3600 })
+		const session = await enabled()
+		const before = (await findRecord(EMAIL))!.data
+		await session.freshAccessToken()
+		await vi.waitFor(async () => expect((await findRecord(EMAIL))!.data).not.toEqual(before))
+		session.lock()
+		await session.unlockWithPasskey((await session.quickUnlockFor(EMAIL))!)
+		expect(api.refresh).toHaveBeenLastCalledWith('refresh-9')
+	})
+	it('cancelar no autenticador (NotAllowedError): continua bloqueado e o registro fica', async () => {
+		const { session, record } = await lockedWithRecord()
+		authenticator.get.mockRejectedValueOnce(notAllowed())
+		await expect(session.unlockWithPasskey(record)).rejects.toMatchObject({ name: 'NotAllowedError' })
+		untouched(session)
+		expect(await session.quickUnlockFor(EMAIL)).not.toBeNull()
+	})
+	it('refresh token recusado (invalid_grant): apaga o registro e pede a senha mestra', async () => {
+		const { session, record } = await lockedWithRecord()
+		api.refresh.mockRejectedValue(Object.assign(new Error('400'), { response: { status: 400, data: { error: 'invalid_grant' } } }))
+		await expect(session.unlockWithPasskey(record)).rejects.toBeInstanceOf(QuickUnlockExpiredError)
+		untouched(session)
+		expect(await session.quickUnlockFor(EMAIL)).toBeNull()
+	})
+	it.each([
+		['sem rede', new Error('rede')],
+		['429', Object.assign(new Error('429'), { response: { status: 429, data: {} } })],
+		['400 que não é invalid_grant', Object.assign(new Error('400'), { response: { status: 400, data: { message: 'x' } } })],
+	])('%s na renovação: mantém o registro', async (_label, error) => {
+		const { session, record } = await lockedWithRecord()
+		api.refresh.mockRejectedValue(error)
+		await expect(session.unlockWithPasskey(record)).rejects.toBe(error)
+		untouched(session)
+		expect(await session.quickUnlockFor(EMAIL)).not.toBeNull()
+	})
+	it('falha no sync: nada publicado', async () => {
+		const { session, record } = await lockedWithRecord()
+		api.sync.mockRejectedValue(new Error('rede'))
+		await expect(session.unlockWithPasskey(record)).rejects.toThrow('rede')
+		untouched(session)
+	})
+	it('perfil de outra conta: recusa', async () => {
+		const { session, record } = await lockedWithRecord()
+		api.sync.mockResolvedValue({ ...syncData(), profile: { id: 'x', email: 'outra@exemplo.com', key: wrapped } })
+		await expect(session.unlockWithPasskey(record)).rejects.toThrow()
+		untouched(session)
+	})
+	it('registro adulterado: o AES-GCM recusa antes de falar com o servidor', async () => {
+		const { session, record } = await lockedWithRecord()
+		const data = record.data.slice(); data[0] ^= 1
+		await expect(session.unlockWithPasskey({ ...record, data })).rejects.toThrow()
+		expect(api.refresh).not.toHaveBeenCalled()
+		untouched(session)
+	})
+	it('falha do crypto.subtle na decifragem: continua bloqueado', async () => {
+		const { session, record } = await lockedWithRecord()
+		vi.spyOn(globalThis.crypto.subtle, 'decrypt').mockRejectedValueOnce(new Error('OperationError'))
+		await expect(session.unlockWithPasskey(record)).rejects.toThrow('OperationError')
+		untouched(session)
+	})
+	it.each(['get', 'refresh', 'sync'])('lock() durante %s cancela sem publicar nada', async (step) => {
+		const { session, record } = await lockedWithRecord()
+		const mock = step === 'get' ? authenticator.get : step === 'refresh' ? api.refresh : api.sync
+		const original = mock.getMockImplementation() ?? (async () => ({ access_token: 'access-1', refresh_token: 'refresh-1' }))
+		let release!: () => void
+		const gate = new Promise<void>((resolve) => { release = resolve })
+		mock.mockClear()
+		mock.mockImplementationOnce(async (...args: unknown[]) => { await gate; return original(...args as [never]) })
+		const pending = session.unlockWithPasskey(record)
+		await vi.waitFor(() => expect(mock).toHaveBeenCalled())
+		session.lock()
+		release()
+		await expect(pending).rejects.toBeInstanceOf(LoginCancelledError)
+		untouched(session)
+		expect(await session.quickUnlockFor(EMAIL)).not.toBeNull()
+	})
+})
+
+describe('desativar e isolamento', () => {
+	it('desativar remove o registro; só a senha mestra abre', async () => {
+		const session = await enabled()
+		await session.disableQuickUnlock()
+		expect(await session.hasQuickUnlock()).toBe(false)
+		session.lock()
+		expect(await session.quickUnlockFor(EMAIL)).toBeNull()
+		await session.login(EMAIL, PW)
+		expect(session.unlocked).toBe(true)
+	})
+	it('desativar depois de ativar não é desfeito pela renovação do token', async () => {
+		api.token.mockResolvedValue({ Key: wrapped, access_token: 'access-0', refresh_token: 'refresh-0', expires_in: 1 })
+		const session = await enabled()
+		await session.disableQuickUnlock()
+		await session.freshAccessToken()
+		await new Promise((resolve) => setTimeout(resolve, 20))
+		expect(await session.hasQuickUnlock()).toBe(false)
+	})
+	it('dois usuários do Nextcloud no mesmo navegador têm registros independentes', async () => {
+		const alice = await enabled()
+		alice.lock()
+		nc.uid = 'bob'
+		expect(await alice.quickUnlockFor(EMAIL)).toBeNull()
+		const bob = await enabled()
+		const bobRecord = (await bob.quickUnlockFor(EMAIL))!
+		await bob.disableQuickUnlock()
+		bob.lock()
+		nc.uid = 'alice'
+		const aliceRecord = (await alice.quickUnlockFor(EMAIL))!
+		expect(aliceRecord.owner).not.toBe(bobRecord.owner)
+		expect(aliceRecord.account).not.toBe(bobRecord.account)
+		await alice.unlockWithPasskey(aliceRecord)
+		expect(alice.unlocked).toBe(true)
+	})
+	it('o registro de outro usuário do Nextcloud é recusado', async () => {
+		const session = await enabled()
+		const record = (await session.quickUnlockFor(EMAIL))!
+		session.lock()
+		nc.uid = 'bob'
+		await expect(session.unlockWithPasskey(record)).rejects.toThrow()
+		expect(session.unlocked).toBe(false)
+		expect(api.refresh).not.toHaveBeenCalled()
+	})
+	it('com outro e-mail na tela oferece o único registro; no modo estrito não', async () => {
+		const session = await enabled()
+		session.lock()
+		expect(await session.quickUnlockFor('nuvem@exemplo.com')).not.toBeNull()
+		expect(await session.quickUnlockFor('nuvem@exemplo.com', true)).toBeNull()
+		expect(await session.quickUnlockFor('  PESSOA@exemplo.com ', true)).not.toBeNull()
+	})
+	it('sem UID do Nextcloud não há desbloqueio rápido', async () => {
+		nc.uid = null
+		expect(await useSession().quickUnlockFor(EMAIL)).toBeNull()
+		const session = await loggedIn()
+		const finish = await session.prepareQuickUnlock(PW)
+		await expect(finish!()).rejects.toThrow()
+		expect(authenticator.create).not.toHaveBeenCalled()
+	})
+})

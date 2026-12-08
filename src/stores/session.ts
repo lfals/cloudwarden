@@ -8,12 +8,15 @@ import { parseEncString } from '../crypto/encString'
 import { decrypt, symKeyFromBytes, type SymKey } from '../crypto/symmetric'
 import { pick } from '../api/endpoints'
 import * as api from '../api/proxyTransport'
-import { LoginCancelledError, StaleItemError, TwoFactorRequiredError, VaultLockedError } from '../api/errors'
+import { LoginCancelledError, QuickUnlockExpiredError, StaleItemError, TwoFactorRequiredError, VaultLockedError } from '../api/errors'
 import { cipherKeyOf, decryptAttachmentFile, MAX_ATTACHMENT_BYTES, prepareAttachment } from '../crypto/attachment'
 import { decryptOrganizations, importUserPrivateKey, wipeOrganizations, type OrgContext, type UserRsaKeys } from '../crypto/orgKeys'
 import { clearRememberedToken, getRememberedToken, setRememberedToken } from '../api/rememberDevice'
 import { decryptCipher, decryptCollection, decryptFolderName, encryptCipherUpdate, encryptNewCipher, encryptText, type CipherDraft, type DecryptedCipher } from '../crypto/cipher'
 import { clearClipboardNow } from '../clipboard'
+import { open as openSealed, QUICK_UNLOCK_VERSION, randomBytes, seal, wrappingKey, type QuickPayload } from '../crypto/quickUnlock'
+import { createPasskey, evaluatePrf, passkeySupported } from '../api/passkey'
+import { deleteRecord, findRecord, putRecord, recordIds, replaceRecord, type QuickRecord } from '../api/quickUnlockStore'
 import { useVault } from './vault'
 
 /** Segundo fator informado pelo usuário: 0 = app autenticador, 1 = e-mail. `remember`: lembrar este dispositivo. */
@@ -22,7 +25,22 @@ export interface SecondFactorInput { provider: 0 | 1; code: string; remember?: b
 /** `expires_in` válido (número finito > 0) em ms; qualquer outra coisa (string, true, NaN) cai em 1 h. */
 const expiresInMs = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 3600) * 1000
 
-/** Tokens e chaves só em memória. */
+/** O servidor recusou o refresh token (expirou, senha mestra trocada ou sessões desautorizadas). */
+const isDeadRefreshToken = (e: unknown): boolean => {
+	const res = (e as { response?: { status?: number; data?: { error?: unknown } } })?.response
+	return (res?.status === 400 || res?.status === 401) && res.data?.error === 'invalid_grant'
+}
+
+const userKeyBytes = (key: SymKey): Uint8Array => {
+	const out = new Uint8Array(key.enc.length + key.mac.length)
+	out.set(key.enc); out.set(key.mac, key.enc.length)
+	return out
+}
+
+/**
+ * Tokens e chaves só em memória. A única exceção é o desbloqueio rápido, opcional e desligado por padrão: ele grava
+ * a chave do usuário e o refresh token CIFRADOS com um segredo que só o autenticador reproduz.
+ */
 export const useSession = defineStore('session', () => {
 	const unlocked = ref(false)
 	const itemCount = ref(0)
@@ -38,6 +56,9 @@ export const useSession = defineStore('session', () => {
 	// Itens de organização (somente leitura): chave privada RSA (não exportável) e chaves das organizações, só em memória.
 	let rsaKeys: UserRsaKeys | null = null
 	let orgs = new Map<string, OrgContext>()
+	// Desbloqueio rápido desta sessão: registro e chave de embrulho (não exportável), para regravar o refresh token renovado.
+	let quick: { record: QuickRecord; key: CryptoKey } | null = null
+	let enrollAbort: AbortController | null = null // lock() fecha o pedido de ativação aberto no autenticador
 
 	/**
 	 * Decifra o `/api/sync`: itens (com a chave do usuário ou a da organização), pastas e coleções. A chave privada
@@ -62,6 +83,25 @@ export const useSession = defineStore('session', () => {
 			.filter((c): c is NonNullable<typeof c> => c !== null)
 		const organizations = [...found.values()].map((o) => ({ id: o.id, name: o.name }))
 		return { raws, items, folders, collections, organizations, orgs: found, rsa }
+	}
+
+	/** Só publica chave e tokens na store depois que TUDO deu certo (login por senha ou desbloqueio rápido). */
+	function publish(s: {
+		verification: NonNullable<typeof verification>; userKey: SymKey; userId: string
+		accessToken: string; refreshToken: string; expiresIn: unknown; decrypted: Awaited<ReturnType<typeof decryptSync>>
+	}): void {
+		const { raws, items, folders, collections, organizations } = s.decrypted
+		verification = s.verification
+		userKey = s.userKey
+		rsaKeys = s.decrypted.rsa
+		orgs = s.decrypted.orgs
+		userId = s.userId
+		accessToken = s.accessToken
+		refreshToken = s.refreshToken
+		accessExpiresAt = Date.now() + expiresInMs(s.expiresIn)
+		useVault().load(items, folders, raws, { organizations, collections })
+		itemCount.value = items.filter((i) => i.deletedDate === null).length
+		unlocked.value = true
 	}
 
 	/**
@@ -156,22 +196,13 @@ export const useSession = defineStore('session', () => {
 			const profileId = pick<string>(profile, 'id')
 			const privEnc = typeof priv === 'string' ? priv : undefined
 			decrypted = await decryptSync(data, key2, privEnc, null)
-			const { raws, items, folders } = decrypted
 
 			guard() // cancelado no meio: não publica nada
-			// Só publica chave/token na store depois que TUDO deu certo.
-			verification = { email: e, pre, wrapped: key }
-			userKey = uk
-			rsaKeys = decrypted.rsa
-			orgs = decrypted.orgs
-			userId = typeof profileId === 'string' ? profileId : ''
-			published = true
-			accessToken = token
-			refreshToken = refresh
-			accessExpiresAt = Date.now() + expiresInMs(pick(res, 'expires_in'))
-			useVault().load(items, folders, raws, { organizations: decrypted.organizations, collections: decrypted.collections })
-			itemCount.value = items.filter((i) => i.deletedDate === null).length
-			unlocked.value = true
+			published = true // daqui em diante as cópias pertencem à store
+			publish({
+				verification: { email: e, pre, wrapped: key }, userKey: uk, userId: typeof profileId === 'string' ? profileId : '',
+				accessToken: token, refreshToken: refresh, expiresIn: pick(res, 'expires_in'), decrypted,
+			})
 		} catch (raw_) {
 			// Abortar o Argon2id rejeita com outro erro: se foi cancelado, o erro de verdade é o cancelamento.
 			const err = ctrl.signal.aborted ? new LoginCancelledError() : raw_
@@ -192,9 +223,178 @@ export const useSession = defineStore('session', () => {
 
 	const unlockSso = (email: string, password: string, response: Record<string, unknown>) => login(email, password, undefined, response)
 
+	// -------------------------------------------------------------------
+	// Desbloqueio rápido (passkey com PRF)
+
+	/** Cifra o material atual para o registro, com IV novo. */
+	async function sealRecord(record: Omit<QuickRecord, 'iv' | 'data'>, key: CryptoKey, payload: QuickPayload): Promise<QuickRecord> {
+		const sealed = await seal(payload, key, record)
+		return { ...record, ...sealed }
+	}
+
+	/** Guarda o refresh token renovado. Falhar aqui não derruba a sessão: o anterior continua valendo no Vaultwarden. */
+	async function storeRefreshToken(target: NonNullable<typeof quick>, payload: QuickPayload): Promise<void> {
+		try {
+			await replaceRecord(await sealRecord(target.record, target.key, payload))
+		} catch { /* armazenamento indisponível */ } finally {
+			payload.userKey.fill(0)
+		}
+	}
+
+	/**
+	 * Passo 1 da ativação: confere a senha mestra. Só com ela certa devolve o passo 2, que cria a passkey (uma vez),
+	 * pede o segredo do PRF e grava o registro. O passo 2 pode ser repetido se o pedido for cancelado.
+	 */
+	async function prepareQuickUnlock(password: string): Promise<(() => Promise<void>) | null> {
+		const gen = generation
+		if (!(await verifyPassword(password)) || gen !== generation) return null
+		let credentialId: Uint8Array | undefined
+		return async () => {
+			ensureSame(gen)
+			const account = verification
+			const ids = account && await recordIds(account.email)
+			if (!account || !ids || !refreshToken) throw new Error(t('cloudwarden', 'Quick unlock is not available for this session.'))
+			ensureSame(gen)
+			enrollAbort?.abort()
+			const ctrl = new AbortController()
+			enrollAbort = ctrl
+			let secret: Uint8Array | undefined
+			try {
+				credentialId ??= await createPasskey(account.email, ctrl.signal)
+				ensureSame(gen)
+				const prfSalt = randomBytes(32)
+				const hkdfSalt = randomBytes(32)
+				secret = await evaluatePrf(credentialId, prfSalt, ctrl.signal)
+				const key = await wrappingKey(secret, hkdfSalt)
+				ensureSame(gen)
+				const bytes = userKeyBytes(userKey!)
+				let record: QuickRecord
+				try {
+					record = await sealRecord({ version: QUICK_UNLOCK_VERSION, ...ids, credentialId, prfSalt, hkdfSalt, createdAt: new Date().toISOString() },
+						key, { userKey: bytes, refreshToken, email: account.email })
+				} finally {
+					bytes.fill(0)
+				}
+				ensureSame(gen)
+				await putRecord(record)
+				if (gen === generation) quick = { record, key }
+			} catch (e) {
+				throw gen === generation ? e : new VaultLockedError()
+			} finally {
+				secret?.fill(0)
+				if (enrollAbort === ctrl) enrollAbort = null
+			}
+		}
+	}
+
+	/** Há registro deste dispositivo para a conta aberta? */
+	async function hasQuickUnlock(): Promise<boolean> {
+		return verification ? (await findRecord(verification.email, true)) !== null : false
+	}
+
+	/** Apaga o registro local; daí em diante só a senha mestra abre o cofre. */
+	async function disableQuickUnlock(): Promise<void> {
+		const ids = verification && await recordIds(verification.email)
+		if (!ids) throw new VaultLockedError()
+		quick = null
+		await deleteRecord(ids.owner, ids.account)
+	}
+
+	/** Registro a oferecer na tela de desbloqueio, ou null (sem suporte do navegador, nunca oferece). */
+	async function quickUnlockFor(email: string, strict = false): Promise<QuickRecord | null> {
+		try {
+			return (await passkeySupported()) ? await findRecord(email, strict) : null
+		} catch {
+			return null
+		}
+	}
+
+	/**
+	 * Abre o cofre com a passkey: segredo do PRF, decifra chave do usuário e refresh token, renova o access token,
+	 * sincroniza e publica. Mesmo padrão de cancelamento e limpeza do login().
+	 */
+	async function unlockWithPasskey(record: QuickRecord): Promise<void> {
+		const gen = generation
+		loginAbort?.abort()
+		const ctrl = new AbortController()
+		loginAbort = ctrl
+		const guard = () => { if (ctrl.signal.aborted || gen !== generation) throw new LoginCancelledError() }
+
+		let secret: Uint8Array | undefined
+		let raw: Uint8Array | undefined
+		let uk: ReturnType<typeof symKeyFromBytes> | undefined
+		let decrypted: Awaited<ReturnType<typeof decryptSync>> | undefined
+		let published = false
+		try {
+			if (record.version !== QUICK_UNLOCK_VERSION) throw new QuickUnlockExpiredError()
+			secret = await evaluatePrf(record.credentialId, record.prfSalt, ctrl.signal)
+			guard()
+			const key = await wrappingKey(secret, record.hkdfSalt)
+			const payload = await openSealed(record, key, record)
+			raw = payload.userKey
+			const email = payload.email
+			// O registro precisa ser deste usuário do Nextcloud e do e-mail que ele cifra.
+			const ids = await recordIds(email)
+			if (!ids || ids.owner !== record.owner || ids.account !== record.account) throw new Error(t('cloudwarden', 'Could not unlock with the passkey.'))
+			uk = symKeyFromBytes(raw)
+			guard()
+
+			let res: Record<string, unknown>
+			try {
+				res = await api.refresh(payload.refreshToken)
+			} catch (err) {
+				if (!isDeadRefreshToken(err)) throw err
+				await deleteRecord(record.owner, record.account) // o material guardado não serve mais
+				throw new QuickUnlockExpiredError()
+			}
+			const token = pick<string>(res, 'access_token')
+			if (typeof token !== 'string' || !token) throw new Error(t('cloudwarden', 'Refresh response without an access token'))
+			const next = pick<string>(res, 'refresh_token')
+			const refresh_ = typeof next === 'string' && next ? next : payload.refreshToken
+			const target = { record, key }
+			// Antes do sync: mesmo que ele falhe, o prazo de 30 dias do token novo não se perde.
+			await storeRefreshToken(target, { userKey: raw.slice(), refreshToken: refresh_, email })
+
+			guard()
+			// O KDF e a chave embrulhada vêm do servidor, atuais: servem para o "pedir a senha mestra de novo" dos itens.
+			const [pre, data] = await Promise.all([api.prelogin(email), api.sync(token)])
+			guard()
+			const profile = pick<Record<string, unknown>>(data, 'profile') ?? {}
+			const wrapped = pick<string>(profile, 'key')
+			if (typeof wrapped !== 'string' || !wrapped) throw new Error(t('cloudwarden', 'Response without a user key'))
+			parseEncString(wrapped)
+			if (normalizeEmail(pick<string>(profile, 'email') ?? '') !== email) throw new Error(t('cloudwarden', 'Could not unlock with the passkey.'))
+			const profileId = pick<string>(profile, 'id')
+			decrypted = await decryptSync(data, uk, undefined, null)
+
+			guard()
+			published = true
+			quick = target
+			publish({
+				verification: { email, pre, wrapped }, userKey: uk, userId: typeof profileId === 'string' ? profileId : '',
+				accessToken: token, refreshToken: refresh_, expiresIn: pick(res, 'expires_in'), decrypted,
+			})
+		} catch (raw_) {
+			const err = ctrl.signal.aborted ? new LoginCancelledError() : raw_
+			if (!(err instanceof LoginCancelledError) && gen === generation) lock()
+			if (!published) {
+				uk?.enc.fill(0); uk?.mac.fill(0)
+				if (decrypted) wipeOrganizations(decrypted.orgs)
+			}
+			throw err
+		} finally {
+			if (loginAbort === ctrl) loginAbort = null
+			secret?.fill(0)
+			raw?.fill(0)
+		}
+	}
+
 	function lock(): void {
 		loginAbort?.abort()
 		loginAbort = null
+		enrollAbort?.abort()
+		enrollAbort = null
+		quick = null
 		verification = null
 		generation++
 		inflight = null
@@ -252,6 +452,7 @@ export const useSession = defineStore('session', () => {
 				accessToken = next
 				refreshToken = typeof rt === 'string' && rt ? rt : refreshToken
 				accessExpiresAt = Date.now() + expiresInMs(pick(r, 'expires_in'))
+				if (quick && userKey && verification) void storeRefreshToken(quick, { userKey: userKeyBytes(userKey), refreshToken, email: verification.email })
 				return accessToken
 			} catch (err) {
 				if (gen === generation) lock() // sem como renovar: bloqueia (só a sessão que iniciou a renovação)
@@ -441,5 +642,5 @@ export const useSession = defineStore('session', () => {
 		await refreshVault() // os itens da pasta passam a ficar sem pasta no servidor
 	}
 
-	return { unlocked, itemCount, login, unlockSso, accountEmail: () => verification?.email ?? '', verifyPassword, lock, freshAccessToken, hasKey: () => userKey !== null, refreshVault, saveCipher, trashCipher, restoreCipher, deleteCipherForever, downloadAttachment, addAttachment, removeAttachment, saveFolder, deleteFolder }
+	return { unlocked, itemCount, login, unlockSso, unlockWithPasskey, quickUnlockFor, prepareQuickUnlock, hasQuickUnlock, disableQuickUnlock, accountEmail: () => verification?.email ?? '', verifyPassword, lock, freshAccessToken, hasKey: () => userKey !== null, refreshVault, saveCipher, trashCipher, restoreCipher, deleteCipherForever, downloadAttachment, addAttachment, removeAttachment, saveFolder, deleteFolder }
 })
