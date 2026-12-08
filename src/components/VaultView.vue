@@ -341,6 +341,8 @@ async function deleteFolder() {
 .vault__nav :deep(.button-vue__text) { text-align: start; }
 .vault__generator { margin-bottom: 8px; }
 .vault__quick { margin-bottom: 8px; }
+/* O rótulo não cabe numa linha na coluna de 220px: quebra em vez de cortar. */
+.vault__nav .vault__quick :deep(.button-vue__text) { white-space: normal; line-height: 1.25; }
 .vault__nav .vault__lock :deep(.button-vue__wrapper), .vault__nav .vault__generator :deep(.button-vue__wrapper) { justify-content: center; }
 .nav--active { background: var(--color-primary-element-light) !important; font-weight: 600; }
 .vault__nav-title { margin: 12px 0 4px; padding-inline: 12px; font-size: 13px; font-weight: 400; color: var(--color-text-maxcontrast); }
@@ -370,6 +372,8 @@ async function deleteFolder() {
 	.vault__nav :deep(.button-vue) { width: auto; flex-shrink: 0; }
 	.vault__nav > * { flex-shrink: 0; }
 	.vault__generator { margin: 0 8px 0 0; }
+	.vault__quick { margin: 0 8px 0 0; }
+	.vault__nav .vault__quick :deep(.button-vue__text) { white-space: nowrap; }
 	.vault__nav-title { margin: 0 0 0 8px; padding: 0; }
 	.vault__list { border-inline-end: 0; }
 	.vault__list--hidden { display: none; }
