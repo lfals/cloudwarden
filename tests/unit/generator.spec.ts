@@ -127,8 +127,14 @@ describe('generateUsername', () => {
 		const domain = `${Array(6).fill('é'.repeat(40)).join('.')}.com` // 249 caracteres, mas 285 em punycode
 		expect(() => gen({ kind: 'catchall', domain })).toThrow(/too long/)
 	})
-	it('recusa o e-mail-base cuja parte local passa de 64, mesmo com etiqueta', () => {
+	it('recusa rótulo que a normalização esvazia e mede o limite também antes do punycode', () => {
+		expect(() => gen({ kind: 'catchall', domain: '\u3164.exemplo.com' })).toThrow(/valid domain/)
+		const decomposed = `${Array(5).fill('e\u0301'.repeat(30)).join('.')}.com` // 308 unidades; em punycode cabe
+		expect(() => gen({ kind: 'catchall', domain: decomposed })).toThrow(/too long/)
+	})
+	it('recusa o e-mail-base cuja parte local passa de 64 ou o total passa de 254', () => {
 		expect(() => gen({ baseEmail: `ana+${'x'.repeat(61)}@exemplo.com` })).toThrow(/valid base email/)
+		expect(() => gen({ baseEmail: `ana+${'x'.repeat(50)}@${Array(4).fill('d'.repeat(55)).join('.')}.com` })).toThrow(/valid base email/)
 	})
 	it('o usuário aleatório não traz hífen além do separador', () => {
 		let i = 0

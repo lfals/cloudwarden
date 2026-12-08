@@ -94,4 +94,20 @@ describe('área de transferência', () => {
 		await copying
 		expect(content).toBe('')
 	})
+
+	it('uma cópia antiga que termina depois do bloqueio não cancela a limpeza da mais nova', async () => {
+		let release!: () => void
+		const gate = new Promise<void>((resolve) => { release = resolve })
+		vi.stubGlobal('navigator', {
+			clipboard: { writeText: async (t: string) => { if (t === 'antigo') await gate; else content = t }, readText: async () => content },
+			permissions: { query: async () => ({ state: 'granted' }) },
+		})
+		const old = copySecret('antigo')
+		await clearClipboardNow()
+		await copySecret('novo')
+		release()
+		await old
+		await vi.advanceTimersByTimeAsync(30_000)
+		expect(content).toBe('')
+	})
 })

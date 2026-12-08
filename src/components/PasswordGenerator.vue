@@ -58,7 +58,7 @@
 		<NcNoteCard v-if="error" type="error" show-alert>{{ error }}</NcNoteCard>
 		<p v-else-if="missing" class="gen__bits">{{ missing }}</p>
 		<template v-else>
-			<output class="gen__preview" aria-live="off" @copy.prevent="copy">{{ preview }}</output>
+			<output class="gen__preview" aria-live="off" @copy.prevent.stop="copy">{{ preview }}</output>
 			<p v-if="mode !== 'username'" class="gen__bits">{{ t('cloudwarden', 'Approximate strength: {bits} bits', { bits }) }}</p>
 		</template>
 
@@ -71,7 +71,7 @@
 			<NcButton variant="primary" :disabled="!preview" @click="$emit('use', preview, target)">{{ useLabel ?? (target === 'username' ? t('cloudwarden', 'Use as username') : t('cloudwarden', 'Use as password')) }}</NcButton>
 		</div>
 		<!-- O sucesso já aparece no botão; a falha precisa ficar visível. -->
-		<span :class="copied ? 'gen__sr' : 'gen__bits'" role="status">{{ status }}</span>
+		<span :class="copied || !status ? 'gen__sr' : 'gen__bits'" role="status">{{ status }}</span>
 	</section>
 </template>
 
