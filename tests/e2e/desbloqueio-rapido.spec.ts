@@ -54,6 +54,15 @@ const dismissAll = () => {
 }
 const prompts = (page: Page) => page.evaluate(() => (window as unknown as { prompts: number }).prompts)
 
+/** A preferência da tentativa automática como está gravada no IndexedDB. */
+const savedAuto = (page: Page) => page.evaluate(() => new Promise<boolean>((resolve) => {
+	const req = indexedDB.open('cloudwarden', 1)
+	req.onsuccess = () => {
+		const all = req.result.transaction('quickUnlock').objectStore('quickUnlock').getAll()
+		all.onsuccess = () => { resolve(all.result[0]?.auto === true); req.result.close() }
+	}
+}))
+
 async function enable(page: Page) {
 	await (await settings(page)).getByRole('button', { name: 'Ativar desbloqueio rápido', exact: true }).click()
 	const dialog = page.getByRole('dialog')
@@ -218,7 +227,8 @@ test.describe('desbloqueio rápido', () => {
 		await page.keyboard.press('Space')
 		await expect(auto).toBeChecked()
 		await expect(auto).toBeFocused()
-		// Gravação que falha: o checkbox volta ao que está salvo.
+		// Gravação que falha: o checkbox volta ao que está salvo. (Antes, espera a gravação que deu certo terminar.)
+		await expect.poll(() => savedAuto(page)).toBe(true)
 		await page.evaluate(() => {
 			const put = IDBObjectStore.prototype.put
 			IDBObjectStore.prototype.put = function() {
@@ -226,6 +236,19 @@ test.describe('desbloqueio rápido', () => {
 				throw new DOMException('quota', 'QuotaExceededError')
 			}
 		})
+		await page.keyboard.press('Space')
+		await expect(panel.getByRole('alert')).toBeVisible()
+		await expect(auto).toBeChecked()
+		// Duas falhas seguidas (clique duplo): continua mostrando o que está salvo.
+		await page.evaluate(() => {
+			const put = IDBObjectStore.prototype.put
+			let left = 2
+			IDBObjectStore.prototype.put = function() {
+				if (--left === 0) IDBObjectStore.prototype.put = put
+				throw new DOMException('quota', 'QuotaExceededError')
+			}
+		})
+		await page.keyboard.press('Space')
 		await page.keyboard.press('Space')
 		await expect(panel.getByRole('alert')).toBeVisible()
 		await expect(auto).toBeChecked()

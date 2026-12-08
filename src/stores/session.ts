@@ -5,7 +5,7 @@ import { ref } from 'vue'
 import { t } from '@nextcloud/l10n'
 import { masterKey, masterPasswordHash, normalizeEmail, stretchMasterKey, type KdfParams } from '../crypto/kdf'
 import { parseEncString } from '../crypto/encString'
-import { decrypt, symKeyFromBytes, type SymKey } from '../crypto/symmetric'
+import { decrypt, InvalidMacError, symKeyFromBytes, type SymKey } from '../crypto/symmetric'
 import { pick } from '../api/endpoints'
 import * as api from '../api/proxyTransport'
 import { LoginCancelledError, QuickUnlockDisabledError, StaleItemError, TwoFactorRequiredError, VaultLockedError } from '../api/errors'
@@ -405,7 +405,13 @@ export const useSession = defineStore('session', () => {
 			// Só um MAC recusado prova isso: uma chave privada ilegível ou de outro formato não apaga o registro.
 			let sealedPrivate: ReturnType<typeof parseEncString> | undefined
 			try { if (typeof priv === 'string' && priv) sealedPrivate = parseEncString(priv) } catch { /* sem o que conferir */ }
-			if (sealedPrivate?.type === 2) (await decrypt(sealedPrivate, uk).catch(invalidate)).fill(0)
+			if (sealedPrivate?.type === 2) {
+				try {
+					(await decrypt(sealedPrivate, uk)).fill(0)
+				} catch (err) {
+					if (err instanceof InvalidMacError) await invalidate()
+				}
+			}
 			if (normalizeEmail(pick<string>(profile, 'email') ?? '') !== email) throw failed()
 			const profileId = pick<string>(profile, 'id')
 			decrypted = await decryptSync(data, uk, undefined, null)
