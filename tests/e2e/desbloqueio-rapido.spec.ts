@@ -3,7 +3,7 @@
 // Desbloqueio rápido (issue 25) com o autenticador virtual do Chromium (CDP), que implementa o PRF de verdade.
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { ACCOUNTS, itemButton, password, unlock } from './helpers'
+import { ACCOUNTS, chooseOption, itemButton, lockVault, password, unlock, unlockedUi } from './helpers'
 
 async function virtualAuthenticator(page: Page) {
 	const cdp = await page.context().newCDPSession(page)
@@ -25,12 +25,12 @@ const records = (page: Page) => page.evaluate(() => new Promise<number>((resolve
 }))
 
 async function enable(page: Page) {
-	await button(page, 'Ativar desbloqueio rápido').click()
+	await chooseOption(page, 'Ativar desbloqueio rápido')
 	const dialog = page.getByRole('dialog')
 	await dialog.getByLabel('Senha mestra').fill(password())
 	await dialog.getByRole('button', { name: 'Continuar', exact: true }).click()
 	await dialog.getByRole('button', { name: 'Criar passkey', exact: true }).click()
-	await expect(button(page, 'Desativar desbloqueio rápido')).toBeVisible()
+	await expect(page.getByText('Desbloqueio rápido ativado neste dispositivo.')).toBeVisible()
 }
 
 test.describe('desbloqueio rápido', () => {
@@ -41,7 +41,7 @@ test.describe('desbloqueio rápido', () => {
 		const count = await page.locator('button.item').count()
 
 		// Senha errada: nem credencial nem registro.
-		await button(page, 'Ativar desbloqueio rápido').click()
+		await chooseOption(page, 'Ativar desbloqueio rápido')
 		const dialog = page.getByRole('dialog')
 		await dialog.getByLabel('Senha mestra').fill('senha-errada')
 		await dialog.getByRole('button', { name: 'Continuar', exact: true }).click()
@@ -56,23 +56,23 @@ test.describe('desbloqueio rápido', () => {
 		expect(await authenticator.credentials()).toHaveLength(1)
 		expect(await records(page)).toBe(1)
 
-		await button(page, 'Bloquear').click()
+		await lockVault(page)
 		const quick = button(page, 'Desbloquear com passkey')
 		await expect(quick).toBeVisible()
 		expect((await new AxeBuilder({ page }).include('#cloudwarden').include('.cloudwarden').analyze()).violations).toEqual([])
 		await quick.click()
-		await expect(button(page, 'Bloquear')).toBeVisible({ timeout: 60_000 })
+		await expect(unlockedUi(page)).toBeVisible({ timeout: 60_000 })
 		await expect(page.locator('button.item')).toHaveCount(count)
 		await expect(itemButton(page, 'GitHub (teste)')).toBeVisible()
 
 		// Página recarregada (outra sessão do navegador): o registro persiste.
 		await page.reload()
 		await button(page, 'Desbloquear com passkey').click()
-		await expect(button(page, 'Bloquear')).toBeVisible({ timeout: 60_000 })
+		await expect(unlockedUi(page)).toBeVisible({ timeout: 60_000 })
 
 		// Pedido cancelado no autenticador: continua bloqueado e o registro fica. (Simulado: o autenticador virtual do
 		// Chromium fica bloqueado depois de uma verificação recusada.)
-		await button(page, 'Bloquear').click()
+		await lockVault(page)
 		await page.evaluate(() => {
 			const get = navigator.credentials.get.bind(navigator.credentials)
 			navigator.credentials.get = () => {
@@ -82,15 +82,16 @@ test.describe('desbloqueio rápido', () => {
 		})
 		await button(page, 'Desbloquear com passkey').click()
 		await expect(page.getByText('O pedido da passkey foi cancelado ou expirou.')).toBeVisible()
-		await expect(button(page, 'Bloquear')).toBeHidden()
+		await expect(unlockedUi(page)).toBeHidden()
 		expect(await records(page)).toBe(1)
 		await button(page, 'Desbloquear com passkey').click()
-		await expect(button(page, 'Bloquear')).toBeVisible({ timeout: 60_000 })
+		await expect(unlockedUi(page)).toBeVisible({ timeout: 60_000 })
 
-		await button(page, 'Desativar desbloqueio rápido').click()
-		await expect(button(page, 'Ativar desbloqueio rápido')).toBeVisible()
+		await chooseOption(page, 'Desativar desbloqueio rápido')
+		await expect(page.getByText('Desbloqueio rápido desativado neste dispositivo.')).toBeVisible()
+		await expect(unlockedUi(page)).toBeFocused()
 		expect(await records(page)).toBe(0)
-		await button(page, 'Bloquear').click()
+		await lockVault(page)
 		await expect(page.getByLabel('Senha mestra')).toBeVisible()
 		await expect(button(page, 'Desbloquear com passkey')).toBeHidden()
 	})
@@ -100,7 +101,8 @@ test.describe('desbloqueio rápido', () => {
 			(window.PublicKeyCredential as unknown as { getClientCapabilities: () => Promise<object> }).getClientCapabilities = async () => ({ 'extension:prf': false })
 		})
 		await unlock(page, ACCOUNTS.pbkdf2.email)
-		await expect(button(page, 'Gerador')).toBeVisible()
-		await expect(button(page, 'Ativar desbloqueio rápido')).toHaveCount(0)
+		await unlockedUi(page).click()
+		await expect(page.getByRole('menuitem', { name: 'Gerador', exact: true })).toBeVisible()
+		await expect(page.getByRole('menuitem', { name: 'Ativar desbloqueio rápido' })).toHaveCount(0)
 	})
 })

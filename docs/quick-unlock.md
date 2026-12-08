@@ -5,7 +5,7 @@ Reopens a locked vault with Touch ID, Windows Hello or a security key instead of
 
 ## When the option appears
 
-All of these are required; otherwise "Enable quick unlock" is not shown:
+All of these are required; otherwise "Enable quick unlock" is not shown in the **Options** menu:
 
 - a secure context (HTTPS, or `localhost`), with Nextcloud reached by host name (WebAuthn does not accept an IP address);
 - a browser whose `PublicKeyCredential.getClientCapabilities()` reports `extension:prf`;
@@ -15,7 +15,7 @@ The browser can support PRF while a particular authenticator does not: in that c
 
 ## Using it
 
-1. Unlock with the master password, choose **Enable quick unlock**, confirm the master password and create the passkey. The device may ask twice.
+1. Unlock with the master password, open **Options** (bottom of the sidebar), choose **Enable quick unlock**, confirm the master password and create the passkey. The device may ask twice.
 2. After locking, choose **Unlock with passkey**.
 3. **Disable quick unlock** deletes the record in this browser.
 
@@ -30,7 +30,7 @@ hand, on a Nextcloud served over HTTPS or on `localhost`.
 
 | # | Step | Expected |
 |---|---|---|
-| 1 | Unlock with the master password | "Enable quick unlock" is in the vault menu |
+| 1 | Unlock with the master password | "Enable quick unlock" is in the Options menu |
 | 2 | Enable with a wrong master password | Error; no passkey prompt |
 | 3 | Enable with the right master password and create the passkey | The system prompt asks for biometrics or PIN; the menu now says "Disable quick unlock" |
 | 4 | Lock, then "Unlock with passkey" | All items, folders and collections are back, without the master password |

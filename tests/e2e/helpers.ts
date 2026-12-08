@@ -50,6 +50,16 @@ export function totpCodes(secret: string): string[] {
 	return [now - 30_000, now, now + 30_000].map((t) => totp.generate({ timestamp: t }))
 }
 
+/** Menu "Opções" no rodapé da barra lateral: só existe com o cofre desbloqueado. */
+export const unlockedUi = (page: Page) => page.getByRole('button', { name: 'Opções', exact: true })
+
+export async function chooseOption(page: Page, name: string): Promise<void> {
+	await unlockedUi(page).click()
+	await page.getByRole('menuitem', { name, exact: true }).click()
+}
+
+export const lockVault = (page: Page) => chooseOption(page, 'Bloquear')
+
 /** Abre o app (a sessão do Nextcloud vem do storageState do global setup). */
 export async function openApp(page: Page): Promise<void> {
 	await page.goto('/index.php/apps/cloudwarden/')
@@ -66,7 +76,7 @@ export async function fillCredentials(page: Page, email: string): Promise<void> 
 export async function unlock(page: Page, email: string): Promise<void> {
 	await openApp(page)
 	await fillCredentials(page, email)
-	await expect(page.getByRole('button', { name: 'Bloquear', exact: true })).toBeVisible({ timeout: 60_000 })
+	await expect(unlockedUi(page)).toBeVisible({ timeout: 60_000 })
 }
 
 export const itemButton = (page: Page, name: string) => page.locator('button.item', { hasText: name })

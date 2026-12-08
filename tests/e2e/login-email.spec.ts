@@ -3,7 +3,7 @@
 // Issue 28: o e-mail do login vem do Nextcloud. O admin de teste tem e-mail (scripts/e2e-setup.sh); os outros casos
 // de origem (UID em formato de e-mail, nenhum) são cobertos no PHPUnit, e aqui trocamos só o initial state da página.
 import { expect, test, type Page } from '@playwright/test'
-import { ACCOUNTS, fillCredentials, openApp, password } from './helpers'
+import { ACCOUNTS, fillCredentials, openApp, password, unlockedUi } from './helpers'
 
 const APP = '/index.php/apps/cloudwarden/'
 const ADMIN_EMAIL = 'admin@exemplo.com'
@@ -41,13 +41,13 @@ test.describe('e-mail do login pré-preenchido', () => {
 		await openApp(page)
 		await expect(page.getByLabel('E-mail', { exact: true })).toHaveValue(ADMIN_EMAIL)
 		await fillCredentials(page, ACCOUNTS.pbkdf2.email) // fill() troca o valor pré-preenchido
-		await expect(page.getByRole('button', { name: 'Bloquear', exact: true })).toBeVisible({ timeout: 60_000 })
+		await expect(unlockedUi(page)).toBeVisible({ timeout: 60_000 })
 	})
 
 	test('o e-mail pré-preenchido é normalizado como o digitado (espaços e maiúsculas)', async ({ page }) => {
 		await openWithEmail(page, `  ${ACCOUNTS.pbkdf2.email.toUpperCase()} `)
 		await page.getByLabel('Senha mestra').fill(password())
 		await page.getByRole('button', { name: 'Desbloquear', exact: true }).click()
-		await expect(page.getByRole('button', { name: 'Bloquear', exact: true })).toBeVisible({ timeout: 60_000 })
+		await expect(unlockedUi(page)).toBeVisible({ timeout: 60_000 })
 	})
 })
