@@ -56,15 +56,15 @@ test.describe('gerador no formulário de item', () => {
 
 		// Alternar de modo não perde as opções dos outros.
 		await gen.getByRole('button', { name: 'Senha', exact: true }).click()
-		await gen.getByLabel('Tamanho').fill('32')
-		await gen.getByRole('button', { name: 'Usuário/E-mail' }).click()
+		await gen.getByLabel('Comprimento').fill('32')
+		await gen.getByRole('button', { name: 'Nome de usuário' }).click()
 		await expect(gen.getByLabel('Separador')).toHaveValue('.')
 		await gen.getByLabel('Formato').selectOption('catchall')
 		await expect(gen.getByLabel('Domínio')).toHaveValue('meudominio.com')
 		await gen.getByRole('button', { name: 'Senha', exact: true }).click()
-		await expect(gen.getByLabel('Tamanho')).toHaveValue('32')
+		await expect(gen.getByLabel('Comprimento')).toHaveValue('32')
 
-		await gen.getByRole('button', { name: 'Usuário/E-mail' }).click()
+		await gen.getByRole('button', { name: 'Nome de usuário' }).click()
 		const value = await output.innerText()
 		await gen.getByRole('button', { name: 'Copiar', exact: true }).click()
 		await expect(gen.locator('span[role=status]')).toHaveText('Copiado')
@@ -126,7 +126,7 @@ test.describe('gerador avulso', () => {
 
 		// Esc com o foco num campo de texto também fecha.
 		await open(page)
-		await dialog(page).getByRole('button', { name: 'Frase' }).click()
+		await dialog(page).getByRole('button', { name: 'Frase secreta' }).click()
 		await dialog(page).getByLabel('Separador').press('Escape')
 		await closed(page)
 
@@ -149,10 +149,10 @@ test.describe('gerador avulso', () => {
 		const output = dialog(page).locator('output')
 		await expect(output).toHaveText(/^.{20}$/)
 		expect((await axe(page).analyze()).violations, 'diálogo: senha').toEqual([])
-		await dialog(page).getByRole('button', { name: 'Frase' }).click()
+		await dialog(page).getByRole('button', { name: 'Frase secreta' }).click()
 		await expect(output).toHaveText(/^[a-z-]+$/)
 		expect((await axe(page).analyze()).violations, 'diálogo: frase').toEqual([])
-		await dialog(page).getByRole('button', { name: 'Usuário/E-mail' }).click()
+		await dialog(page).getByRole('button', { name: 'Nome de usuário' }).click()
 		await expect(output).toContainText('@exemplo.com')
 		expect((await axe(page).analyze()).violations, 'diálogo: usuário').toEqual([])
 
@@ -198,7 +198,7 @@ test.describe('gerador avulso', () => {
 
 		// Com um item novo já aberto, o formulário é recriado com o valor no outro campo.
 		await open(page)
-		await dialog(page).getByRole('button', { name: 'Usuário/E-mail' }).click()
+		await dialog(page).getByRole('button', { name: 'Nome de usuário' }).click()
 		const email = await dialog(page).locator('output').innerText()
 		await create().click()
 		await expect(heading).toBeFocused()
@@ -233,7 +233,7 @@ test.describe('gerador avulso', () => {
 		await page.setViewportSize({ width: 320, height: 640 })
 		await unlock(page, ACCOUNTS.pbkdf2.email)
 		await open(page)
-		for (const mode of ['Senha', 'Frase', 'Usuário/E-mail']) {
+		for (const mode of ['Senha', 'Frase secreta', 'Nome de usuário']) {
 			await dialog(page).getByRole('button', { name: mode, exact: true }).click()
 			const overflow = await dialog(page).evaluate((el) => [el, ...el.querySelectorAll('*')].filter((e) => e.getBoundingClientRect().width > 1 && (e.getBoundingClientRect().right > window.innerWidth + 1 || e.getBoundingClientRect().left < -1)).map((e) => e.className))
 			expect(overflow, mode).toEqual([])

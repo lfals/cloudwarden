@@ -13,12 +13,12 @@
 				<NcTextField ref="usernameField" v-model="d.login.username" :label="t('cloudwarden', 'Username')" autocomplete="off" spellcheck="false" :disabled="busy" />
 				<NcButton variant="secondary" :aria-label="t('cloudwarden', 'Generate username')" :aria-expanded="gen === 'username'" :disabled="busy" @click="toggleGen('username')">{{ t('cloudwarden', 'Generate') }}</NcButton>
 			</div>
-			<PasswordGenerator v-if="gen === 'username' && !busy" initial-mode="username" @use="useGenerated" />
+			<PasswordGenerator v-if="gen === 'username' && !busy" class="gen--boxed" initial-mode="username" @use="useGenerated" />
 			<div class="form__pw">
 				<NcPasswordField ref="passwordField" v-model="d.login.password" :label="t('cloudwarden', 'Password')" autocomplete="new-password" :disabled="busy" />
 				<NcButton variant="secondary" :aria-label="t('cloudwarden', 'Generate password')" :aria-expanded="gen === 'password'" :disabled="busy" @click="toggleGen('password')">{{ t('cloudwarden', 'Generate') }}</NcButton>
 			</div>
-			<PasswordGenerator v-if="gen === 'password' && !busy" @use="useGenerated" />
+			<PasswordGenerator v-if="gen === 'password' && !busy" class="gen--boxed" @use="useGenerated" />
 			<NcPasswordField v-model="d.login.totp" :label="t('cloudwarden', 'Authenticator key (TOTP)')" autocomplete="off" spellcheck="false" :disabled="busy" :error="totpInvalid" :helper-text="totpInvalid ? t('cloudwarden', 'Invalid key. Use the base32 secret or an otpauth:// URI.') : ''" />
 			<fieldset class="form__group">
 				<legend>{{ t('cloudwarden', 'Addresses (URLs)') }}</legend>
