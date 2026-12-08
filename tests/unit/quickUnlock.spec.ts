@@ -27,7 +27,7 @@ vi.mock('@nextcloud/auth', () => ({ getCurrentUser: () => (nc.uid ? { uid: nc.ui
 
 import { LoginCancelledError, QuickUnlockDisabledError, VaultLockedError } from '../../src/api/errors'
 import { passkeySupported, PrfUnsupportedError } from '../../src/api/passkey'
-import { findRecord, type QuickRecord } from '../../src/api/quickUnlockStore'
+import { deleteRecord, findRecord, putRecord, type QuickRecord } from '../../src/api/quickUnlockStore'
 import { useSession } from '../../src/stores/session'
 import { useVault } from '../../src/stores/vault'
 
@@ -289,7 +289,8 @@ describe('desbloquear', () => {
 	it('registro adulterado: o AES-GCM recusa antes de falar com o servidor', async () => {
 		const { session, record } = await lockedWithRecord()
 		const data = record.data.slice(); data[0] ^= 1
-		await expect(session.unlockWithPasskey({ ...record, data })).rejects.toBeInstanceOf(QuickUnlockDisabledError)
+		await putRecord({ ...record, data })
+		await expect(session.unlockWithPasskey(record)).rejects.toBeInstanceOf(QuickUnlockDisabledError)
 		expect(api.refresh).not.toHaveBeenCalled()
 		untouched(session)
 		await dropped(session)
@@ -307,7 +308,8 @@ describe('desbloquear', () => {
 	])('formato desconhecido (%s): apaga o registro sem abrir o autenticador', async (_label, change) => {
 		const { session, record } = await lockedWithRecord()
 		authenticator.get.mockClear()
-		await expect(session.unlockWithPasskey({ ...record, ...change } as QuickRecord)).rejects.toBeInstanceOf(QuickUnlockDisabledError)
+		await putRecord({ ...record, ...change } as QuickRecord)
+		await expect(session.unlockWithPasskey(record)).rejects.toBeInstanceOf(QuickUnlockDisabledError)
 		expect(authenticator.get).not.toHaveBeenCalled()
 		await dropped(session)
 	})
@@ -335,6 +337,40 @@ describe('desbloquear', () => {
 		await expect(session.freshAccessToken()).rejects.toThrow('400')
 		untouched(session)
 		await dropped(session)
+	})
+	it('desativado em outra aba: a cópia desta tela não abre o cofre nem o autenticador', async () => {
+		const { session, record } = await lockedWithRecord()
+		await deleteRecord(record.owner, record.account)
+		authenticator.get.mockClear()
+		await expect(session.unlockWithPasskey(record)).rejects.toBeInstanceOf(QuickUnlockDisabledError)
+		expect(authenticator.get).not.toHaveBeenCalled()
+		expect(api.refresh).not.toHaveBeenCalled()
+		untouched(session)
+	})
+	it('desativado enquanto o desbloqueio corre: nada publicado', async () => {
+		const { session, record } = await lockedWithRecord()
+		api.sync.mockImplementationOnce(async () => { await deleteRecord(record.owner, record.account); return syncData() })
+		await expect(session.unlockWithPasskey(record)).rejects.toBeInstanceOf(QuickUnlockDisabledError)
+		untouched(session)
+		expect(await session.quickUnlockFor(EMAIL)).toBeNull()
+	})
+	it('usa o registro gravado agora, não a cópia lida quando a tela abriu', async () => {
+		const { session, record } = await lockedWithRecord()
+		await session.unlockWithPasskey(record) // "outra aba" renova o token
+		session.lock()
+		await session.unlockWithPasskey(record)
+		expect(api.refresh).toHaveBeenLastCalledWith('refresh-1')
+	})
+	it('recusa atrasada não apaga um registro regravado nesse meio tempo', async () => {
+		const { session, record } = await lockedWithRecord()
+		const newer = { ...record, iv: new Uint8Array(12).fill(7) }
+		api.refresh.mockImplementationOnce(async () => {
+			await putRecord(newer)
+			throw Object.assign(new Error('400'), { response: { status: 400, data: { error: 'invalid_grant' } } })
+		})
+		await expect(session.unlockWithPasskey(record)).rejects.not.toBeInstanceOf(QuickUnlockDisabledError)
+		expect(session.quickDisabled).toBe(false)
+		expect((await findRecord(EMAIL))?.iv).toEqual(newer.iv)
 	})
 	it('sem rede no meio da sessão: bloqueia e mantém o registro', async () => {
 		api.token.mockResolvedValue({ Key: wrapped, access_token: 'access-0', refresh_token: 'refresh-0', expires_in: 1 })
@@ -381,6 +417,13 @@ describe('configurações', () => {
 		// A sessão aberta guarda o registro antigo: desligar depois não pode ser desfeito por ele.
 		await session.setQuickUnlockAuto(false)
 		expect((await session.quickUnlockInfo())?.auto).toBe(false)
+	})
+	it('sem registro (desativado em outra aba) a preferência não é gravada', async () => {
+		const session = await enabled()
+		expect(await session.setQuickUnlockAuto(true)).toBe(true)
+		await session.disableQuickUnlock()
+		expect(await session.setQuickUnlockAuto(true)).toBe(false)
+		expect(await session.quickUnlockInfo()).toBeNull()
 	})
 	it('cofre bloqueado não muda a preferência', async () => {
 		await expect(useSession().setQuickUnlockAuto(true)).rejects.toBeInstanceOf(VaultLockedError)

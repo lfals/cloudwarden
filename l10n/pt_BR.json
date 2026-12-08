@@ -325,7 +325,6 @@
 		"Could not enable quick unlock. Please try again.": "Não foi possível ativar o desbloqueio rápido. Tente novamente.",
 		"Quick unlock disabled; use your master password.": "Desbloqueio rápido desativado; use sua senha mestra.",
 		"Unlock with Touch ID or passkey": "Desbloquear com Touch ID ou passkey",
-		"Passkey not used. Try again or use your master password. If the passkey was removed from your device, disable quick unlock in the settings.": "A passkey não foi usada. Tente de novo ou use a senha mestra. Se a passkey foi removida do seu dispositivo, desative o desbloqueio rápido nas configurações.",
 		"Settings": "Configurações",
 		"Vault settings": "Configurações do cofre",
 		"Quick unlock": "Desbloqueio rápido",
@@ -335,6 +334,7 @@
 		"Try quick unlock automatically when the app opens": "Tentar o desbloqueio rápido automaticamente ao abrir o aplicativo",
 		"Disable quick unlock? The record in this browser will be erased and only the master password will open the vault.": "Desativar o desbloqueio rápido? O registro neste navegador será apagado e só a senha mestra abrirá o cofre.",
 		"Disable": "Desativar",
+		"Passkey not used. Try again or use your master password. If the passkey was removed from your device, sign in with the master password and disable quick unlock in the settings.": "A passkey não foi usada. Tente de novo ou use a senha mestra. Se a passkey foi removida do seu dispositivo, entre com a senha mestra e desative o desbloqueio rápido nas configurações.",
 		"_Expires in %n second_::_Expires in %n seconds_": [
 			"Expira em %n segundo",
 			"Expira em %n segundos"

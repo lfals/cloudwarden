@@ -16,7 +16,7 @@ import { decryptCipher, decryptCollection, decryptFolderName, encryptCipherUpdat
 import { clearClipboardNow } from '../clipboard'
 import { open as openSealed, QUICK_UNLOCK_VERSION, randomBytes, seal, wrappingKey, type QuickPayload } from '../crypto/quickUnlock'
 import { createPasskey, evaluatePrf, passkeySupported } from '../api/passkey'
-import { deleteRecord, findRecord, putRecord, recordIds, replaceRecord, setRecordAuto, type QuickRecord } from '../api/quickUnlockStore'
+import { deleteRecord, deleteSameRecord, findRecord, putRecord, readRecord, recordIds, replaceRecord, setRecordAuto, type QuickRecord } from '../api/quickUnlockStore'
 import { useVault } from './vault'
 
 /** Segundo fator informado pelo usuário: 0 = app autenticador, 1 = e-mail. `remember`: lembrar este dispositivo. */
@@ -238,7 +238,9 @@ export const useSession = defineStore('session', () => {
 	/** Guarda o refresh token renovado. Falhar aqui não derruba a sessão: o anterior continua valendo no Vaultwarden. */
 	async function storeRefreshToken(target: NonNullable<typeof quick>, payload: QuickPayload): Promise<void> {
 		try {
-			await replaceRecord(await sealRecord(target.record, target.key, payload))
+			const next = await sealRecord(target.record, target.key, payload)
+			await replaceRecord(next)
+			target.record = next // é com esta gravação que uma recusa posterior se compara
 		} catch { /* armazenamento indisponível */ } finally {
 			payload.userKey.fill(0)
 		}
@@ -296,16 +298,18 @@ export const useSession = defineStore('session', () => {
 		return record && { createdAt: record.createdAt, auto: record.auto === true }
 	}
 
-	async function setQuickUnlockAuto(auto: boolean): Promise<void> {
+	/** false: não há mais registro para guardar a preferência. */
+	async function setQuickUnlockAuto(auto: boolean): Promise<boolean> {
 		const ids = verification && await recordIds(verification.email)
 		if (!ids) throw new VaultLockedError()
-		await setRecordAuto(ids.owner, ids.account, auto)
+		return setRecordAuto(ids.owner, ids.account, auto)
 	}
 
-	/** Apaga um registro que não serve mais e liga o aviso da tela de bloqueio. */
-	async function dropRecord(record: QuickRecord): Promise<void> {
-		await deleteRecord(record.owner, record.account)
-		quickDisabled.value = true
+	/** Apaga um registro que não serve mais e liga o aviso da tela de bloqueio. false: o gravado já é outro. */
+	async function dropRecord(record: QuickRecord): Promise<boolean> {
+		const dropped = await deleteSameRecord(record)
+		if (dropped) quickDisabled.value = true
+		return dropped
 	}
 
 	/** Apaga o registro local; daí em diante só a senha mestra abre o cofre. */
@@ -331,7 +335,7 @@ export const useSession = defineStore('session', () => {
 	 * não serve mais (refresh token recusado, formato desconhecido ou chave que não confere). Cancelar o pedido no
 	 * autenticador, rede e limite de tentativas o mantêm; uma credencial removida é indistinguível de um cancelamento.
 	 */
-	async function unlockWithPasskey(record: QuickRecord): Promise<void> {
+	async function unlockWithPasskey(offered: QuickRecord): Promise<void> {
 		const gen = generation
 		loginAbort?.abort()
 		const ctrl = new AbortController()
@@ -343,11 +347,21 @@ export const useSession = defineStore('session', () => {
 		let uk: ReturnType<typeof symKeyFromBytes> | undefined
 		let decrypted: Awaited<ReturnType<typeof decryptSync>> | undefined
 		let published = false
+		let record = offered
+		const failed = () => new Error(t('cloudwarden', 'Could not unlock with the passkey.'))
 		const invalidate = async (): Promise<never> => {
-			await dropRecord(record)
+			throw (await dropRecord(record)) ? new QuickUnlockDisabledError() : failed()
+		}
+		/** O registro gravado agora; desativado em outra aba, a cópia desta tela não abre mais o cofre. */
+		const stored = async (): Promise<QuickRecord> => {
+			const current = await readRecord(offered.owner, offered.account)
+			if (current) return current
+			quickDisabled.value = true
 			throw new QuickUnlockDisabledError()
 		}
 		try {
+			record = await stored()
+			guard()
 			const bytes = [record.credentialId, record.prfSalt, record.hkdfSalt, record.iv, record.data]
 			if (record.version !== QUICK_UNLOCK_VERSION || !bytes.every((b) => ArrayBuffer.isView(b) && b.byteLength > 0)) await invalidate()
 			secret = await evaluatePrf(record.credentialId, record.prfSalt, ctrl.signal)
@@ -358,7 +372,7 @@ export const useSession = defineStore('session', () => {
 			const email = payload.email
 			// O registro precisa ser deste usuário do Nextcloud e do e-mail que ele cifra.
 			const ids = await recordIds(email)
-			if (!ids || ids.owner !== record.owner || ids.account !== record.account) throw new Error(t('cloudwarden', 'Could not unlock with the passkey.'))
+			if (!ids || ids.owner !== record.owner || ids.account !== record.account) throw failed()
 			uk = symKeyFromBytes(raw)
 			guard()
 
@@ -376,6 +390,7 @@ export const useSession = defineStore('session', () => {
 			const target = { record, key }
 			// Antes do sync: mesmo que ele falhe, o prazo de 30 dias do token novo não se perde.
 			await storeRefreshToken(target, { userKey: raw.slice(), refreshToken: refresh_, email })
+			record = target.record
 
 			guard()
 			// O KDF e a chave embrulhada vêm do servidor, atuais: servem para o "pedir a senha mestra de novo" dos itens.
@@ -386,15 +401,16 @@ export const useSession = defineStore('session', () => {
 			if (typeof wrapped !== 'string' || !wrapped) throw new Error(t('cloudwarden', 'Response without a user key'))
 			// A chave guardada precisa abrir a chave privada da conta: se não abre, a chave do usuário mudou.
 			const priv = pick<string>(profile, 'privateKey')
+			parseEncString(wrapped)
 			try {
-				parseEncString(wrapped)
 				if (typeof priv === 'string' && priv) (await decrypt(parseEncString(priv), uk)).fill(0)
 			} catch {
 				await invalidate()
 			}
-			if (normalizeEmail(pick<string>(profile, 'email') ?? '') !== email) throw new Error(t('cloudwarden', 'Could not unlock with the passkey.'))
+			if (normalizeEmail(pick<string>(profile, 'email') ?? '') !== email) throw failed()
 			const profileId = pick<string>(profile, 'id')
 			decrypted = await decryptSync(data, uk, undefined, null)
+			await stored() // desativado enquanto o pedido estava aberto
 
 			guard()
 			published = true
