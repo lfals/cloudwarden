@@ -5,7 +5,7 @@ Reopens a locked vault with Touch ID, Windows Hello or a security key instead of
 
 ## When the option appears
 
-All of these are required; otherwise "Enable quick unlock" is not shown in the **Options** menu:
+All of these are required; otherwise **Options → Settings** says quick unlock is not available:
 
 - a secure context (HTTPS, or `localhost`), with Nextcloud reached by host name (WebAuthn does not accept an IP address);
 - a browser whose `PublicKeyCredential.getClientCapabilities()` reports `extension:prf`;
@@ -15,13 +15,32 @@ The browser can support PRF while a particular authenticator does not: in that c
 
 ## Using it
 
-1. Unlock with the master password, open **Options** (bottom of the sidebar), choose **Enable quick unlock**, confirm the master password and create the passkey. The device may ask twice.
-2. After locking, choose **Unlock with passkey**.
-3. **Disable quick unlock** deletes the record in this browser.
+1. Unlock with the master password, open **Options** (bottom of the sidebar), choose **Settings**, then **Enable quick unlock**, confirm the master
+   password and create the passkey. The device may ask twice.
+2. After locking (button or inactivity), choose **Unlock with Touch ID or passkey**. The master password form stays right below it. Items that ask for
+   the master password again still do.
+3. **Settings** shows the status and the activation date. **Disable quick unlock** asks for confirmation and deletes the record in this browser.
 
-The record is tied to the Nextcloud host name: changing it makes the passkey unusable. It stops working, and is deleted on the next attempt, when the
-refresh token is rejected (quick unlock not used for 30 days, even if the master password was used in between; master password changed; or sessions
-deauthorized). Sign in with the master password and enable it again.
+Optionally, **Settings** can try quick unlock automatically (off by default). It tries once when the app is opened, only if the tab is visible and
+nothing was typed. It does not try after a lock: a prompt right after "Lock", or on an idle screen with nobody in front of it, would get in the way.
+Some browsers only show a passkey prompt after a click; there the attempt is silently dropped and the button remains.
+
+## When the record is deleted
+
+The lock screen then says "Quick unlock disabled; use your master password". Sign in with the master password and enable it again.
+
+- The server rejects the refresh token: quick unlock not used for 30 days (even if the master password was used in between), master password changed
+  or sessions deauthorized.
+- The record cannot be opened: unknown format, or AES-GCM refuses it.
+- The stored user key no longer opens the account's private key.
+
+Cancelling the prompt, network errors and rate limiting keep the record.
+
+**A passkey removed from the authenticator is not detected.** WebAuthn reports it with the same `NotAllowedError` as a cancelled prompt, on purpose,
+so deleting on that error would also delete the record whenever someone cancels. The message on the lock screen tells the person to disable quick
+unlock in the settings (after signing in with the master password).
+
+The record is tied to the Nextcloud host name: changing it makes the passkey unusable.
 
 ## Manual test
 
@@ -30,14 +49,16 @@ hand, on a Nextcloud served over HTTPS or on `localhost`.
 
 | # | Step | Expected |
 |---|---|---|
-| 1 | Unlock with the master password | "Enable quick unlock" is in the Options menu |
+| 1 | Unlock with the master password, open Options → Settings | Quick unlock is disabled and can be enabled |
 | 2 | Enable with a wrong master password | Error; no passkey prompt |
-| 3 | Enable with the right master password and create the passkey | The system prompt asks for biometrics or PIN; the menu now says "Disable quick unlock" |
-| 4 | Lock, then "Unlock with passkey" | All items, folders and collections are back, without the master password |
+| 3 | Enable with the right master password and create the passkey | The system prompt asks for biometrics or PIN; Settings shows the activation date |
+| 4 | Lock, then "Unlock with Touch ID or passkey" | All items, folders and collections are back, without the master password |
 | 5 | Reload the page and unlock with the passkey | Same as 4 |
-| 6 | Lock, start the passkey unlock and cancel the system prompt | Vault stays locked with a message; the button is still there |
-| 7 | Disable, then lock | Only the master password form is shown |
-| 8 | Enable, change the master password in Vaultwarden, then use the passkey | "Quick unlock expired"; the button disappears |
+| 6 | Lock, start the passkey unlock and cancel the system prompt | Vault stays locked with a neutral message; the button and what was typed are still there |
+| 7 | Disable in Settings (confirm), then lock | Only the master password form is shown |
+| 8 | Enable, change the master password in Vaultwarden, then use the passkey | "Quick unlock disabled; use your master password"; the button disappears |
+| 9 | Turn on the automatic attempt, then reload the page | One prompt; cancelling it shows no message and does not ask again |
+| 10 | Delete the passkey in the system settings, then use the button | Neutral message; the record stays until disabled in Settings |
 
 | Browser and authenticator | Date | Result |
 |---|---|---|

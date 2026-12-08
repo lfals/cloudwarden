@@ -25,7 +25,7 @@
 			<NcPasswordField v-if="phase === 'create'" v-model="confirmation" :label="t('cloudwarden', 'Confirm master password')" autocomplete="new-password" :disabled="busy" required />
 		</template>
 		<NcNoteCard v-if="error && active" type="error" show-alert>{{ error }}</NcNoteCard>
-		<NcButton ref="submitButton" type="submit" :variant="active || only ? 'primary' : 'secondary'" wide :disabled="busy || disabled" :aria-describedby="only && !active ? 'cloudwarden-sso-intro' : undefined">
+		<NcButton ref="submitButton" type="submit" :variant="active || (only && !secondary) ? 'primary' : 'secondary'" wide :disabled="busy || disabled" :aria-describedby="only && !active ? 'cloudwarden-sso-intro' : undefined">
 			<template v-if="busy" #icon><NcLoadingIcon :size="20" /></template>
 			{{ phase === 'start' ? t('cloudwarden', 'Use single sign-on') : phase === 'totp' ? t('cloudwarden', 'Verify') : phase === 'create' ? t('cloudwarden', 'Confirm and create my vault') : t('cloudwarden', 'Unlock') }}
 		</NcButton>
@@ -49,7 +49,7 @@ import { registrationKeys, validMasterPassword } from '../crypto/registration'
 import { normalizeEmail } from '../crypto/kdf'
 import { useSession } from '../stores/session'
 
-const props = defineProps<{ email: string; vaultUrl: string; disabled?: boolean; only?: boolean }>()
+const props = defineProps<{ email: string; vaultUrl: string; disabled?: boolean; only?: boolean; secondary?: boolean }>()
 const emit = defineEmits<{ active: [value: boolean]; redirecting: [value: boolean] }>()
 const session = useSession()
 // The vault account expected back from the provider. Only editable when SSO is the only sign-in.

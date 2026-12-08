@@ -39,6 +39,8 @@ with axe-core (a `devDependency`) and manual keyboard checks.
 | Password generator open | 0 |
 | "New" menu | 0 |
 | Folder name dialog | 0 |
+| Lock screen with quick unlock, after a cancelled prompt and after invalidation | 0 |
+| Vault settings dialog, including the disable confirmation | 0 |
 
 At 320 px (WCAG 1.4.10, reflow): no horizontal scrolling, 0 app violations.
 

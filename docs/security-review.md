@@ -33,7 +33,7 @@ Date: 2026-11-28. Review done by the author with the help of automated tools.
 | Admin settings | Administrators only; the admin password is required again (`PasswordConfirmationRequired`); every change writes an audit log with the old and new value | `SettingsControllerTest` |
 | Page CSP | `script-src` with nonce only, **no `unsafe-eval` or WASM**, `connect-src 'self'`, `worker-src 'self'` | `PageControllerTest` and the real header checked on the development Nextcloud |
 | Secrets in the browser | Tokens and keys only in memory (Pinia); no master password, token or key in `localStorage`/`sessionStorage`/cookies (only the device identifier). The one exception is quick unlock (next row), which persists **encrypted** material | search of `src/` for `localStorage`, `sessionStorage`, `indexedDB`, `document.cookie` |
-| Quick unlock (opt-in, off by default, per device) | WebAuthn PRF with `userVerification: 'required'` and `rp.id` = Nextcloud host; HKDF-SHA256 → non-extractable AES-256-GCM key; random PRF salt, HKDF salt and IV (new IV on every rewrite); version, owner, account and credential id authenticated as AAD; IndexedDB record without plaintext user key, refresh token, e-mail or UID; enabling requires the master password; disabling or a rejected refresh token deletes the record; `lock()` cancels the unlock | `quickUnlock.spec.ts`, `desbloqueio-rapido.spec.ts` (Chromium virtual authenticator) |
+| Quick unlock (opt-in, off by default, per device) | WebAuthn PRF with `userVerification: 'required'` and `rp.id` = Nextcloud host; HKDF-SHA256 → non-extractable AES-256-GCM key; random PRF salt, HKDF salt and IV (new IV on every rewrite); version, owner, account and credential id authenticated as AAD; IndexedDB record without plaintext user key, refresh token, e-mail or UID; enabling requires the master password; disabling, a rejected refresh token, an unreadable record or a user key that no longer opens the private key deletes it (a passkey removed from the authenticator is indistinguishable from a cancelled prompt and is not detected); the automatic attempt is opt-in; `lock()` cancels the unlock | `quickUnlock.spec.ts`, `desbloqueio-rapido.spec.ts` (Chromium virtual authenticator) |
 | Injection | No `v-html`, `innerHTML`, `eval` or `new Function` in `src/` | ESLint and greps |
 | Locking | Absolute 15 min deadline, hidden tab, button and logout; locking aborts ongoing login and save and clears tokens | unit and E2E tests (fake clock) |
 | Attachments | Five new routes in the allowlist, all with strict UUID and attachment id (`[A-Za-z0-9]{8,64}`); upload accepts up to 32 MiB only on the file route (everything else stays at 1 MiB) and becomes multipart in the proxy; download only forwards a `token` shaped like a JWT (characters, size and three parts) and returns `application/octet-stream` + `nosniff` + `no-store`; a response above the limit becomes 502; each attachment key is random and exists only encrypted on the server; the MAC is verified before the file is delivered | `ProxyPolicyTest`, `ProxyControllerTest`, `attachment.spec.ts`, `session-attachments.spec.ts`, real integration, `bw` CLI and E2E |
@@ -51,7 +51,7 @@ manager, so a person can opt in, per device, to reopening the vault with Touch I
 - **Where:** IndexedDB, per origin + Nextcloud UID + e-mail.
 - **Accepted threat:** whoever has the user's disk cannot open anything without the authenticator; whoever has the authenticator and passes its user
   verification (biometrics or device PIN) already is the user.
-- **Off by default**, per device, and removable with "Disable quick unlock".
+- **Off by default**, per device, and removable with "Disable quick unlock" in the vault settings.
 
 ## Findings and fixes
 
@@ -89,7 +89,7 @@ manager, so a person can opt in, per device, to reopening the vault with Touch I
   The same script could already capture the master password while it is typed.
 - **Quick unlock skips the second factor and the identity provider prompt.** It resumes an existing session with the refresh token, so it asks for neither
   the two-step code nor a new single sign-on. The server still decides: on Vaultwarden 1.37.5 changing the master password or deauthorizing sessions
-  rejects the token, and the app then deletes the record. The user key stays in the encrypted record until that first rejected attempt. Someone who
+  rejects the token, and the app then deletes the record (also when this happens in the middle of a session opened with the passkey). The user key stays in the encrypted record until that first rejected attempt. Someone who
   copies the disk **and** can use the authenticator holds the user key even after sessions are deauthorized.
 - **A synced passkey (iCloud Keychain, Google Password Manager) is only as safe as that account.** The record itself is not synced: it stays in one
   browser profile.

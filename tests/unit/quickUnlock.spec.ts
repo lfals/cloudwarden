@@ -25,9 +25,9 @@ const nc = vi.hoisted(() => ({ uid: 'alice' as string | null }))
 vi.mock('../../src/api/proxyTransport', () => api)
 vi.mock('@nextcloud/auth', () => ({ getCurrentUser: () => (nc.uid ? { uid: nc.uid } : null) }))
 
-import { LoginCancelledError, QuickUnlockExpiredError, VaultLockedError } from '../../src/api/errors'
+import { LoginCancelledError, QuickUnlockDisabledError, VaultLockedError } from '../../src/api/errors'
 import { passkeySupported, PrfUnsupportedError } from '../../src/api/passkey'
-import { findRecord } from '../../src/api/quickUnlockStore'
+import { findRecord, type QuickRecord } from '../../src/api/quickUnlockStore'
 import { useSession } from '../../src/stores/session'
 import { useVault } from '../../src/stores/vault'
 
@@ -128,7 +128,7 @@ describe('ativar', () => {
 		const session = await loggedIn()
 		expect(await session.prepareQuickUnlock('errada')).toBeNull()
 		expect(authenticator.create).not.toHaveBeenCalled()
-		expect(await session.hasQuickUnlock()).toBe(false)
+		expect(await session.quickUnlockInfo()).toBeNull()
 	})
 	it('cofre bloqueado não ativa', async () => {
 		expect(await useSession().prepareQuickUnlock(PW)).toBeNull()
@@ -144,7 +144,7 @@ describe('ativar', () => {
 		expect(asked.userVerification).toBe('required')
 		expect(asked.rpId).toBe('nuvem.exemplo.com')
 		expect(asked.extensions.prf.eval.first).toHaveLength(32)
-		expect(await session.hasQuickUnlock()).toBe(true)
+		expect(await session.quickUnlockInfo()).not.toBeNull()
 	})
 	it('o registro não contém chave do usuário, refresh token, e-mail nem UID em claro', async () => {
 		nc.uid = EMAIL // há instalações em que o UID é o próprio e-mail
@@ -164,17 +164,17 @@ describe('ativar', () => {
 		const session = await loggedIn()
 		const finish = await session.prepareQuickUnlock(PW)
 		await expect(finish!()).rejects.toBeInstanceOf(PrfUnsupportedError)
-		expect(await session.hasQuickUnlock()).toBe(false)
+		expect(await session.quickUnlockInfo()).toBeNull()
 	})
 	it('pedido do PRF cancelado: repetir reaproveita a credencial já criada', async () => {
 		const session = await loggedIn()
 		const finish = await session.prepareQuickUnlock(PW)
 		authenticator.get.mockRejectedValueOnce(notAllowed())
 		await expect(finish!()).rejects.toMatchObject({ name: 'NotAllowedError' })
-		expect(await session.hasQuickUnlock()).toBe(false)
+		expect(await session.quickUnlockInfo()).toBeNull()
 		await finish!()
 		expect(authenticator.create).toHaveBeenCalledTimes(1)
-		expect(await session.hasQuickUnlock()).toBe(true)
+		expect(await session.quickUnlockInfo()).not.toBeNull()
 	})
 	it('lock() com o pedido aberto: aborta e não grava', async () => {
 		const session = await loggedIn()
@@ -207,6 +207,10 @@ describe('desbloquear', () => {
 		session.lock()
 		api.token.mockClear()
 		return { session, record: (await session.quickUnlockFor(EMAIL))! }
+	}
+	const dropped = async (session: ReturnType<typeof useSession>) => {
+		expect(session.quickDisabled).toBe(true)
+		expect(await session.quickUnlockFor(EMAIL)).toBeNull()
 	}
 	const untouched = (session: ReturnType<typeof useSession>) => {
 		expect(session.unlocked).toBe(false)
@@ -255,9 +259,9 @@ describe('desbloquear', () => {
 	it('refresh token recusado (invalid_grant): apaga o registro e pede a senha mestra', async () => {
 		const { session, record } = await lockedWithRecord()
 		api.refresh.mockRejectedValue(Object.assign(new Error('400'), { response: { status: 400, data: { error: 'invalid_grant' } } }))
-		await expect(session.unlockWithPasskey(record)).rejects.toBeInstanceOf(QuickUnlockExpiredError)
+		await expect(session.unlockWithPasskey(record)).rejects.toBeInstanceOf(QuickUnlockDisabledError)
 		untouched(session)
-		expect(await session.quickUnlockFor(EMAIL)).toBeNull()
+		await dropped(session)
 	})
 	it.each([
 		['sem rede', new Error('rede')],
@@ -285,15 +289,60 @@ describe('desbloquear', () => {
 	it('registro adulterado: o AES-GCM recusa antes de falar com o servidor', async () => {
 		const { session, record } = await lockedWithRecord()
 		const data = record.data.slice(); data[0] ^= 1
-		await expect(session.unlockWithPasskey({ ...record, data })).rejects.toThrow()
+		await expect(session.unlockWithPasskey({ ...record, data })).rejects.toBeInstanceOf(QuickUnlockDisabledError)
 		expect(api.refresh).not.toHaveBeenCalled()
 		untouched(session)
+		await dropped(session)
 	})
-	it('falha do crypto.subtle na decifragem: continua bloqueado', async () => {
+	it('falha do crypto.subtle na decifragem: apaga o registro', async () => {
 		const { session, record } = await lockedWithRecord()
 		vi.spyOn(globalThis.crypto.subtle, 'decrypt').mockRejectedValueOnce(new Error('OperationError'))
-		await expect(session.unlockWithPasskey(record)).rejects.toThrow('OperationError')
+		await expect(session.unlockWithPasskey(record)).rejects.toBeInstanceOf(QuickUnlockDisabledError)
 		untouched(session)
+		await dropped(session)
+	})
+	it.each([
+		['versão desconhecida', { version: 2 }],
+		['campo ausente', { iv: undefined }],
+	])('formato desconhecido (%s): apaga o registro sem abrir o autenticador', async (_label, change) => {
+		const { session, record } = await lockedWithRecord()
+		authenticator.get.mockClear()
+		await expect(session.unlockWithPasskey({ ...record, ...change } as QuickRecord)).rejects.toBeInstanceOf(QuickUnlockDisabledError)
+		expect(authenticator.get).not.toHaveBeenCalled()
+		await dropped(session)
+	})
+	it('chave do usuário que não abre mais a chave privada da conta: apaga o registro', async () => {
+		const { session, record } = await lockedWithRecord()
+		const privateKey = encType2(randomBytes(64), randomBytes(64))
+		api.sync.mockResolvedValue({ ...syncData(), profile: { id: 'user-1', email: EMAIL, key: wrapped, privateKey } })
+		await expect(session.unlockWithPasskey(record)).rejects.toBeInstanceOf(QuickUnlockDisabledError)
+		untouched(session)
+		await dropped(session)
+	})
+	it('chave privada que a chave do usuário abre: desbloqueia e mantém o registro', async () => {
+		const { session, record } = await lockedWithRecord()
+		const privateKey = encType2(randomBytes(64), userKey)
+		api.sync.mockResolvedValue({ ...syncData(), profile: { id: 'user-1', email: EMAIL, key: wrapped, privateKey } })
+		await session.unlockWithPasskey(record)
+		expect(session.unlocked).toBe(true)
+		expect(session.quickDisabled).toBe(false)
+		expect(await session.quickUnlockInfo()).not.toBeNull()
+	})
+	it('refresh token recusado no meio da sessão: apaga o registro, avisa e bloqueia', async () => {
+		api.token.mockResolvedValue({ Key: wrapped, access_token: 'access-0', refresh_token: 'refresh-0', expires_in: 1 })
+		const session = await enabled()
+		api.refresh.mockRejectedValue(Object.assign(new Error('400'), { response: { status: 400, data: { error: 'invalid_grant' } } }))
+		await expect(session.freshAccessToken()).rejects.toThrow('400')
+		untouched(session)
+		await dropped(session)
+	})
+	it('sem rede no meio da sessão: bloqueia e mantém o registro', async () => {
+		api.token.mockResolvedValue({ Key: wrapped, access_token: 'access-0', refresh_token: 'refresh-0', expires_in: 1 })
+		const session = await enabled()
+		api.refresh.mockRejectedValue(new Error('rede'))
+		await expect(session.freshAccessToken()).rejects.toThrow('rede')
+		expect(session.quickDisabled).toBe(false)
+		expect(await session.quickUnlockFor(EMAIL)).not.toBeNull()
 	})
 	it.each(['get', 'refresh', 'sync'])('lock() durante %s cancela sem publicar nada', async (step) => {
 		const { session, record } = await lockedWithRecord()
@@ -313,11 +362,36 @@ describe('desbloquear', () => {
 	})
 })
 
+describe('configurações', () => {
+	it('informa a data de ativação; a tentativa automática vem desligada', async () => {
+		const session = await enabled()
+		const info = await session.quickUnlockInfo()
+		expect(info?.auto).toBe(false)
+		expect(Number.isNaN(Date.parse(info!.createdAt))).toBe(false)
+	})
+	it('a preferência de tentativa automática sobrevive à renovação do refresh token', async () => {
+		const session = await enabled()
+		await session.setQuickUnlockAuto(true)
+		session.lock()
+		const before = (await findRecord(EMAIL))!
+		await session.unlockWithPasskey(before)
+		const after = (await findRecord(EMAIL))!
+		expect(after.data).not.toEqual(before.data)
+		expect(after.auto).toBe(true)
+		// A sessão aberta guarda o registro antigo: desligar depois não pode ser desfeito por ele.
+		await session.setQuickUnlockAuto(false)
+		expect((await session.quickUnlockInfo())?.auto).toBe(false)
+	})
+	it('cofre bloqueado não muda a preferência', async () => {
+		await expect(useSession().setQuickUnlockAuto(true)).rejects.toBeInstanceOf(VaultLockedError)
+	})
+})
+
 describe('desativar e isolamento', () => {
 	it('desativar remove o registro; só a senha mestra abre', async () => {
 		const session = await enabled()
 		await session.disableQuickUnlock()
-		expect(await session.hasQuickUnlock()).toBe(false)
+		expect(await session.quickUnlockInfo()).toBeNull()
 		session.lock()
 		expect(await session.quickUnlockFor(EMAIL)).toBeNull()
 		await session.login(EMAIL, PW)
@@ -329,7 +403,7 @@ describe('desativar e isolamento', () => {
 		await session.disableQuickUnlock()
 		await session.freshAccessToken()
 		await new Promise((resolve) => setTimeout(resolve, 20))
-		expect(await session.hasQuickUnlock()).toBe(false)
+		expect(await session.quickUnlockInfo()).toBeNull()
 	})
 	it('dois usuários do Nextcloud no mesmo navegador têm registros independentes', async () => {
 		const alice = await enabled()
