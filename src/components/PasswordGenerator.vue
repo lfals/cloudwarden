@@ -229,8 +229,7 @@ onBeforeUnmount(() => { resetCopied(); preview.value = '' })
 .gen__include { display: flex; flex-wrap: wrap; column-gap: 12px; margin: 0; padding: 0; border: 0; }
 .gen__include legend { margin-block-end: 4px; font-weight: bold; }
 .gen__mins { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px 16px; }
-.gen__min { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.gen__min .gen__field { flex: 1; }
+.gen__min { display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: 4px; min-width: 0; }
 .gen__sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .gen__hint { margin: 0; color: var(--color-text-maxcontrast); font-size: 13px; }
 </style>
