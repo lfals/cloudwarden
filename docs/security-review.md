@@ -32,12 +32,26 @@ Date: 2026-11-28. Review done by the author with the help of automated tools.
 | | 60 requests per minute per user (`UserRateLimit`); Nextcloud CSRF protection active | `testSecurityAttributesOnEveryAction` |
 | Admin settings | Administrators only; the admin password is required again (`PasswordConfirmationRequired`); every change writes an audit log with the old and new value | `SettingsControllerTest` |
 | Page CSP | `script-src` with nonce only, **no `unsafe-eval` or WASM**, `connect-src 'self'`, `worker-src 'self'` | `PageControllerTest` and the real header checked on the development Nextcloud |
-| Secrets in the browser | Tokens and keys only in memory (Pinia); no master password, token or key in `localStorage`/`sessionStorage`/cookies (only the device identifier) | search of `src/` for `localStorage`, `sessionStorage`, `indexedDB`, `document.cookie` |
+| Secrets in the browser | Tokens and keys only in memory (Pinia); no master password, token or key in `localStorage`/`sessionStorage`/cookies (only the device identifier). The one exception is quick unlock (next row), which persists **encrypted** material | search of `src/` for `localStorage`, `sessionStorage`, `indexedDB`, `document.cookie` |
+| Quick unlock (opt-in, off by default, per device) | WebAuthn PRF with `userVerification: 'required'` and `rp.id` = Nextcloud host; HKDF-SHA256 → non-extractable AES-256-GCM key; random PRF salt, HKDF salt and IV (new IV on every rewrite); version, owner, account and credential id authenticated as AAD; IndexedDB record without plaintext user key, refresh token, e-mail or UID; enabling requires the master password; disabling or a rejected refresh token deletes the record; `lock()` cancels the unlock | `quickUnlock.spec.ts`, `desbloqueio-rapido.spec.ts` (Chromium virtual authenticator) |
 | Injection | No `v-html`, `innerHTML`, `eval` or `new Function` in `src/` | ESLint and greps |
 | Locking | Absolute 15 min deadline, hidden tab, button and logout; locking aborts ongoing login and save and clears tokens | unit and E2E tests (fake clock) |
 | Attachments | Five new routes in the allowlist, all with strict UUID and attachment id (`[A-Za-z0-9]{8,64}`); upload accepts up to 32 MiB only on the file route (everything else stays at 1 MiB) and becomes multipart in the proxy; download only forwards a `token` shaped like a JWT (characters, size and three parts) and returns `application/octet-stream` + `nosniff` + `no-store`; a response above the limit becomes 502; each attachment key is random and exists only encrypted on the server; the MAC is verified before the file is delivered | `ProxyPolicyTest`, `ProxyControllerTest`, `attachment.spec.ts`, `session-attachments.spec.ts`, real integration, `bw` CLI and E2E |
 | E-mail two-step login / remembered device | The public route `send-email-login` is the only two-factor route in the allowlist (the ones that enable/disable two-step login stay out); the "remember" token is stored only if the user ticks the option, is deleted when the server rejects it and does not replace the master password; server errors containing the IP never reach the screen | `ProxyPolicyTest`, `session.spec.ts`, `transport.spec.ts`, E2E |
 | Hostile server | KDF parameters validated (floor and ceiling), EncString type 7 rejected before any decryption, user key ≠ 64 bytes rejected, MAC verified with `crypto.subtle.verify` | `crypto.spec.ts`, `kdf` |
+
+## Decision: quick unlock may persist encrypted material (2026-12-08)
+
+This revises the rule "tokens and keys only in memory". Typing the master password after every lock is the main reason people give up on a password
+manager, so a person can opt in, per device, to reopening the vault with Touch ID, Windows Hello or a security key (issue #25).
+
+- **What is stored:** the user key (64 bytes), the refresh token and the account e-mail, encrypted together with AES-GCM by a key derived (HKDF) from
+  the secret that the WebAuthn PRF extension returns. The master password is not stored. Next to the ciphertext: credential id, the two salts, the IV,
+  a format version, the creation date, and SHA-256 identifiers of the Nextcloud UID and of UID + e-mail.
+- **Where:** IndexedDB, per origin + Nextcloud UID + e-mail.
+- **Accepted threat:** whoever has the user's disk cannot open anything without the authenticator; whoever has the authenticator and passes its user
+  verification (biometrics or device PIN) already is the user.
+- **Off by default**, per device, and removable with "Disable quick unlock".
 
 ## Findings and fixes
 
@@ -70,6 +84,18 @@ Date: 2026-11-28. Review done by the author with the help of automated tools.
 - **"Remember this device" token in `localStorage`.** Unlike the session tokens (kept only in memory), this one persists for up to 30 days and is
   readable by any JavaScript on the same origin (including an XSS in another Nextcloud app). The impact is limited: it only skips the second factor,
   and the attacker would still need the master password. It is opt-in, per e-mail and per device.
+- **Quick unlock widens what an attacker on the same origin can try.** Malicious JavaScript on the Nextcloud host (a compromised server, or an XSS in
+  another app) can read the encrypted record and request the passkey for it; if the person approves that unexpected prompt, the script gets the user key.
+  The same script could already capture the master password while it is typed.
+- **Quick unlock skips the second factor and the identity provider prompt.** It resumes an existing session with the refresh token, so it asks for neither
+  the two-step code nor a new single sign-on. The server still decides: on Vaultwarden 1.37.5 changing the master password or deauthorizing sessions
+  rejects the token, and the app then deletes the record. The user key stays in the encrypted record until that first rejected attempt. Someone who
+  copies the disk **and** can use the authenticator holds the user key even after sessions are deauthorized.
+- **A synced passkey (iCloud Keychain, Google Password Manager) is only as safe as that account.** The record itself is not synced: it stays in one
+  browser profile.
+- **Disabling quick unlock does not remove the passkey from the authenticator.** The leftover passkey opens nothing once the record is gone; the person
+  can delete it in the system or browser password settings.
+- **The identifiers in the record are unsalted hashes.** Someone with the disk can test whether a guessed e-mail has a record.
 - **Organization keys in memory and read-only organization items.** The user's RSA private key is imported as a non-extractable
   `CryptoKey` (the plaintext bytes are zeroed right after) and the organization keys stay only in memory and are zeroed on lock. Organization
   items are never written back: without this guard, editing one would re-encrypt it with the user key and make it unreadable for the team

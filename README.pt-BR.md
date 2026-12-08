@@ -15,6 +15,7 @@
 - Login com contas PBKDF2 ou Argon2id, verificação em duas etapas por app autenticador ou código por e-mail, e a opção de lembrar o dispositivo.
 - Busca e filtros por logins, notas, cartões, identidades, pastas, favoritos e lixeira. Copiar qualquer valor, com a área de transferência limpa após 30 segundos.
 - Códigos TOTP com contagem regressiva, gerador de senhas e frases, bloqueio automático após 15 minutos de inatividade.
+- Desbloqueio rápido opcional com Touch ID, Windows Hello ou chave de segurança (passkey com WebAuthn PRF), desligado por padrão e por dispositivo. Veja [`docs/quick-unlock.md`](docs/quick-unlock.md) (em inglês).
 - Criar, editar, mover para a lixeira, restaurar e excluir itens e pastas. O que o app não edita (tipos de campo personalizado, regras de correspondência de URL, pedir senha de novo, histórico de senhas) é preservado.
 - Anexos: enviar, baixar e remover, sempre cifrados no navegador.
 - Leitura de itens e coleções de **organizações** e de **chaves SSH** (somente leitura).
@@ -33,7 +34,7 @@ Navegador ──(mesma origem)──▶ proxy PHP do Nextcloud ──(HTTPS)─�
 ```
 
 O navegador deriva as chaves e cifra e decifra tudo. O app do Nextcloud só repassa pedidos ao endereço do Vaultwarden definido pelo administrador, por uma lista
-estrita de rotas. Tokens e chaves ficam na memória do navegador e somem quando o cofre bloqueia.
+estrita de rotas. Tokens e chaves ficam na memória do navegador e somem quando o cofre bloqueia; o desbloqueio rápido opcional guarda uma cópia cifrada que só a sua passkey abre.
 
 ## Requisitos
 

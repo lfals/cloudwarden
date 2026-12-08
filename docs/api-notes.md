@@ -35,6 +35,21 @@ The second factor is only requested **after** the password is accepted; so a 400
 - `uris[].match` can be omitted.
 - When editing, send `lastKnownRevisionDate`; Vaultwarden 1.37.5 tolerates close revisions (it is not a full guarantee against overwriting).
 
+## Refresh token (observed on Vaultwarden 1.37.5, password logins)
+
+`grant_type=refresh_token&refresh_token=…&client_id=web` → 200 with `access_token`, `expires_in` (7200), `refresh_token`, `scope`, `token_type`.
+
+| Question | Observed |
+|---|---|
+| Lifetime | The refresh token is a JWT valid for 30 days; each renewal returns a new one with a new 30 days |
+| Can the previous token be used again after a renewal? | Yes |
+| Still valid after another login on the same or on another device? | Yes |
+| After changing the master password | 400 `{"error":"invalid_grant"}` |
+| After "deauthorize sessions" (`POST /api/accounts/security-stamp`) | 400 `{"error":"invalid_grant"}` |
+| Malformed token | 400 `{"error":"invalid_grant"}` |
+
+So quick unlock can renew the session and sync. Not checked: sessions opened through SSO, whose lifetime also depends on the identity provider.
+
 ## V2 / COSE
 EncString type 7 (XChaCha20-Poly1305) in V2 accounts is not supported: the app refuses with a clear message instead of corrupting data. V2 accounts require `Bitwarden-Client-Version` ≥ 2026.10.1 on recent server versions.
 
