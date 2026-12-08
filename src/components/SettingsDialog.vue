@@ -79,19 +79,16 @@ onMounted(async () => {
 
 let saved = false // a última preferência confirmada no IndexedDB
 let latest = 0
-let writes: Promise<unknown> = Promise.resolve()
 /**
  * O checkbox nativo já mudou quando isto roda: o valor acompanha na hora e, se a última gravação falhar, volta ao que
- * está salvo, senão o leitor de tela anunciaria outro estado. As gravações vão em fila, na ordem dos cliques.
+ * está salvo, senão o leitor de tela anunciaria outro estado. A store grava em fila, na ordem dos cliques.
  */
 async function setAuto(value: boolean) {
 	const my = ++latest
 	error.value = ''
 	auto.value = value
-	const write = writes.then(() => session.setQuickUnlockAuto(value))
-	writes = write.catch(() => {})
 	try {
-		if (await write) {
+		if (await session.setQuickUnlockAuto(value)) {
 			saved = value
 			return
 		}

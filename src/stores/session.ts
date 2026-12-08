@@ -292,17 +292,26 @@ export const useSession = defineStore('session', () => {
 		}
 	}
 
+	// Gravações da preferência em fila, na ordem dos cliques; a fila é da store porque o diálogo pode fechar antes dela.
+	let preferenceWrites: Promise<unknown> = Promise.resolve()
+
 	/** Registro deste dispositivo para a conta aberta (data de ativação e preferência), ou null. */
 	async function quickUnlockInfo(): Promise<{ createdAt: string; auto: boolean } | null> {
+		await preferenceWrites
 		const record = verification ? await findRecord(verification.email, true) : null
 		return record && { createdAt: record.createdAt, auto: record.auto === true }
 	}
 
 	/** false: não há mais registro para guardar a preferência. */
-	async function setQuickUnlockAuto(auto: boolean): Promise<boolean> {
-		const ids = verification && await recordIds(verification.email)
-		if (!ids) throw new VaultLockedError()
-		return setRecordAuto(ids.owner, ids.account, auto)
+	function setQuickUnlockAuto(auto: boolean): Promise<boolean> {
+		const account = verification
+		const write = preferenceWrites.then(async () => {
+			const ids = account && await recordIds(account.email)
+			if (!ids) throw new VaultLockedError()
+			return setRecordAuto(ids.owner, ids.account, auto)
+		})
+		preferenceWrites = write.catch(() => {})
+		return write
 	}
 
 	/** Apaga um registro que não serve mais e liga o aviso da tela de bloqueio. false: o gravado já é outro. */
@@ -405,7 +414,8 @@ export const useSession = defineStore('session', () => {
 			// Só um MAC recusado prova isso: uma chave privada ilegível ou de outro formato não apaga o registro.
 			let sealedPrivate: ReturnType<typeof parseEncString> | undefined
 			try { if (typeof priv === 'string' && priv) sealedPrivate = parseEncString(priv) } catch { /* sem o que conferir */ }
-			if (sealedPrivate?.type === 2) {
+			// IV e MAC truncados também falhariam a verificação com a chave certa.
+			if (sealedPrivate?.type === 2 && sealedPrivate.iv.length === 16 && sealedPrivate.mac?.length === 32) {
 				try {
 					(await decrypt(sealedPrivate, uk)).fill(0)
 				} catch (err) {
