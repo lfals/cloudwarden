@@ -54,8 +54,8 @@ function listen(): void {
 export async function copySecret(text: string, clearMs: number = CLIPBOARD_CLEAR_MS): Promise<void> {
 	const started = locks
 	await navigator.clipboard.writeText(text)
-	cancelClipboardClear()
 	if (started !== locks) return clearIfStillOurs(text) // o cofre bloqueou enquanto a escrita não terminava
+	cancelClipboardClear()
 	// O próprio writeText não dispara o evento `copy`; só cópias do usuário (atalho do navegador) disparam.
 	listen()
 	pending = { text, timer: setTimeout(() => { const p = pending; pending = null; if (p) void clearIfStillOurs(p.text) }, clearMs) }
