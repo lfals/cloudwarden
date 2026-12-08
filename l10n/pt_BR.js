@@ -96,6 +96,7 @@ OC.L10N.register(
 		"User name": "Nome de usuário",
 		"Options": "Opções",
 		"Include": "Incluir",
+		"Enter a whole number between {min} and {max}.": "Informe um número inteiro entre {min} e {max}.",
 		"Uppercase": "Maiúsculas",
 		"Lowercase": "Minúsculas",
 		"Numbers": "Números",
