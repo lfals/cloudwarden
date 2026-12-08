@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from 'vitest'
 import { WORDLIST } from '../../src/crypto/data/wordlist'
-import { DEFAULT_PASSWORD_OPTIONS, generatePassphrase, generatePassword, passphraseEntropyBits, passwordEntropyBits, randomInt } from '../../src/crypto/generator'
+import { DEFAULT_PASSWORD_OPTIONS, DEFAULT_USERNAME_OPTIONS, generatePassphrase, generatePassword, generateUsername, passphraseEntropyBits, passwordEntropyBits, randomInt, type UsernameOptions } from '../../src/crypto/generator'
 
 describe('randomInt', () => {
 	it('fica em [0, max) e cobre todos os valores', () => {
@@ -75,4 +75,56 @@ describe('generatePassphrase', () => {
 		expect(() => generatePassphrase({ words: 99, separator: '-', capitalize: false, includeNumber: false })).toThrow(RangeError)
 	})
 	it('entropia ≈ 10,34 bits por palavra', () => { expect(passphraseEntropyBits(5)).toBe(52) })
+})
+
+describe('generateUsername', () => {
+	const gen = (o: Partial<UsernameOptions>, rng?: (max: number) => number) => generateUsername({ ...DEFAULT_USERNAME_OPTIONS, ...o }, rng)
+	const zero = () => 0
+
+	it('subendereço: base+aleatório@domínio', () => {
+		expect(gen({ baseEmail: 'ana.silva@exemplo.com' })).toMatch(/^ana\.silva\+[a-z0-9]{8}@exemplo\.com$/)
+		expect(gen({ baseEmail: 'ana@exemplo.com', length: 12 })).toMatch(/^ana\+[a-z0-9]{12}@exemplo\.com$/)
+	})
+	it('subendereço: substitui a etiqueta que já existia', () => {
+		expect(gen({ baseEmail: 'ana+loja@exemplo.com', length: 4 }, zero)).toBe('ana+aaaa@exemplo.com')
+	})
+	it('catch-all: aleatório@domínio informado', () => {
+		expect(gen({ kind: 'catchall', domain: 'meudominio.com.br' })).toMatch(/^[a-z0-9]{8}@meudominio\.com\.br$/)
+		expect(gen({ kind: 'catchall', domain: 'correio.avião.example', length: 4 }, zero)).toBe('aaaa@correio.avião.example')
+	})
+	it('usuário aleatório: duas palavras e um número, com separador e maiúsculas', () => {
+		expect(gen({ kind: 'words' }, zero)).toBe(`${WORDLIST[0]}-${WORDLIST[0]}00`)
+		expect(gen({ kind: 'words', separator: '.', capitalize: true })).toMatch(/^[A-Z][a-z-]*\.[A-Z][a-z-]*\d{2}$/)
+		expect(gen({ kind: 'words', separator: '' }, zero)).toBe(`${WORDLIST[0]}${WORDLIST[0]}00`)
+	})
+	it('rng determinístico produz sempre a mesma saída', () => {
+		const seq = () => { let i = 0; return (max: number) => i++ % max }
+		expect(gen({ baseEmail: 'a@b.co', length: 4 }, seq())).toBe('a+abcd@b.co')
+		expect(gen({ kind: 'words' }, seq())).toBe(`${WORDLIST[0]}-${WORDLIST[1]}02`)
+	})
+	it.each(['', 'ana', 'ana@', '@exemplo.com', 'ana@exemplo', 'a@b@exemplo.com', 'a na@exemplo.com', 'ana@exem plo.com', ' ana@exemplo.com', 'ana@exemplo.com\n', 'ana\u0000@exemplo.com', 'ana..s@exemplo.com', '+x@exemplo.com', 'ana@-exemplo.com', 'ana@exemplo..com', 'ana@127.0.0.1'])('recusa o e-mail-base %j', (baseEmail) => {
+		expect(() => gen({ baseEmail })).toThrow(/valid base email/)
+	})
+	it.each(['', 'exemplo', '@exemplo.com', 'a@exemplo.com', 'exemplo .com', 'exemplo.com ', 'exemplo.com\t', '.exemplo.com', 'exemplo.com.', 'https://exemplo.com'])('recusa o domínio %j', (domain) => {
+		expect(() => gen({ kind: 'catchall', domain })).toThrow(/valid domain/)
+	})
+	it('recusa tamanho fora do intervalo', () => {
+		for (const length of [0, 3, 33, NaN]) expect(() => gen({ baseEmail: 'a@b.co', length })).toThrow(RangeError)
+	})
+	it('recusa separador com espaço, controle ou @', () => {
+		for (const separator of [' ', '\n', '@', '\u200b']) expect(() => gen({ kind: 'words', separator })).toThrow(/separator/)
+	})
+	it('respeita os limites de e-mail (64 na parte local, 254 no total)', () => {
+		expect(() => gen({ baseEmail: `${'a'.repeat(60)}@exemplo.com` })).toThrow(/too long/)
+		expect(gen({ baseEmail: `${'a'.repeat(55)}@exemplo.com` }).split('@')[0]).toHaveLength(64)
+		const domain = `${Array(4).fill('d'.repeat(60)).join('.')}.com` // 247 caracteres
+		expect(gen({ kind: 'catchall', domain, length: 6 })).toHaveLength(254)
+		expect(() => gen({ kind: 'catchall', domain, length: 7 })).toThrow(/too long/)
+	})
+	it('distribuição básica: todos os 36 caracteres aparecem sem concentração', () => {
+		const counts = new Map<string, number>()
+		for (let i = 0; i < 1000; i++) for (const c of gen({ kind: 'catchall', domain: 'a.co', length: 32 }).split('@')[0]) counts.set(c, (counts.get(c) ?? 0) + 1)
+		expect(counts.size).toBe(36)
+		for (const n of counts.values()) expect(Math.abs(n - 32000 / 36)).toBeLessThan(32000 / 36 * 0.2)
+	})
 })

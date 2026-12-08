@@ -441,5 +441,5 @@ export const useSession = defineStore('session', () => {
 		await refreshVault() // os itens da pasta passam a ficar sem pasta no servidor
 	}
 
-	return { unlocked, itemCount, login, unlockSso, verifyPassword, lock, freshAccessToken, hasKey: () => userKey !== null, refreshVault, saveCipher, trashCipher, restoreCipher, deleteCipherForever, downloadAttachment, addAttachment, removeAttachment, saveFolder, deleteFolder }
+	return { unlocked, itemCount, login, unlockSso, accountEmail: () => verification?.email ?? '', verifyPassword, lock, freshAccessToken, hasKey: () => userKey !== null, refreshVault, saveCipher, trashCipher, restoreCipher, deleteCipherForever, downloadAttachment, addAttachment, removeAttachment, saveFolder, deleteFolder }
 })
