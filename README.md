@@ -15,6 +15,7 @@
 - Sign in with PBKDF2 or Argon2id accounts, two-step login with an authenticator app or e-mail code, and optional "remember this device".
 - Search and filter logins, notes, cards, identities, folders, favorites and the trash. Copy any value, with the clipboard cleared after 30 seconds.
 - TOTP codes with a countdown, password and passphrase generator, automatic lock after 15 minutes of inactivity.
+- Optional quick unlock with Touch ID, Windows Hello or a security key (passkey with WebAuthn PRF), off by default and per device. See [`docs/quick-unlock.md`](docs/quick-unlock.md).
 - Create, edit, trash, restore and delete items and folders. Fields the app does not edit (custom field types, URI match rules, re-prompt, password history) are preserved.
 - Attachments: upload, download and remove, always encrypted in the browser.
 - Read items and collections of **organizations**, and **SSH keys** (read-only).
@@ -33,7 +34,7 @@ Browser ──(same origin)──▶ Nextcloud PHP proxy ──(HTTPS)──▶ 
 ```
 
 The browser derives the keys and encrypts and decrypts everything. The Nextcloud app only forwards requests to the Vaultwarden address set by the
-administrator, through a strict allowlist of routes. Tokens and keys stay in browser memory and disappear when the vault locks.
+administrator, through a strict allowlist of routes. Tokens and keys stay in browser memory and disappear when the vault locks; the optional quick unlock keeps an encrypted copy that only your passkey can open.
 
 ## Requirements
 

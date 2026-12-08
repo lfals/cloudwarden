@@ -57,7 +57,7 @@ Cloudwarden accepts two-step login with an authenticator app and by e-mail. For 
 ## Threat model (summary)
 - A compromised Nextcloud or administrator serves malicious JavaScript → it sees the master password. There is no complete technical mitigation (true of any web client). Reduce the risk: few apps, an up to date Nextcloud, access through a VPN only.
 - XSS in **any** app on the same domain shares the same trust boundary (Cloudwarden's CSP does not protect against it).
-- The PHP proxy sees the authentication hash, the tokens and encrypted data, never the master password or the key. Bodies and headers are not logged; tokens stay only in browser memory.
+- The PHP proxy sees the authentication hash, the tokens and encrypted data, never the master password or the key. Bodies and headers are not logged; tokens stay only in browser memory, except for the encrypted copy of the optional [quick unlock](quick-unlock.md).
 - Keys in memory cannot be reliably wiped in JavaScript; mitigation: automatic lock (15 min), the Lock button and an abandonment timeout during two-step login.
 
 ## No affiliation
