@@ -9,7 +9,7 @@
 		<!-- O NcModal ignora o Esc quando o foco está num campo (o switch é um input). -->
 		<div class="settings" :aria-busy="busy" @keydown.esc.stop="$emit('close')">
 			<h3>{{ t('cloudwarden', 'Quick unlock') }}</h3>
-			<p v-if="state === 'unsupported'">{{ t('cloudwarden', 'Quick unlock is not available in this browser or at this address.') }}</p>
+			<p v-if="state === 'unsupported'" ref="unsupportedText" tabindex="-1">{{ t('cloudwarden', 'Quick unlock is not available in this browser or at this address.') }}</p>
 			<template v-else-if="state === 'off'">
 				<p>{{ t('cloudwarden', 'Disabled on this device.') }}</p>
 				<NcButton ref="enableButton" wide variant="primary" @click="$emit('enable')">{{ t('cloudwarden', 'Enable quick unlock') }}</NcButton>
@@ -52,6 +52,7 @@ const auto = ref(false)
 const busy = ref(false)
 const confirming = ref(false)
 const error = ref('')
+const unsupportedText = ref<HTMLElement | null>(null)
 const enableButton = ref<{ $el?: HTMLElement } | null>(null)
 const disableButton = ref<{ $el?: HTMLElement } | null>(null)
 const cancelButton = ref<{ $el?: HTMLElement } | null>(null)
@@ -68,7 +69,7 @@ onMounted(async () => {
 		if (info) {
 			const date = new Date(info.createdAt)
 			since.value = Number.isNaN(date.getTime()) ? info.createdAt : date.toLocaleDateString(getCanonicalLocale(), { dateStyle: 'long' })
-			auto.value = info.auto
+			auto.value = saved = info.auto
 		}
 		state.value = info ? 'on' : await passkeySupported() ? 'off' : 'unsupported'
 	} catch {
@@ -76,21 +77,31 @@ onMounted(async () => {
 	}
 })
 
+let saved = false // a última preferência confirmada no IndexedDB
+let latest = 0
+let writes: Promise<unknown> = Promise.resolve()
 /**
- * O checkbox nativo já mudou quando isto roda: o valor acompanha na hora e volta se a gravação falhar, senão o
- * leitor de tela anunciaria um estado que não foi salvo. Sem trava: o IndexedDB grava na ordem dos pedidos.
+ * O checkbox nativo já mudou quando isto roda: o valor acompanha na hora e, se a última gravação falhar, volta ao que
+ * está salvo, senão o leitor de tela anunciaria outro estado. As gravações vão em fila, na ordem dos cliques.
  */
 async function setAuto(value: boolean) {
+	const my = ++latest
 	error.value = ''
 	auto.value = value
+	const write = writes.then(() => session.setQuickUnlockAuto(value))
+	writes = write.catch(() => {})
 	try {
-		if (await session.setQuickUnlockAuto(value)) return
+		if (await write) {
+			saved = value
+			return
+		}
 		// Desativado em outra aba: o switch some, e o foco vai para o que sobrou.
 		state.value = await passkeySupported() ? 'off' : 'unsupported'
 		await nextTick()
-		enableButton.value?.$el?.focus()
+		;(enableButton.value?.$el ?? unsupportedText.value)?.focus()
 	} catch {
-		auto.value = !value
+		if (my !== latest) return
+		auto.value = saved
 		error.value = failed()
 	}
 }

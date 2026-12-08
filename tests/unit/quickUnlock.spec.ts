@@ -375,6 +375,17 @@ describe('desbloquear', () => {
 		expect(session.quickDisabled).toBe(false)
 		expect(await session.quickUnlockInfo()).not.toBeNull()
 	})
+	it('falha do navegador ao conferir a chave privada (que não é MAC recusado) mantém o registro', async () => {
+		const { session, record } = await lockedWithRecord()
+		const privateKey = encType2(randomBytes(64), userKey)
+		api.sync.mockResolvedValue({ ...syncData(), profile: { id: 'user-1', email: EMAIL, key: wrapped, privateKey } })
+		const decrypt = globalThis.crypto.subtle.decrypt.bind(globalThis.crypto.subtle)
+		const spy = vi.spyOn(globalThis.crypto.subtle, 'decrypt')
+		spy.mockImplementationOnce(decrypt).mockRejectedValueOnce(new Error('OperationError')) // registro, depois a chave privada
+		await session.unlockWithPasskey(record)
+		expect(session.quickDisabled).toBe(false)
+		expect(await session.quickUnlockInfo()).not.toBeNull()
+	})
 	it('usa o registro gravado agora, não a cópia lida quando a tela abriu', async () => {
 		const { session, record } = await lockedWithRecord()
 		await session.unlockWithPasskey(record) // "outra aba" renova o token
