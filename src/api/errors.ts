@@ -20,6 +20,11 @@ export class LoginCancelledError extends Error {
 	constructor() { super('Login cancelado') }
 }
 
+/** SSO_ONLY: o servidor recusa o login por senha antes de conferi-la. A mensagem é traduzida para a UI. */
+export class SsoRequiredError extends Error {
+	constructor() { super(t('cloudwarden', 'This server only accepts single sign-on. Reload the page; if the button does not appear, contact your administrator.')) }
+}
+
 /** O item foi alterado em outro cliente depois da última sincronização (o servidor recusou a edição). */
 export class StaleItemError extends Error {
 	constructor() { super('O item foi alterado em outro lugar') }

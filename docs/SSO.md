@@ -25,6 +25,12 @@ page loads after that ask again. Vaultwarden still enforces its own policy. The 
 [memory cache](https://docs.nextcloud.com/server/latest/admin_manual/configuration_server/caching_configuration.html)
 in Nextcloud; without one, every page load asks Vaultwarden.
 
+These refusals are expected, but Vaultwarden logs each one as `[ERROR]`
+(`SSO sign-in is required`, `client_id cannot be blank` or `SSO sign-in is not
+available`). They do not count against the Vaultwarden login rate limit. A rule in
+your proxy or Fail2ban that counts `400` answers of `/identity/connect/token`
+could block the Nextcloud server: exempt it.
+
 This guide covers what is specific to Cloudwarden and using **Nextcloud as the
 identity provider**. Everything about the Vaultwarden server is in its official
 documentation:
@@ -100,18 +106,20 @@ Nextcloud OIDC app uses the verification state of the account, which usually sta
 "not verified" (and is reset when the account is updated). Sign-in then fails with
 `You need to verify your email with your provider` in the Vaultwarden log.
 
-If **every** e-mail in your Nextcloud is set and checked by the administration,
-the OIDC app can declare them all verified:
+The OIDC app can declare every address verified, without checking anything.
+
+> **Warning:** this applies to every user and every OIDC client of the Nextcloud,
+> and other applications may link accounts by a "verified" e-mail. Use it only if
+> **every** address the provider can send is set and checked by the
+> administration, and stays that way: not if anyone can register or change their
+> own e-mail, including through guest accounts or another user backend. Combined
+> with `SSO_SIGNUPS_MATCH_EMAIL=true`, it would allow taking over another person's
+> vault. If you cannot guarantee this, verify addresses some other way or use
+> another identity provider.
 
 ```bash
 php occ config:app:set oidc overwrite_email_verified --value=true --type=string
 ```
-
-> **Warning:** this applies to every user and every OIDC client of the Nextcloud,
-> without checking anything. Do not use it if anyone can register or change their
-> own e-mail, or on installations with open registration. Combined with
-> `SSO_SIGNUPS_MATCH_EMAIL=true`, it would allow taking over another person's
-> vault.
 
 ## 2. Vaultwarden
 
@@ -119,6 +127,7 @@ Follow the [official SSO documentation](https://github.com/dani-garcia/vaultward
 These are the values Cloudwarden was tested with:
 
 ```dotenv
+SIGNUPS_ALLOWED=false
 SSO_ENABLED=true
 SSO_ONLY=false
 SSO_SIGNUPS_ALLOWED=true
@@ -135,6 +144,11 @@ SSO_CLIENT_SECRET=...
 What matters to Cloudwarden:
 
 - `DOMAIN` must be the same URL configured in Cloudwarden.
+- `SIGNUPS_ALLOWED` defaults to `true`, which lets anyone who reaches the server
+  register with a password, bypassing the identity provider. Keep it `false`; SSO
+  sign-up is controlled by `SSO_SIGNUPS_ALLOWED`. A non-empty
+  `SIGNUPS_DOMAINS_WHITELIST` **overrides both**: it reopens password sign-up for
+  the listed domains.
 - `SSO_ONLY=false` keeps master password sign-in. With `true`, Vaultwarden rejects
   it and the app hides the e-mail and master password form. Vaults that are not
   linked to SSO can then no longer be opened, and with

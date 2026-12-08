@@ -91,6 +91,27 @@ test.describe('login com SSO ativado', () => {
 		await expect(page.getByLabel('Senha mestra')).toHaveCount(0)
 	})
 
+	test('sem o campo na tela, o e-mail digitado antes não fica valendo escondido', async ({ page }) => {
+		// Tentativa feita no SSO_ONLY com outro e-mail; o servidor voltou a aceitar senha antes da volta.
+		const token = { access_token: 'a.b.c', UserDecryptionOptions: { HasMasterPassword: true } }
+		await returnFromSso(page, 'outro@exemplo.com', token, { institutional: SSO_EMAIL })
+		await page.getByRole('button', { name: 'Voltar' }).click()
+		await page.route(`${VAULT}/**`, (route) => route.fulfill({ status: 204 }))
+		await ssoButton(page).click()
+		await expect.poll(() => page.evaluate(() => {
+			const attempt = JSON.parse(sessionStorage.getItem('cloudwarden.sso.pending') ?? '{}') as { expected?: string; verifier?: string }
+			return attempt.verifier === 'b'.repeat(43) ? undefined : attempt.expected
+		})).toBe(SSO_EMAIL)
+	})
+
+	test('login por senha recusado pelo SSO_ONLY não é chamado de senha incorreta', async ({ page }) => {
+		await openInSsoMode(page)
+		await page.route('**/proxy/identity/connect/token', (route) => route.fulfill({ status: 400, json: { message: 'SSO sign-in is required' } }))
+		await fillCredentials(page, ACCOUNTS.pbkdf2.email)
+		await expect(page.getByText('Este servidor só aceita autenticação única.')).toBeVisible({ timeout: 60_000 })
+		await expect(page.getByText('E-mail ou senha mestra incorretos.')).toHaveCount(0)
+	})
+
 	test('SSO_ONLY sem e-mail institucional avisa em vez de oferecer a senha', async ({ page }) => {
 		await openInSsoMode(page, '', '', { mode: 'missing_email', ssoOnly: true })
 		await expect(page.getByText('A autenticação única precisa de um e-mail institucional')).toBeVisible()

@@ -90,11 +90,23 @@ describe('native SSO redirect transaction', () => {
 			current.hash = '#cloudwarden-sso?' + new URLSearchParams({ state: url.searchParams.get('state')!, code: 'test-code', scope: 'api offline_access', iss: base })
 		}
 		await start()
-		expect(pendingSsoEmail(email)).toBe('typed@example.test')
-		expect(pendingSsoEmail('other@example.test')).toBeNull()
+		expect(pendingSsoEmail(base, email)).toBe('typed@example.test')
+		expect(pendingSsoEmail(base, 'other@example.test')).toBeNull()
+		expect(pendingSsoEmail('https://other.example.test', email)).toBeNull()
 		expect(consumeSsoCallback(base, email)?.expected).toBe('typed@example.test')
 		await start()
 		expect(() => consumeSsoCallback(base, 'other@example.test')).toThrow()
+	})
+
+	it('restores the typed email of an expired attempt only on the return from the provider', async () => {
+		await beginSso(base, email, 'typed@example.test')
+		const attempt = JSON.parse(values.get('cloudwarden.sso.pending')!)
+		attempt.expires = Date.now() - 1
+		values.set('cloudwarden.sso.pending', JSON.stringify(attempt))
+		current.hash = ''
+		expect(pendingSsoEmail(base, email)).toBeNull()
+		current.hash = '#cloudwarden-sso?code=x'
+		expect(pendingSsoEmail(base, email)).toBe('typed@example.test')
 	})
 
 	it('clears abandoned flows', async () => {

@@ -251,6 +251,7 @@
 		"Use single sign-on": "Usar autenticação única",
 		"The SSO session expired. Start again.": "A sessão SSO expirou. Inicie novamente.",
 		"The authenticated account does not match the institutional email.": "A conta autenticada não corresponde ao e-mail institucional.",
+		"This server only accepts single sign-on. Reload the page; if the button does not appear, contact your administrator.": "Este servidor só aceita autenticação única. Recarregue a página; se o botão não aparecer, fale com a administração.",
 		"The authenticated account does not match the email you entered.": "A conta autenticada não corresponde ao e-mail informado.",
 		"A new vault can only be created for your institutional email.": "Um cofre novo só pode ser criado para o seu e-mail institucional.",
 		"Single sign-on needs a valid managed institutional email. Ask your administrator to set one on your account.": "A autenticação única precisa de um e-mail institucional válido e gerenciado. Peça à administração que defina um na sua conta.",

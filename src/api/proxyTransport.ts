@@ -3,7 +3,7 @@
 import axios from '@nextcloud/axios'
 import { generateUrl } from '@nextcloud/router'
 import { pick } from './endpoints'
-import { StaleItemError, TwoFactorInvalidError, TwoFactorRequiredError } from './errors'
+import { StaleItemError, TwoFactorInvalidError, TwoFactorRequiredError, SsoRequiredError } from './errors'
 import { CLIENT_NAME, CLIENT_VERSION, DEVICE_TYPE, authEmailHeader, deviceIdentifier } from './endpoints'
 
 const url = (p: string) => generateUrl(`/apps/cloudwarden/proxy/${p}`)
@@ -38,11 +38,15 @@ function twoFactorProviders(data: unknown): number[] | null {
 	return (d[key] as unknown[]).map(Number)
 }
 
-/** O 400 do servidor é a recusa do código (e não, por ex., uma senha trocada entre os passos). */
-function isTotpRejection(data: unknown): boolean {
+function errorMessage(data: unknown): string {
 	const d = (data ?? {}) as Record<string, unknown>
 	const model = (pick(d, 'errorModel') ?? {}) as Record<string, unknown>
-	const msg = String(pick(model, 'message') ?? pick(d, 'message') ?? '')
+	return String(pick(model, 'message') ?? pick(d, 'message') ?? '')
+}
+
+/** O 400 do servidor é a recusa do código (e não, por ex., uma senha trocada entre os passos). */
+function isTotpRejection(data: unknown): boolean {
+	const msg = errorMessage(data)
 	// Vaultwarden: "Invalid TOTP code!" (app) e "Token is invalid!" / "No token available!" (e-mail);
 	// Bitwarden oficial: "Two-step token is invalid".
 	return /totp|two.?(factor|step)|verification code|token is invalid|no token available/i.test(msg)
@@ -67,6 +71,7 @@ export async function token(normalizedEmail: string, passwordHash: string, twoFa
 	} catch (e) {
 		const res = (e as { response?: { status?: number; data?: unknown } })?.response
 		if (res?.status === 400) {
+			if (errorMessage(res.data) === 'SSO sign-in is required') throw new SsoRequiredError()
 			const providers = twoFactorProviders(res.data)
 			// Sem código enviado: o servidor aceitou a senha e pede o segundo fator (lista de provedores).
 			// Um token de dispositivo lembrado recusado (expirou, ou é de outro dispositivo) também volta com a lista.

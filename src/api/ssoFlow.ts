@@ -75,11 +75,14 @@ export function consumeSsoCallback(vaultUrl: string, email: string): SsoCallback
 	return { code, verifier: attempt.verifier, expected: attempt.expected, expires: attempt.expires }
 }
 
-/** E-mail typed for the pending transaction of this user, to keep it on screen even if the return is refused. */
-export function pendingSsoEmail(email: string): string | null {
+/** E-mail typed for the pending transaction of this user and server, to keep it on screen. An expired one only
+ * counts on the return from the provider, so that a refused return does not silently swap it. */
+export function pendingSsoEmail(vaultUrl: string, email: string): string | null {
 	try {
 		const attempt = JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? 'null') as Partial<SsoAttempt> | null
-		return attempt?.email === email && typeof attempt.expected === 'string' && attempt.expected ? attempt.expected : null
+		if (attempt?.email !== email || attempt.vaultUrl !== vaultUrl) return null
+		if (!location.hash.startsWith(CALLBACK) && !((attempt.expires ?? 0) > Date.now())) return null
+		return typeof attempt.expected === 'string' && attempt.expected ? attempt.expected : null
 	} catch {
 		return null
 	}
