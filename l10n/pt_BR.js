@@ -92,6 +92,7 @@ OC.L10N.register(
 		"Could not copy": "Não foi possível copiar",
 		"Folder name": "Nome da pasta",
 		"Generator": "Gerador",
+		"Create item with this value": "Criar item com este valor",
 		"Username/Email": "Usuário/E-mail",
 		"Format": "Formato",
 		"Plus-addressed email": "E-mail com subendereço (+)",
