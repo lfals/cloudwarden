@@ -19,12 +19,17 @@
 				<template #icon><NcIconSvgWrapper :path="status === copiedText ? ICON_CHECK : ICON_COPY" /></template>
 			</NcButton>
 		</div>
-		<NcNoteCard v-if="error" type="error" show-alert>{{ error }}</NcNoteCard>
+		<div v-if="error" :id="`${id}-error`">
+			<NcNoteCard type="error" show-alert>{{ error }}</NcNoteCard>
+		</div>
 		<p v-else-if="missing" class="gen__hint">{{ missing }}</p>
-		<p v-else-if="mode !== 'username'" class="gen__hint">{{ t('cloudwarden', 'Approximate strength: {bits} bits', { bits }) }}</p>
-		<span :class="status ? 'gen__hint' : 'gen__sr'" role="status">{{ status }}</span>
+		<!-- A linha tem altura fixa: o aviso de cópia não empurra as opções nem o botão. -->
+		<div class="gen__meta gen__hint">
+			<span v-if="preview && mode !== 'username'">{{ t('cloudwarden', 'Approximate strength: {bits} bits', { bits }) }}</span>
+			<span class="gen__status" role="status">{{ status }}</span>
+		</div>
 
-		<p class="gen__title">{{ t('cloudwarden', 'Options') }}</p>
+		<h3 class="gen__title">{{ t('cloudwarden', 'Options') }}</h3>
 
 		<template v-if="mode === 'password'">
 			<div class="gen__card">
@@ -36,17 +41,17 @@
 			<div class="gen__card">
 				<fieldset class="gen__include">
 					<legend>{{ t('cloudwarden', 'Include') }}</legend>
-					<NcCheckboxRadioSwitch v-model="pw.upper">A-Z</NcCheckboxRadioSwitch>
-					<NcCheckboxRadioSwitch v-model="pw.lower">a-z</NcCheckboxRadioSwitch>
-					<NcCheckboxRadioSwitch v-model="pw.digits">0-9</NcCheckboxRadioSwitch>
-					<NcCheckboxRadioSwitch v-model="pw.symbols">!@#…</NcCheckboxRadioSwitch>
+					<NcCheckboxRadioSwitch v-model="pw.upper"><span class="gen__sr">{{ t('cloudwarden', 'Uppercase') }} </span>A-Z</NcCheckboxRadioSwitch>
+					<NcCheckboxRadioSwitch v-model="pw.lower"><span class="gen__sr">{{ t('cloudwarden', 'Lowercase') }} </span>a-z</NcCheckboxRadioSwitch>
+					<NcCheckboxRadioSwitch v-model="pw.digits"><span class="gen__sr">{{ t('cloudwarden', 'Numbers') }} </span>0-9</NcCheckboxRadioSwitch>
+					<NcCheckboxRadioSwitch v-model="pw.symbols"><span class="gen__sr">{{ t('cloudwarden', 'Symbols') }} </span>!@#…</NcCheckboxRadioSwitch>
 				</fieldset>
 				<div class="gen__mins">
 					<label class="gen__field">{{ t('cloudwarden', 'Minimum numbers') }}
-						<input v-model.number="pw.minDigits" type="number" :min="PASSWORD_MINIMUM.min" :max="PASSWORD_MINIMUM.max" :disabled="!pw.digits">
+						<input v-model.number="pw.minDigits" type="number" :min="PASSWORD_MINIMUM.min" :max="PASSWORD_MINIMUM.max" :disabled="!pw.digits" :aria-invalid="pw.digits && !validMinimum(pw.minDigits!)" :aria-describedby="pw.digits && !validMinimum(pw.minDigits!) ? `${id}-error` : undefined">
 					</label>
 					<label class="gen__field">{{ t('cloudwarden', 'Minimum special characters') }}
-						<input v-model.number="pw.minSymbols" type="number" :min="PASSWORD_MINIMUM.min" :max="PASSWORD_MINIMUM.max" :disabled="!pw.symbols">
+						<input v-model.number="pw.minSymbols" type="number" :min="PASSWORD_MINIMUM.min" :max="PASSWORD_MINIMUM.max" :disabled="!pw.symbols" :aria-invalid="pw.symbols && !validMinimum(pw.minSymbols!)" :aria-describedby="pw.symbols && !validMinimum(pw.minSymbols!) ? `${id}-error` : undefined">
 					</label>
 				</div>
 				<NcCheckboxRadioSwitch v-model="pw.avoidAmbiguous">{{ t('cloudwarden', 'Avoid ambiguous characters') }}</NcCheckboxRadioSwitch>
@@ -104,7 +109,7 @@ import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwit
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import {
-	DEFAULT_PASSPHRASE_OPTIONS, DEFAULT_PASSWORD_OPTIONS, DEFAULT_USERNAME_OPTIONS, PASSPHRASE_WORDS, PASSWORD_LENGTH, PASSWORD_MINIMUM, USERNAME_RANDOM_LENGTH,
+	DEFAULT_PASSPHRASE_OPTIONS, DEFAULT_PASSWORD_OPTIONS, DEFAULT_USERNAME_OPTIONS, PASSPHRASE_WORDS, PASSWORD_LENGTH, PASSWORD_MINIMUM, USERNAME_RANDOM_LENGTH, validMinimum,
 	generatePassphrase, generatePassword, generateUsername, passphraseEntropyBits, passwordEntropyBits,
 } from '../crypto/generator'
 import { copySecret } from '../clipboard'
@@ -204,15 +209,17 @@ onBeforeUnmount(() => { resetCopied(); preview.value = '' })
 .gen--boxed { padding: 12px; border: 1px solid var(--color-border); border-radius: var(--border-radius-large); background: var(--color-background-hover); }
 .gen__modes { display: flex; gap: 4px; padding: 4px; border: 1px solid var(--color-border); border-radius: var(--border-radius-large); background: var(--color-main-background); }
 .gen__mode { flex: 1 1 0; min-width: 0; height: auto; margin: 0; padding-inline: 6px; line-height: 1.3; white-space: normal; border: 0; border-radius: var(--border-radius-element, 8px); background: transparent; color: var(--color-main-text); font-weight: bold; }
-.gen__mode:hover { background: var(--color-background-hover); }
-.gen__mode[aria-pressed='true'] { background: var(--color-primary-element-light); color: var(--color-primary-element-light-text); }
-.gen__mode:focus-visible { outline: 2px solid var(--color-main-text); }
+.gen__mode[aria-pressed='false']:hover { background: var(--color-background-hover); }
+.gen__mode[aria-pressed='true'] { background: var(--color-primary-element); color: var(--color-primary-element-text); }
+.gen__mode:focus-visible { outline: 2px solid var(--color-main-text); outline-offset: 1px; }
 .gen__card { display: flex; flex-direction: column; gap: 8px; padding: 16px; border: 1px solid var(--color-border); border-radius: var(--border-radius-large); background: var(--color-main-background); }
 .gen__value { flex-direction: row; align-items: center; gap: 4px; padding: 12px 8px 12px 16px; }
 .gen__preview { flex: 1; min-width: 0; font-family: var(--font-monospace, monospace); font-size: 18px; overflow-wrap: anywhere; user-select: all; }
 .gen__digit { color: var(--color-info-text, var(--color-primary-element)); }
 .gen__symbol { color: var(--color-error-text); }
-.gen__title { margin: 8px 0 0; font-weight: bold; }
+.gen__meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; min-height: 20px; }
+.gen__status { margin-inline-start: auto; }
+.gen__title { margin: 8px 0 0; font-size: var(--default-font-size, 15px); font-weight: bold; }
 .gen__field { display: flex; flex-direction: column; justify-content: space-between; gap: 4px; min-width: 0; font-weight: bold; }
 .gen__field input, .gen__field select { width: 100%; margin: 0; font-weight: normal; }
 .gen__include { display: flex; flex-wrap: wrap; column-gap: 12px; margin: 0; padding: 0; border: 0; }
