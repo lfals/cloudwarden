@@ -23,7 +23,7 @@ The browser can support PRF while a particular authenticator does not: in that c
 
 Optionally, **Settings** can try quick unlock automatically (off by default). It tries once when the app is opened, only if the tab is visible and
 nothing was typed. It does not try after a lock: a prompt right after "Lock", or on an idle screen with nobody in front of it, would get in the way.
-Some browsers only show a passkey prompt after a click; there the attempt is silently dropped and the button remains.
+Some browsers only show a passkey prompt after a click; there the screen shows the "passkey not used" message and the button remains.
 
 ## When the record is deleted
 
@@ -34,7 +34,11 @@ The lock screen then says "Quick unlock disabled; use your master password". Sig
 - The record cannot be opened: unknown format, or AES-GCM refuses it.
 - The stored user key no longer opens the account's private key.
 
-Cancelling the prompt, network errors and rate limiting keep the record.
+Cancelling the prompt, network errors and rate limiting keep the record. Disabling in one tab also stops other open tabs from using it.
+
+**Single sign-on caveat:** Vaultwarden 1.37.5 answers `invalid_grant` to a refresh when the identity provider is temporarily unreachable, the same
+response as for a revoked token ([dani-garcia/vaultwarden#7775](https://github.com/dani-garcia/vaultwarden/issues/7775)). The app cannot tell them
+apart and deletes the record; sign in again and re-enable it.
 
 **A passkey removed from the authenticator is not detected.** WebAuthn reports it with the same `NotAllowedError` as a cancelled prompt, on purpose,
 so deleting on that error would also delete the record whenever someone cancels. The message on the lock screen tells the person to disable quick
@@ -57,7 +61,7 @@ hand, on a Nextcloud served over HTTPS or on `localhost`.
 | 6 | Lock, start the passkey unlock and cancel the system prompt | Vault stays locked with a neutral message; the button and what was typed are still there |
 | 7 | Disable in Settings (confirm), then lock | Only the master password form is shown |
 | 8 | Enable, change the master password in Vaultwarden, then use the passkey | "Quick unlock disabled; use your master password"; the button disappears |
-| 9 | Turn on the automatic attempt, then reload the page | One prompt; cancelling it shows no message and does not ask again |
+| 9 | Turn on the automatic attempt, then reload the page | One prompt; cancelling it shows the neutral message and does not ask again |
 | 10 | Delete the passkey in the system settings, then use the button | Neutral message; the record stays until disabled in Settings |
 
 | Browser and authenticator | Date | Result |

@@ -126,6 +126,9 @@ test.describe('desbloqueio rápido', () => {
 		await expect(page.getByRole('status').filter({ hasText: DISMISSED })).toBeVisible()
 		await expect(page.getByRole('alert')).toHaveCount(0)
 		await expect(page.getByLabel('Senha mestra')).toHaveValue('digitada-pela-metade')
+		await page.setViewportSize({ width: 320, height: 740 })
+		expect(await button(page, QUICK).locator('.button-vue__text').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+		await page.setViewportSize({ width: 1280, height: 720 })
 		await expect(unlockedUi(page)).toBeHidden()
 		expect(await records(page)).toBe(1)
 		expect(await violations(page, '.cloudwarden')).toEqual([])
@@ -211,15 +214,17 @@ test.describe('desbloqueio rápido', () => {
 		const panel = await settings(page)
 		const auto = panel.getByRole('switch', { name: 'Tentar o desbloqueio rápido automaticamente ao abrir o aplicativo' })
 		await expect(auto).not.toBeChecked()
-		await panel.getByText('Tentar o desbloqueio rápido automaticamente ao abrir o aplicativo').click()
+		await auto.focus()
+		await page.keyboard.press('Space')
 		await expect(auto).toBeChecked()
+		await expect(auto).toBeFocused()
 		await page.keyboard.press('Escape')
 		await expect(panel).toBeHidden()
 
 		await page.reload()
 		await expect(unlockedUi(page)).toBeVisible({ timeout: 60_000 })
 
-		// Dispensada: uma chamada só, sem mensagem de erro, e o registro fica.
+		// Dispensada: uma chamada só, mensagem neutra (sem alerta) e o registro fica.
 		await page.addInitScript(dismissAll)
 		await page.reload()
 		await expect(button(page, QUICK)).toBeFocused()
@@ -227,7 +232,7 @@ test.describe('desbloqueio rápido', () => {
 		await page.waitForTimeout(1_000)
 		expect(await prompts(page)).toBe(1)
 		await expect(page.getByRole('alert')).toHaveCount(0)
-		await expect(page.getByText(DISMISSED)).toBeHidden()
+		await expect(page.getByRole('status').filter({ hasText: DISMISSED })).toBeVisible()
 		expect(await records(page)).toBe(1)
 
 		// Entrar com a senha e bloquear não dispara um pedido novo.
@@ -238,6 +243,21 @@ test.describe('desbloqueio rápido', () => {
 		await lockVault(page)
 		await expect(button(page, QUICK)).toBeFocused()
 		expect(await prompts(page)).toBe(1)
+	})
+
+	test('registro de um navegador que perdeu o PRF ainda pode ser desativado', async ({ page }) => {
+		await virtualAuthenticator(page)
+		await unlock(page, ACCOUNTS.pbkdf2.email)
+		await enable(page)
+		await page.addInitScript(() => {
+			(window.PublicKeyCredential as unknown as { getClientCapabilities: () => Promise<object> }).getClientCapabilities = async () => ({ 'extension:prf': false })
+		})
+		await unlock(page, ACCOUNTS.pbkdf2.email)
+		const panel = await settings(page)
+		await panel.getByRole('button', { name: 'Desativar desbloqueio rápido', exact: true }).click()
+		await panel.getByRole('button', { name: 'Desativar', exact: true }).click()
+		await expect(page.getByText('Desbloqueio rápido desativado neste dispositivo.')).toBeVisible()
+		expect(await records(page)).toBe(0)
 	})
 
 	test('sem PRF anunciado as configurações dizem que não está disponível', async ({ page }) => {

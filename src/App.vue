@@ -13,7 +13,7 @@
 					<!-- Só aparece quando este navegador tem um registro de desbloqueio rápido; vale também com SSO_ONLY. -->
 					<NcNoteCard v-if="session.quickDisabled" type="warning" show-alert>{{ t('cloudwarden', 'Quick unlock disabled; use your master password.') }}</NcNoteCard>
 					<div v-if="showQuick" class="quick">
-						<NcButton ref="quickButton" wide variant="primary" :disabled="locked || !quickRecord" @click="quickUnlock()">
+						<NcButton ref="quickButton" wide variant="primary" :disabled="locked || !quickRecord" @click="quickUnlock">
 							<template v-if="quickBusy" #icon>
 								<NcLoadingIcon :size="20" />
 							</template>
@@ -44,7 +44,7 @@
 								:disabled="locked"
 								:readonly="mode === 'login'"
 								:error="hasError"
-								@update:model-value="error = ''" />
+								@update:model-value="typed" />
 							<NcPasswordField
 								ref="passwordField"
 								v-model="password"
@@ -53,7 +53,7 @@
 								required
 								:disabled="locked"
 								:error="hasError"
-								@update:model-value="error = ''" />
+								@update:model-value="typed" />
 							<NcCheckboxRadioSwitch v-model="rememberEmail" :disabled="locked">{{ t('cloudwarden', 'Remember email on this device') }}</NcCheckboxRadioSwitch>
 						</template>
 						<template v-else>
@@ -227,12 +227,19 @@ async function findQuickUnlock() {
 	await nextTick()
 	if (!opened || !showQuick.value || locked.value || password.value) return // quem já está digitando não é interrompido
 	quickButton.value?.$el?.focus()
-	if (auto && document.visibilityState === 'visible') await quickUnlock(true)
+	if (auto && document.visibilityState === 'visible') await quickUnlock()
 }
 watch([email, () => session.unlocked, mode], () => { void findQuickUnlock() }, { immediate: true })
 
-/** `auto`: tentativa feita pelo app. Se for dispensada, nada é dito: a pessoa não pediu. */
-async function quickUnlock(auto = false) {
+/** Quem começou a digitar não perde o foco nem recebe um pedido de passkey. */
+function typed() {
+	error.value = ''
+	quickStatus.value = ''
+	screenOpened = false
+	autoPending = false
+}
+
+async function quickUnlock() {
 	const record = quickRecord.value
 	if (!record || locked.value) return
 	quickBusy.value = true
@@ -249,7 +256,7 @@ async function quickUnlock(auto = false) {
 		const status = (e as { response?: { status?: number } })?.response?.status
 		if (isPromptDismissed(e)) {
 			// O WebAuthn não diz se a pessoa cancelou ou se a credencial não existe mais; por isso o registro fica.
-			if (!auto) quickStatus.value = t('cloudwarden', 'Passkey not used. Try again or use your master password. If the passkey was removed from your device, disable quick unlock in the settings.')
+			quickStatus.value = t('cloudwarden', 'Passkey not used. Try again or use your master password. If the passkey was removed from your device, sign in with the master password and disable quick unlock in the settings.')
 		} else if (!(e instanceof QuickUnlockDisabledError)) { // esse já tem o aviso próprio
 			quickError.value = status === 429 ? t('cloudwarden', 'Too many attempts. Please wait a moment.')
 				: t('cloudwarden', 'Could not unlock with the passkey.')

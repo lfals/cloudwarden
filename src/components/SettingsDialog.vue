@@ -7,7 +7,7 @@
 <template>
 	<NcDialog :open="true" :name="t('cloudwarden', 'Vault settings')" size="small" @closing="$emit('close')" @update:open="$event || $emit('close')">
 		<!-- O NcModal ignora o Esc quando o foco está num campo (o switch é um input). -->
-		<div class="settings" @keydown.esc.stop="$emit('close')">
+		<div class="settings" :aria-busy="busy" @keydown.esc.stop="$emit('close')">
 			<h3>{{ t('cloudwarden', 'Quick unlock') }}</h3>
 			<p v-if="state === 'unsupported'">{{ t('cloudwarden', 'Quick unlock is not available in this browser or at this address.') }}</p>
 			<template v-else-if="state === 'off'">
@@ -17,15 +17,15 @@
 			<template v-else-if="state === 'on'">
 				<p>{{ t('cloudwarden', 'Enabled on this device since {date}.', { date: since }) }}</p>
 				<template v-if="!confirming">
-					<NcCheckboxRadioSwitch type="switch" :model-value="auto" :disabled="busy" @update:model-value="setAuto">
+					<NcCheckboxRadioSwitch type="switch" :model-value="auto" @update:model-value="setAuto">
 						{{ t('cloudwarden', 'Try quick unlock automatically when the app opens') }}
 					</NcCheckboxRadioSwitch>
-					<NcButton ref="disableButton" wide variant="secondary" :disabled="busy" @click="ask">{{ t('cloudwarden', 'Disable quick unlock') }}</NcButton>
+					<NcButton ref="disableButton" wide variant="secondary" @click="ask">{{ t('cloudwarden', 'Disable quick unlock') }}</NcButton>
 				</template>
 				<div v-else class="settings__confirm" role="group" aria-labelledby="cloudwarden-disable-question">
 					<p id="cloudwarden-disable-question">{{ t('cloudwarden', 'Disable quick unlock? The record in this browser will be erased and only the master password will open the vault.') }}</p>
-					<NcButton ref="cancelButton" wide variant="secondary" :disabled="busy" @click="cancel">{{ t('cloudwarden', 'Cancel') }}</NcButton>
-					<NcButton wide variant="error" :disabled="busy" aria-describedby="cloudwarden-disable-question" @click="disable">{{ t('cloudwarden', 'Disable') }}</NcButton>
+					<NcButton ref="cancelButton" wide variant="secondary" @click="cancel">{{ t('cloudwarden', 'Cancel') }}</NcButton>
+					<NcButton wide variant="error" aria-describedby="cloudwarden-disable-question" @click="disable">{{ t('cloudwarden', 'Disable') }}</NcButton>
 				</div>
 			</template>
 			<NcNoteCard v-if="error" type="error" show-alert>{{ error }}</NcNoteCard>
@@ -58,28 +58,31 @@ const failed = () => t('cloudwarden', 'Could not complete the operation. Please 
 
 onMounted(async () => {
 	try {
-		if (!hasUid() || !(await passkeySupported())) {
+		if (!hasUid()) {
 			state.value = 'unsupported'
 			return
 		}
+		// O registro vem antes do suporte: o que existe precisa poder ser apagado mesmo que o navegador perca o PRF.
 		const info = await session.quickUnlockInfo()
 		if (info) {
 			const date = new Date(info.createdAt)
 			since.value = Number.isNaN(date.getTime()) ? info.createdAt : date.toLocaleDateString(getCanonicalLocale(), { dateStyle: 'long' })
 			auto.value = info.auto
 		}
-		state.value = info ? 'on' : 'off'
+		state.value = info ? 'on' : await passkeySupported() ? 'off' : 'unsupported'
 	} catch {
 		state.value = 'unsupported' // armazenamento indisponível
 	}
 })
 
+// Os controles não são desabilitados enquanto gravam: o navegador tiraria o foco do que foi acionado.
 async function setAuto(value: boolean) {
+	if (busy.value) return
 	error.value = ''
 	busy.value = true
 	try {
-		await session.setQuickUnlockAuto(value)
-		auto.value = value
+		if (await session.setQuickUnlockAuto(value)) auto.value = value
+		else state.value = 'off' // desativado em outra aba
 	} catch {
 		error.value = failed()
 	} finally {
@@ -93,11 +96,13 @@ async function ask() {
 	cancelButton.value?.$el?.focus() // o foco começa na saída segura
 }
 async function cancel() {
+	if (busy.value) return
 	confirming.value = false
 	await nextTick()
 	disableButton.value?.$el?.focus()
 }
 async function disable() {
+	if (busy.value) return
 	busy.value = true
 	try {
 		await session.disableQuickUnlock()

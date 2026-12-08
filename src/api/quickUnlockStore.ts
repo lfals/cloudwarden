@@ -71,10 +71,29 @@ export const replaceRecord = (record: QuickRecord) => run<void>('readwrite', (st
 	}
 })
 
-export const setRecordAuto = (owner: string, account: string, auto: boolean) => run<void>('readwrite', (store) => {
+/** false quando o registro já não existe (desativado em outra aba). */
+export const setRecordAuto = (owner: string, account: string, auto: boolean) => run<boolean>('readwrite', (store, done) => {
 	const req = store.get([owner, account])
 	req.onsuccess = () => {
+		done(Boolean(req.result))
 		if (req.result) store.put({ ...(req.result as QuickRecord), auto })
+	}
+})
+
+/** O que está gravado agora: a cópia em memória de uma aba pode ter sido desativada ou regravada por outra. */
+export const readRecord = (owner: string, account: string) => run<QuickRecord | null>('readonly', (store, done) => {
+	const req = store.get([owner, account])
+	req.onsuccess = () => done((req.result as QuickRecord | undefined) ?? null)
+})
+
+/** Apaga só se o gravado ainda é este mesmo (credencial e gravação): uma recusa atrasada não leva um registro mais novo. */
+export const deleteSameRecord = (record: QuickRecord) => run<boolean>('readwrite', (store, done) => {
+	const req = store.get([record.owner, record.account])
+	req.onsuccess = () => {
+		const current = req.result as QuickRecord | undefined
+		const same = current !== undefined && String(current.credentialId) === String(record.credentialId) && String(current.iv) === String(record.iv)
+		done(same)
+		if (same) store.delete([record.owner, record.account])
 	}
 })
 
