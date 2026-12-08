@@ -58,16 +58,20 @@
 		<NcNoteCard v-if="error" type="error" show-alert>{{ error }}</NcNoteCard>
 		<p v-else-if="missing" class="gen__bits">{{ missing }}</p>
 		<template v-else>
-			<output class="gen__preview" aria-live="off">{{ preview }}</output>
+			<output class="gen__preview" aria-live="off" @copy.prevent="copy">{{ preview }}</output>
 			<p v-if="mode !== 'username'" class="gen__bits">{{ t('cloudwarden', 'Approximate strength: {bits} bits', { bits }) }}</p>
 		</template>
 
 		<div class="gen__actions">
-			<NcButton variant="secondary" @click="regenerate">{{ t('cloudwarden', 'Generate another') }}</NcButton>
-			<NcButton variant="secondary" :disabled="!preview" @click="copy">{{ copied ? t('cloudwarden', 'Copied') : t('cloudwarden', 'Copy') }}</NcButton>
+			<NcButton variant="secondary" :disabled="!preview" @click="regenerate">{{ t('cloudwarden', 'Generate another') }}</NcButton>
+			<NcButton variant="secondary" :disabled="!preview" @click="copy">
+				<span aria-hidden="true">{{ copied ? t('cloudwarden', 'Copied') : t('cloudwarden', 'Copy') }}</span>
+				<span class="gen__sr">{{ t('cloudwarden', 'Copy') }}</span>
+			</NcButton>
 			<NcButton variant="primary" :disabled="!preview" @click="$emit('use', preview, target)">{{ useLabel ?? (target === 'username' ? t('cloudwarden', 'Use as username') : t('cloudwarden', 'Use as password')) }}</NcButton>
 		</div>
-		<span class="gen__sr" role="status">{{ status }}</span>
+		<!-- O sucesso já aparece no botão; a falha precisa ficar visível. -->
+		<span :class="copied ? 'gen__sr' : 'gen__bits'" role="status">{{ status }}</span>
 	</section>
 </template>
 
@@ -146,6 +150,7 @@ async function copy() {
 		status.value = t('cloudwarden', 'Copied')
 		copiedTimer = setTimeout(resetCopied, 2000)
 	} catch {
+		resetCopied()
 		status.value = t('cloudwarden', 'Could not copy')
 	}
 }

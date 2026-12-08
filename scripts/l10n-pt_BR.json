@@ -117,6 +117,7 @@
 		"The generated address would be too long. Shorten the random part or the base.": "O endereço gerado ficaria longo demais. Reduza a parte aleatória ou a base.",
 		"The separator cannot contain spaces, control characters or @": "O separador não pode ter espaços, caracteres de controle nem @",
 		"Generate username": "Gerar nome de usuário",
+		"Generate password": "Gerar senha",
 		"Use as username": "Usar como usuário",
 		"Use as password": "Usar como senha",
 		"Type": "Tipo",

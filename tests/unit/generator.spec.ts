@@ -121,6 +121,20 @@ describe('generateUsername', () => {
 		expect(gen({ kind: 'catchall', domain, length: 6 })).toHaveLength(254)
 		expect(() => gen({ kind: 'catchall', domain, length: 7 })).toThrow(/too long/)
 	})
+	it('aplica os limites de tamanho à forma ASCII (punycode) do domínio', () => {
+		// 60 letras acentuadas viram um rótulo de mais de 63 octetos; um rótulo não começa por acento combinante.
+		for (const domain of [`${'é'.repeat(60)}.com`, '\u0301a.com']) expect(() => gen({ kind: 'catchall', domain })).toThrow(/valid domain/)
+		const domain = `${Array(6).fill('é'.repeat(40)).join('.')}.com` // 249 caracteres, mas 285 em punycode
+		expect(() => gen({ kind: 'catchall', domain })).toThrow(/too long/)
+	})
+	it('recusa o e-mail-base cuja parte local passa de 64, mesmo com etiqueta', () => {
+		expect(() => gen({ baseEmail: `ana+${'x'.repeat(61)}@exemplo.com` })).toThrow(/valid base email/)
+	})
+	it('o usuário aleatório não traz hífen além do separador', () => {
+		let i = 0
+		const all = new Set(Array.from({ length: WORDLIST.length }, () => gen({ kind: 'words', separator: '.' }, (max) => i++ % max).split('.')[0]))
+		for (const w of all) expect(w).not.toContain('-')
+	})
 	it('distribuição básica: todos os 36 caracteres aparecem sem concentração', () => {
 		const counts = new Map<string, number>()
 		for (let i = 0; i < 1000; i++) for (const c of gen({ kind: 'catchall', domain: 'a.co', length: 32 }).split('@')[0]) counts.set(c, (counts.get(c) ?? 0) + 1)

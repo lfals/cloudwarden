@@ -4,7 +4,7 @@
 -->
 <!-- Gerador avulso. Quem usa monta com v-if: ao fechar (ou bloquear) o valor gerado é descartado junto. -->
 <template>
-	<NcDialog :open="true" :name="t('cloudwarden', 'Generator')" size="normal" @update:open="$event || $emit('close')">
+	<NcDialog :open="true" :name="t('cloudwarden', 'Generator')" size="normal" @closing="$emit('close')" @update:open="$event || $emit('close')">
 		<!-- O NcModal ignora o Esc quando o foco está num campo de texto; sem isto o teclado não fecha o diálogo. -->
 		<div class="gendialog" @keydown.esc.stop="$emit('close')">
 			<PasswordGenerator :use-label="t('cloudwarden', 'Create item with this value')" @use="(value, field) => $emit('create', value, field)" />

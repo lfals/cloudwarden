@@ -67,11 +67,16 @@ test.describe('gerador no formulário de item', () => {
 		await gen.getByRole('button', { name: 'Usuário/E-mail' }).click()
 		const value = await output.innerText()
 		await gen.getByRole('button', { name: 'Copiar', exact: true }).click()
-		await expect(gen.getByRole('button', { name: 'Copiado' })).toBeVisible()
+		await expect(gen.getByRole('button', { name: 'Copiar', exact: true })).toContainText('Copiado')
 		expect(await clipboard(page)).toBe(value)
 		await gen.getByRole('button', { name: 'Usar como usuário' }).click()
 		await expect(page.getByRole('textbox', { name: 'Usuário', exact: true })).toHaveValue(value)
 		await expect(gen).toHaveCount(0)
+		await expect(page.getByRole('textbox', { name: 'Usuário', exact: true })).toBeFocused()
+
+		await page.getByRole('button', { name: 'Gerar senha' }).click()
+		await gen.getByRole('button', { name: 'Usar como senha' }).click()
+		await expect(page.getByRole('textbox', { name: 'Senha', exact: true })).toBeFocused()
 	})
 })
 
@@ -125,8 +130,13 @@ test.describe('gerador avulso', () => {
 		await dialog(page).getByLabel('Separador').press('Escape')
 		await closed(page)
 
-		// E o botão de fechar do próprio diálogo.
+		// E o botão de fechar do próprio diálogo; reabrir sem esperar a animação de saída não é ignorado.
 		await open(page)
+		await dialog(page).getByRole('button', { name: 'Fechar' }).click()
+		await expect(button(page)).toBeFocused()
+		await button(page).press('Enter')
+		await page.waitForTimeout(500)
+		await opened(page)
 		await dialog(page).getByRole('button', { name: 'Fechar' }).click()
 		await closed(page)
 	})
@@ -151,8 +161,15 @@ test.describe('gerador avulso', () => {
 		await expect(output).not.toHaveText(first)
 		const value = await output.innerText()
 		await dialog(page).getByRole('button', { name: 'Copiar', exact: true }).click()
-		await expect(dialog(page).getByRole('button', { name: 'Copiado' })).toBeVisible()
+		await expect(dialog(page).getByRole('button', { name: 'Copiar', exact: true })).toContainText('Copiado')
 		expect(await clipboard(page)).toBe(value)
+		await page.clock.fastForward('00:31')
+		await expect.poll(() => clipboard(page)).toBe('')
+
+		// Ctrl+C sobre o valor também entra na limpeza automática, sem cancelar a pendente.
+		await output.click()
+		await page.keyboard.press('ControlOrMeta+c')
+		await expect.poll(() => clipboard(page)).toBe(value)
 		await page.clock.fastForward('00:31')
 		await expect.poll(() => clipboard(page)).toBe('')
 

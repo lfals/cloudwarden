@@ -8,6 +8,7 @@ export const CLIPBOARD_CLEAR_MS = 30_000
 // em vez de deixar o timer da cópia anterior apagar a nova antes da hora.
 let pending: { text: string; timer: ReturnType<typeof setTimeout> } | null = null
 let listeningOn: object | null = null
+let locks = 0 // sobe a cada limpeza imediata: uma cópia ainda em andamento não pode sobreviver a ela
 
 /**
  * Lê a área de transferência só se o navegador já concedeu a permissão (sem abrir pedido de permissão).
@@ -51,8 +52,10 @@ function listen(): void {
 
 /** Copia um segredo e agenda a limpeza. Lança se a cópia falhar. */
 export async function copySecret(text: string, clearMs: number = CLIPBOARD_CLEAR_MS): Promise<void> {
+	const started = locks
 	await navigator.clipboard.writeText(text)
 	cancelClipboardClear()
+	if (started !== locks) return clearIfStillOurs(text) // o cofre bloqueou enquanto a escrita não terminava
 	// O próprio writeText não dispara o evento `copy`; só cópias do usuário (atalho do navegador) disparam.
 	listen()
 	pending = { text, timer: setTimeout(() => { const p = pending; pending = null; if (p) void clearIfStillOurs(p.text) }, clearMs) }
@@ -66,6 +69,7 @@ export function cancelClipboardClear(): void {
 
 /** Limpa agora o que ainda for o segredo copiado (usado ao bloquear o cofre). */
 export async function clearClipboardNow(): Promise<void> {
+	locks++
 	const p = pending
 	if (!p) return
 	cancelClipboardClear()

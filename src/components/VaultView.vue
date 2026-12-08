@@ -203,6 +203,7 @@ async function run(fn: () => Promise<unknown>, ok: string): Promise<boolean> {
 function startNew(type: number) { vault.selectedId = null; editing.value = { newType: type } }
 
 async function closeGenerator() {
+	if (!generatorOpen.value) return // o diálogo avisa ao começar a fechar e de novo ao terminar
 	generatorOpen.value = false
 	await nextTick()
 	generatorButton.value?.$el.focus()

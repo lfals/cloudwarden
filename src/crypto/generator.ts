@@ -99,20 +99,29 @@ export const USERNAME_RANDOM_LENGTH = { min: 4, max: 32 }
 const RANDOM_CHARS = SETS.lower + SETS.digits
 const MAX_EMAIL = 254
 const MAX_LOCAL = 64
+// Sem as palavras com hífen: o único separador no usuário é o escolhido.
+const USERNAME_WORDS = WORDLIST.filter((w) => !w.includes('-'))
 // Parte local sem aspas (RFC 5322, dot-atom): sem espaços, controles nem "@".
 const LOCAL = /^[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*$/
 // Rótulo de domínio; aceita letras acentuadas (IDN), sem hífen nas pontas.
-const LABEL = /^(?!-)[\p{L}\p{M}\p{N}-]{1,63}(?<!-)$/u
+const LABEL = /^(?![-\p{M}])[\p{L}\p{M}\p{N}-]+(?<!-)$/u
 
-function isDomain(domain: string): boolean {
+/** Forma ASCII (punycode) do domínio, na qual valem os limites de tamanho; null se ele não for válido. */
+function asciiDomain(domain: string): string | null {
 	const labels = domain.split('.')
-	return labels.length >= 2 && labels.every((l) => LABEL.test(l)) && !/^\d+$/.test(labels[labels.length - 1])
+	if (labels.length < 2 || !labels.every((l) => LABEL.test(l)) || /^\d+$/.test(labels[labels.length - 1])) return null
+	try {
+		const ascii = new URL(`http://${domain}`).hostname
+		return ascii.split('.').every((l) => l.length <= 63) ? ascii : null
+	} catch {
+		return null
+	}
 }
 
 /** Monta o endereço e só o devolve se couber nos limites de um e-mail. */
-function address(local: string, domain: string): string {
+function address(local: string, domain: string, ascii: string): string {
 	const email = `${local}@${domain}`
-	if (local.length > MAX_LOCAL || email.length > MAX_EMAIL) throw new RangeError(t('cloudwarden', 'The generated address would be too long. Shorten the random part or the base.'))
+	if (local.length > MAX_LOCAL || local.length + 1 + ascii.length > MAX_EMAIL) throw new RangeError(t('cloudwarden', 'The generated address would be too long. Shorten the random part or the base.'))
 	return email
 }
 
@@ -131,17 +140,19 @@ export function generateUsername(o: UsernameOptions, rng: Rng = randomInt): stri
 		const [local, domain, ...rest] = o.baseEmail.split('@')
 		// Uma etiqueta já presente no e-mail-base é substituída, não acumulada.
 		const base = local.split('+')[0]
-		if (rest.length || !domain || !LOCAL.test(local) || !LOCAL.test(base) || !isDomain(domain)) throw new Error(t('cloudwarden', 'Enter a valid base email, like name@example.com'))
-		return address(`${base}+${randomPart(o.length, rng)}`, domain)
+		const ascii = domain ? asciiDomain(domain) : null
+		if (rest.length || !ascii || local.length > MAX_LOCAL || !LOCAL.test(local) || !LOCAL.test(base)) throw new Error(t('cloudwarden', 'Enter a valid base email, like name@example.com'))
+		return address(`${base}+${randomPart(o.length, rng)}`, domain!, ascii)
 	}
 	if (o.kind === 'catchall') {
-		if (!isDomain(o.domain)) throw new Error(t('cloudwarden', 'Enter a valid domain, like example.com'))
-		return address(randomPart(o.length, rng), o.domain)
+		const ascii = asciiDomain(o.domain)
+		if (!ascii) throw new Error(t('cloudwarden', 'Enter a valid domain, like example.com'))
+		return address(randomPart(o.length, rng), o.domain, ascii)
 	}
 	const separator = o.separator.slice(0, 3)
 	if (/[\s\p{C}@]/u.test(separator)) throw new Error(t('cloudwarden', 'The separator cannot contain spaces, control characters or @'))
 	const words = [0, 1].map(() => {
-		const w = WORDLIST[rng(WORDLIST.length)]
+		const w = USERNAME_WORDS[rng(USERNAME_WORDS.length)]
 		return o.capitalize ? w[0].toUpperCase() + w.slice(1) : w
 	})
 	return words.join(separator) + String(rng(100)).padStart(2, '0')
