@@ -11,6 +11,7 @@
 		</div>
 		<nav class="vault__nav" :aria-label="t('cloudwarden', 'Filters')">
 			<NcButton class="vault__lock" @click="$emit('lock')">{{ t('cloudwarden', 'Lock') }}</NcButton>
+			<NcButton ref="generatorButton" class="vault__generator" variant="tertiary" :disabled="busy" aria-haspopup="dialog" @click="generatorOpen = true">{{ t('cloudwarden', 'Generator') }}</NcButton>
 			<NcButton v-for="f in typeFilters" :key="String(f.id)" class="nav" :class="{ 'nav--active': isTypeActive(f.id) }" variant="tertiary"
 				:disabled="busy" :aria-pressed="isTypeActive(f.id)" @click="setType(f.id)">
 				{{ f.label }}
@@ -63,7 +64,7 @@
 
 		<section class="vault__detail" :class="{ 'vault__detail--visible': vault.selected || editing }" :aria-label="t('cloudwarden', 'Item details')">
 
-			<CipherForm v-if="editing" :key="editing.cipher?.id ?? 'novo-' + editing.newType" :cipher="editing.cipher" :new-type="editing.newType" @saved="onSaved" @cancel="cancelEditing" @saving="busy = $event" />
+			<CipherForm v-if="editing" :key="editing.cipher?.id ?? `novo-${editing.newType}-${editing.seq}`" :cipher="editing.cipher" :new-type="editing.newType" :prefill="editing.prefill" @saved="onSaved" @cancel="cancelEditing" @saving="busy = $event" />
 			<template v-else>
 				<NcButton v-if="vault.selected" class="vault__back" variant="tertiary" :disabled="busy" @click="back">
 					<template #icon><span aria-hidden="true">←</span></template>
@@ -86,6 +87,7 @@
 			:message="t('cloudwarden', 'The folder “{nome}” will be deleted. The items inside it are not erased: they end up with no folder.', { nome: folderTarget?.name ?? '' })"
 			:confirm-label="t('cloudwarden', 'Delete folder')" @confirm="deleteFolder" />
 		<NameDialog v-model:open="nameOpen" :title="folderTarget ? t('cloudwarden', 'Rename folder') : t('cloudwarden', 'New folder')" :initial="folderTarget?.name" @save="saveFolder" />
+		<GeneratorDialog v-if="generatorOpen" @close="closeGenerator" @create="createFromGenerator" />
 	</div>
 </template>
 
@@ -101,6 +103,7 @@ import NcTextField from '@nextcloud/vue/components/NcTextField'
 import CipherDetail from './CipherDetail.vue'
 import CipherForm from './CipherForm.vue'
 import ConfirmDialog from './ConfirmDialog.vue'
+import GeneratorDialog from './GeneratorDialog.vue'
 import NameDialog from './NameDialog.vue'
 import { typeName } from './labels'
 import { draftFromCipher, type DecryptedAttachment, type DecryptedCipher } from '../crypto/cipher'
@@ -116,7 +119,10 @@ const vault = useVault()
 const session = useSession()
 const detail = ref<{ focus?: () => void } | null>(null)
 
-const editing = ref<{ cipher?: DecryptedCipher; newType?: number } | null>(null)
+const editing = ref<{ cipher?: DecryptedCipher; newType?: number; prefill?: { username?: string; password?: string }; seq?: number } | null>(null)
+const generatorOpen = ref(false)
+const generatorButton = ref<{ $el: HTMLElement } | null>(null)
+let generated = 0 // recria o formulário mesmo que já haja um item novo aberto
 const busy = ref(false)
 const status = ref('')
 const error = ref('')
@@ -195,6 +201,20 @@ async function run(fn: () => Promise<unknown>, ok: string): Promise<boolean> {
 }
 
 function startNew(type: number) { vault.selectedId = null; editing.value = { newType: type } }
+
+async function closeGenerator() {
+	generatorOpen.value = false
+	await nextTick()
+	generatorButton.value?.$el.focus()
+}
+async function createFromGenerator(value: string, field: 'username' | 'password') {
+	generatorOpen.value = false
+	// Ao desmontar, o diálogo devolve o foco ao botão num setTimeout; o formulário só abre depois, para ficar com o foco.
+	await nextTick()
+	await new Promise((resolve) => setTimeout(resolve))
+	vault.selectedId = null
+	editing.value = { newType: 1, prefill: { [field]: value }, seq: ++generated }
+}
 
 async function onSaved(c: DecryptedCipher) {
 	editing.value = null
@@ -280,8 +300,8 @@ async function deleteFolder() {
 .vault__nav :deep(.button-vue) { width: 100%; }
 .vault__nav :deep(.button-vue__wrapper) { justify-content: flex-start; }
 .vault__nav :deep(.button-vue__text) { text-align: start; }
-.vault__lock { margin-bottom: 8px; }
-.vault__nav .vault__lock :deep(.button-vue__wrapper) { justify-content: center; }
+.vault__generator { margin-bottom: 8px; }
+.vault__nav .vault__lock :deep(.button-vue__wrapper), .vault__nav .vault__generator :deep(.button-vue__wrapper) { justify-content: center; }
 .nav--active { background: var(--color-primary-element-light) !important; font-weight: 600; }
 .vault__nav-title { margin: 12px 0 4px; padding-inline: 12px; font-size: 13px; font-weight: 400; color: var(--color-text-maxcontrast); }
 .vault__folder { display: flex; align-items: center; gap: 2px; }
@@ -309,7 +329,7 @@ async function deleteFolder() {
 	.vault__nav { flex-direction: row; align-items: center; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; padding: 8px 16px; border-inline-end: 0; border-block-end: 1px solid var(--color-border); }
 	.vault__nav :deep(.button-vue) { width: auto; flex-shrink: 0; }
 	.vault__nav > * { flex-shrink: 0; }
-	.vault__lock { margin: 0 8px 0 0; padding-inline-end: 8px; }
+	.vault__generator { margin: 0 8px 0 0; }
 	.vault__nav-title { margin: 0 0 0 8px; padding: 0; }
 	.vault__list { border-inline-end: 0; }
 	.vault__list--hidden { display: none; }

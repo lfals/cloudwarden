@@ -94,7 +94,7 @@ import { parseTotp } from '../crypto/totp'
 import { useSession } from '../stores/session'
 import { useVault } from '../stores/vault'
 
-const props = defineProps<{ cipher?: DecryptedCipher; newType?: number }>()
+const props = defineProps<{ cipher?: DecryptedCipher; newType?: number; prefill?: { username?: string; password?: string } }>()
 const emit = defineEmits<{ saved: [c: DecryptedCipher]; cancel: []; saving: [busy: boolean] }>()
 
 const session = useSession()
@@ -111,6 +111,8 @@ function emptyDraft(type: number): CipherDraft {
 
 const d = reactive<CipherDraft>(props.cipher ? draftFromCipher(props.cipher) : emptyDraft(props.newType ?? 1))
 if (d.login && d.login.uris.length === 0) d.login.uris.push('')
+// Item novo criado a partir do gerador avulso.
+if (d.login && !props.cipher) Object.assign(d.login, props.prefill)
 // Garante todas as chaves conhecidas de cartão/identidade (itens antigos podem não ter todas).
 if (d.card) for (const k of CARD_KEYS) d.card[k] ??= ''
 if (d.identity) for (const k of IDENTITY_KEYS) d.identity[k] ??= ''

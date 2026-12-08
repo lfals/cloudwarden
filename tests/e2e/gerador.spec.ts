@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Luis Amorim
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Gerador de senha, frase e usuário/e-mail: dentro do formulário de item. Pré-requisito: scripts/e2e-setup.sh.
+// Gerador de senha, frase e usuário/e-mail: dentro do formulário de item e avulso, na barra do cofre. Pré-requisito: scripts/e2e-setup.sh.
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { ACCOUNTS, unlock } from './helpers'
@@ -72,5 +72,155 @@ test.describe('gerador no formulário de item', () => {
 		await gen.getByRole('button', { name: 'Usar como usuário' }).click()
 		await expect(page.getByRole('textbox', { name: 'Usuário', exact: true })).toHaveValue(value)
 		await expect(gen).toHaveCount(0)
+	})
+})
+
+/** O que a página guarda no navegador. As chaves `nextcloud_*` são do próprio Nextcloud (notificações, status) e mudam sozinhas. */
+const stored = (page: Page) => page.evaluate(async () => {
+	const done = <T>(r: IDBRequest<T>) => new Promise<T>((resolve, reject) => { r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error) })
+	const idb: unknown[] = []
+	for (const { name } of await indexedDB.databases()) {
+		const db = await done(indexedDB.open(name!))
+		for (const store of db.objectStoreNames) {
+			const s = db.transaction(store).objectStore(store)
+			idb.push([name, store, await done(s.getAllKeys()), await done(s.getAll())])
+		}
+		db.close()
+	}
+	const own = (s: Storage) => Object.entries({ ...s }).filter(([k]) => !k.startsWith('nextcloud_')).sort()
+	return JSON.stringify({ local: own(localStorage), session: own(sessionStorage), idb })
+})
+
+test.describe('gerador avulso', () => {
+	const button = (page: Page) => page.getByRole('button', { name: 'Gerador', exact: true })
+	const dialog = (page: Page) => page.getByRole('dialog', { name: 'Gerador' })
+	/** O foco só entra no diálogo ao fim da animação; antes disso o axe mediria cores ainda transparentes. */
+	const opened = async (page: Page) => {
+		await expect(dialog(page)).toBeVisible()
+		await expect.poll(() => page.evaluate(() => Boolean(document.activeElement?.closest('[role=dialog]')))).toBe(true)
+	}
+	/** Fechado de fato: fora do DOM (inclusive depois da animação de saída) e com o foco de volta no botão. */
+	const closed = async (page: Page) => {
+		await expect(page.locator('[role=dialog]')).toHaveCount(0)
+		await expect(button(page)).toBeFocused()
+	}
+	const open = async (page: Page) => { await button(page).click(); await opened(page) }
+
+	test('abre por mouse e teclado; Esc fecha e o foco volta ao botão', async ({ page }) => {
+		await unlock(page, ACCOUNTS.pbkdf2.email)
+		await open(page)
+		await page.keyboard.press('Escape')
+		await closed(page)
+
+		for (const key of ['Enter', 'Space']) {
+			await page.keyboard.press(key)
+			await opened(page)
+			await page.keyboard.press('Escape')
+			await closed(page)
+		}
+
+		// Esc com o foco num campo de texto também fecha.
+		await open(page)
+		await dialog(page).getByRole('button', { name: 'Frase' }).click()
+		await dialog(page).getByLabel('Separador').press('Escape')
+		await closed(page)
+
+		// E o botão de fechar do próprio diálogo.
+		await open(page)
+		await dialog(page).getByRole('button', { name: 'Fechar' }).click()
+		await closed(page)
+	})
+
+	test('três modos, copiar com limpeza automática e nada persistido', async ({ page }) => {
+		await page.clock.install()
+		await unlock(page, ACCOUNTS.pbkdf2.email)
+		const before = await stored(page)
+		await open(page)
+		const output = dialog(page).locator('output')
+		await expect(output).toHaveText(/^.{20}$/)
+		expect((await axe(page).analyze()).violations, 'diálogo: senha').toEqual([])
+		await dialog(page).getByRole('button', { name: 'Frase' }).click()
+		await expect(output).toHaveText(/^[a-z-]+$/)
+		expect((await axe(page).analyze()).violations, 'diálogo: frase').toEqual([])
+		await dialog(page).getByRole('button', { name: 'Usuário/E-mail' }).click()
+		await expect(output).toContainText('@exemplo.com')
+		expect((await axe(page).analyze()).violations, 'diálogo: usuário').toEqual([])
+
+		const first = await output.innerText()
+		await dialog(page).getByRole('button', { name: 'Gerar de novo' }).click()
+		await expect(output).not.toHaveText(first)
+		const value = await output.innerText()
+		await dialog(page).getByRole('button', { name: 'Copiar', exact: true }).click()
+		await expect(dialog(page).getByRole('button', { name: 'Copiado' })).toBeVisible()
+		expect(await clipboard(page)).toBe(value)
+		await page.clock.fastForward('00:31')
+		await expect.poll(() => clipboard(page)).toBe('')
+
+		await page.keyboard.press('Escape')
+		await closed(page)
+		expect(await stored(page)).toBe(before)
+		const everything = await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]))
+		for (const generated of [first, value]) expect(everything).not.toContain(generated)
+	})
+
+	test('criar item com a senha ou com o usuário gerado', async ({ page }) => {
+		await unlock(page, ACCOUNTS.pbkdf2.email)
+		const heading = page.getByRole('heading', { name: 'Novo item: login' })
+		const username = page.getByRole('textbox', { name: 'Usuário', exact: true })
+		const password = page.getByRole('textbox', { name: 'Senha', exact: true })
+		const create = () => dialog(page).getByRole('button', { name: 'Criar item com este valor' })
+
+		await open(page)
+		const secret = await dialog(page).locator('output').innerText()
+		await create().click()
+		await expect(dialog(page)).toHaveCount(0)
+		await page.waitForTimeout(500)
+		await expect(heading).toBeFocused()
+		await expect(password).toHaveValue(secret)
+		await expect(username).toHaveValue('')
+
+		// Com um item novo já aberto, o formulário é recriado com o valor no outro campo.
+		await open(page)
+		await dialog(page).getByRole('button', { name: 'Usuário/E-mail' }).click()
+		const email = await dialog(page).locator('output').innerText()
+		await create().click()
+		await expect(heading).toBeFocused()
+		await expect(username).toHaveValue(email)
+		await expect(password).toHaveValue('')
+
+		// O menu "Novo" continua abrindo o formulário vazio.
+		await page.getByRole('button', { name: 'Cancelar', exact: true }).click()
+		await newLogin(page)
+		await expect(username).toHaveValue('')
+		await expect(password).toHaveValue('')
+	})
+
+	test('o auto-lock fecha o diálogo, descarta o valor e limpa a área de transferência', async ({ page }) => {
+		await page.clock.install()
+		await unlock(page, ACCOUNTS.pbkdf2.email)
+		await open(page)
+		const value = await dialog(page).locator('output').innerText()
+		// Copiado perto do fim do prazo: quem limpa o clipboard é o bloqueio, não o temporizador de 30 s.
+		await page.clock.fastForward('14:50')
+		await dialog(page).getByRole('button', { name: 'Copiar', exact: true }).evaluate((b: HTMLButtonElement) => b.click())
+		await expect.poll(() => clipboard(page)).toBe(value)
+		await page.clock.fastForward('00:15')
+		await expect(page.getByLabel('Senha mestra')).toBeVisible()
+		await expect(dialog(page)).toHaveCount(0)
+		await expect(page.getByText(value)).toHaveCount(0)
+		await expect.poll(() => clipboard(page)).toBe('')
+		await expect(page.getByLabel('Senha mestra')).toBeFocused()
+	})
+
+	test('tela estreita: o diálogo cabe sem rolagem horizontal', async ({ page }) => {
+		await page.setViewportSize({ width: 320, height: 640 })
+		await unlock(page, ACCOUNTS.pbkdf2.email)
+		await open(page)
+		for (const mode of ['Senha', 'Frase', 'Usuário/E-mail']) {
+			await dialog(page).getByRole('button', { name: mode, exact: true }).click()
+			const overflow = await dialog(page).evaluate((el) => [el, ...el.querySelectorAll('*')].filter((e) => e.getBoundingClientRect().width > 1 && (e.getBoundingClientRect().right > window.innerWidth + 1 || e.getBoundingClientRect().left < -1)).map((e) => e.className))
+			expect(overflow, mode).toEqual([])
+		}
+		expect((await axe(page).analyze()).violations).toEqual([])
 	})
 })
