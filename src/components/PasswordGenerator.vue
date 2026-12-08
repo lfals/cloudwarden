@@ -64,14 +64,11 @@
 
 		<div class="gen__actions">
 			<NcButton variant="secondary" :disabled="!preview" @click="regenerate">{{ t('cloudwarden', 'Generate another') }}</NcButton>
-			<NcButton variant="secondary" :disabled="!preview" @click="copy">
-				<span aria-hidden="true">{{ copied ? t('cloudwarden', 'Copied') : t('cloudwarden', 'Copy') }}</span>
-				<span class="gen__sr">{{ t('cloudwarden', 'Copy') }}</span>
-			</NcButton>
+			<NcButton variant="secondary" :disabled="!preview" @click="copy">{{ t('cloudwarden', 'Copy') }}</NcButton>
 			<NcButton variant="primary" :disabled="!preview" @click="$emit('use', preview, target)">{{ useLabel ?? (target === 'username' ? t('cloudwarden', 'Use as username') : t('cloudwarden', 'Use as password')) }}</NcButton>
 		</div>
-		<!-- O sucesso já aparece no botão; a falha precisa ficar visível. -->
-		<span :class="copied || !status ? 'gen__sr' : 'gen__bits'" role="status">{{ status }}</span>
+		<!-- O rótulo do botão não muda (nome acessível = texto visível); o resultado aparece e é anunciado aqui. -->
+		<span :class="status ? 'gen__bits' : 'gen__sr'" role="status">{{ status }}</span>
 	</section>
 </template>
 
@@ -100,7 +97,6 @@ const target = computed(() => (mode.value === 'username' ? 'username' : 'passwor
 const un = reactive({ ...DEFAULT_USERNAME_OPTIONS, baseEmail: useSession().accountEmail() })
 /** Pede o dado que falta, sem tratar um campo ainda vazio como erro. */
 const missing = ref('')
-const copied = ref(false)
 const status = ref('')
 let copiedTimer: ReturnType<typeof setTimeout> | undefined
 const pw = reactive({ ...DEFAULT_PASSWORD_OPTIONS })
@@ -111,7 +107,6 @@ const error = ref('')
 
 function resetCopied() {
 	clearTimeout(copiedTimer)
-	copied.value = false
 	status.value = ''
 }
 
@@ -146,7 +141,6 @@ async function copy() {
 		await copySecret(value)
 		if (value !== preview.value) return
 		resetCopied()
-		copied.value = true
 		status.value = t('cloudwarden', 'Copied')
 		copiedTimer = setTimeout(resetCopied, 2000)
 	} catch {

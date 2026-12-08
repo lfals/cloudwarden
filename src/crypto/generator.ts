@@ -112,8 +112,8 @@ function asciiDomain(domain: string): string | null {
 	if (labels.length < 2 || !labels.every((l) => LABEL.test(l)) || /^\d+$/.test(labels[labels.length - 1])) return null
 	try {
 		const ascii = new URL(`http://${domain}`).hostname
-		// A normalização pode apagar caracteres e esvaziar um rótulo (ex.: U+3164).
-		return ascii.split('.').every((l) => l.length >= 1 && l.length <= 63) ? ascii : null
+		// A normalização pode apagar caracteres (ex.: U+3164) e deixar o rótulo vazio ou com hífen na ponta.
+		return ascii.split('.').every((l) => l.length <= 63 && LABEL.test(l)) ? ascii : null
 	} catch {
 		return null
 	}
@@ -142,7 +142,7 @@ export function generateUsername(o: UsernameOptions, rng: Rng = randomInt): stri
 		// Uma etiqueta já presente no e-mail-base é substituída, não acumulada.
 		const base = local.split('+')[0]
 		const ascii = domain ? asciiDomain(domain) : null
-		if (rest.length || !ascii || o.baseEmail.length > MAX_EMAIL || local.length > MAX_LOCAL || !LOCAL.test(local) || !LOCAL.test(base)) throw new Error(t('cloudwarden', 'Enter a valid base email, like name@example.com'))
+		if (rest.length || !ascii || Math.max(o.baseEmail.length, local.length + 1 + ascii.length) > MAX_EMAIL || local.length > MAX_LOCAL || !LOCAL.test(local) || !LOCAL.test(base)) throw new Error(t('cloudwarden', 'Enter a valid base email, like name@example.com'))
 		return address(`${base}+${randomPart(o.length, rng)}`, domain!, ascii)
 	}
 	if (o.kind === 'catchall') {
