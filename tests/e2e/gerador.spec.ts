@@ -180,6 +180,29 @@ test.describe('gerador avulso', () => {
 		for (const generated of [first, value]) expect(everything).not.toContain(generated)
 	})
 
+	test('mínimos: erro no campo certo, campo desligado com o tipo e opções que não se movem ao copiar', async ({ page }) => {
+		await unlock(page, ACCOUNTS.pbkdf2.email)
+		await open(page)
+		const digits = dialog(page).getByLabel('Mínimo de números')
+		const options = dialog(page).getByRole('heading', { name: 'Opções' })
+		await digits.fill('9')
+		await expect(dialog(page).locator('output')).toHaveText(/(\D*\d){9}/)
+		const before = (await options.boundingBox())!.y
+		await dialog(page).getByRole('button', { name: 'Copiar', exact: true }).click()
+		await expect(dialog(page).locator('span[role=status]')).toHaveText('Copiado')
+		expect((await options.boundingBox())!.y).toBe(before)
+
+		await digits.fill('10')
+		await expect(digits).toHaveAttribute('aria-invalid', 'true')
+		await expect(digits).toHaveAccessibleDescription(/mínimo de números/i)
+		await expect(dialog(page).getByLabel('Mínimo de caracteres especiais')).toHaveAttribute('aria-invalid', 'false')
+		expect((await axe(page).analyze()).violations, 'diálogo: erro de mínimo').toEqual([])
+		await dialog(page).locator('.checkbox-content', { hasText: '0-9' }).click()
+		await expect(digits).toBeDisabled()
+		await expect(dialog(page).locator('output')).toHaveText(/^\D{20}$/)
+		await expect(dialog(page).getByRole('checkbox', { name: 'Maiúsculas A-Z' })).toBeChecked()
+	})
+
 	test('criar item com a senha ou com o usuário gerado', async ({ page }) => {
 		await unlock(page, ACCOUNTS.pbkdf2.email)
 		const heading = page.getByRole('heading', { name: 'Novo item: login' })

@@ -35,9 +35,17 @@ describe('generatePassword', () => {
 			expect(p.match(/[^a-zA-Z0-9]/g)!.length).toBeGreaterThanOrEqual(4)
 		}
 	})
+	it('a força estimada cai quando os mínimos restringem a senha', () => {
+		const o = { ...DEFAULT_PASSWORD_OPTIONS, length: 20 }
+		// 9 números e 9 símbolos deixam exatamente uma maiúscula e uma minúscula.
+		expect(passwordEntropyBits({ ...o, minDigits: 9, minSymbols: 9 })).toBeLessThan(105)
+		expect(passwordEntropyBits(o)).toBeGreaterThan(120)
+		expect(passwordEntropyBits({ ...o, length: 128 })).toBeGreaterThan(800)
+	})
 	it('recusa mínimos inválidos e ignora o mínimo de um tipo desligado', () => {
-		expect(() => generatePassword({ ...DEFAULT_PASSWORD_OPTIONS, minDigits: 0 })).toThrow(/Minimums/)
-		expect(() => generatePassword({ ...DEFAULT_PASSWORD_OPTIONS, minSymbols: 10 })).toThrow(/Minimums/)
+		expect(() => generatePassword({ ...DEFAULT_PASSWORD_OPTIONS, minDigits: 0 })).toThrow(/Minimum numbers/)
+		expect(() => generatePassword({ ...DEFAULT_PASSWORD_OPTIONS, minDigits: 8.5 })).toThrow(/Minimum numbers/)
+		expect(() => generatePassword({ ...DEFAULT_PASSWORD_OPTIONS, minSymbols: 10 })).toThrow(/Minimum special/)
 		expect(() => generatePassword({ ...DEFAULT_PASSWORD_OPTIONS, length: 8, minDigits: 5, minSymbols: 5 })).toThrow(/too short/)
 		expect(generatePassword({ ...DEFAULT_PASSWORD_OPTIONS, digits: false, minDigits: 99 })).not.toMatch(/\d/)
 	})
