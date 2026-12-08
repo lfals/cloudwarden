@@ -11,10 +11,14 @@ export interface PasswordOptions {
 	symbols: boolean
 	/** Evita caracteres confundíveis (O/0, l/1/I). */
 	avoidAmbiguous: boolean
+	/** Mínimos de números e de símbolos, quando o tipo está ligado (1 se omitido). */
+	minDigits?: number
+	minSymbols?: number
 }
 
-export const DEFAULT_PASSWORD_OPTIONS: PasswordOptions = { length: 20, lower: true, upper: true, digits: true, symbols: true, avoidAmbiguous: false }
+export const DEFAULT_PASSWORD_OPTIONS: PasswordOptions = { length: 20, lower: true, upper: true, digits: true, symbols: true, avoidAmbiguous: false, minDigits: 1, minSymbols: 1 }
 export const PASSWORD_LENGTH = { min: 8, max: 128 }
+export const PASSWORD_MINIMUM = { min: 1, max: 9 }
 
 const SETS = {
 	lower: 'abcdefghijklmnopqrstuvwxyz',
@@ -37,19 +41,24 @@ export function randomInt(max: number, source: (a: Uint32Array<ArrayBuffer>) => 
 	}
 }
 
-function pool(o: PasswordOptions): string[] {
-	const sets = (['lower', 'upper', 'digits', 'symbols'] as const).filter((k) => o[k]).map((k) => (o.avoidAmbiguous ? SETS[k].replace(AMBIGUOUS, '') : SETS[k]))
+function pool(o: PasswordOptions): { chars: string; min: number }[] {
+	const sets = (['lower', 'upper', 'digits', 'symbols'] as const).filter((k) => o[k]).map((k) => ({
+		chars: o.avoidAmbiguous ? SETS[k].replace(AMBIGUOUS, '') : SETS[k],
+		min: Math.trunc((k === 'digits' ? o.minDigits : k === 'symbols' ? o.minSymbols : 1) ?? 1),
+	}))
 	if (sets.length === 0) throw new Error(t('cloudwarden', 'Choose at least one character type'))
 	return sets
 }
 
-/** Gera uma senha com pelo menos um caractere de cada tipo escolhido. */
+/** Gera uma senha com pelo menos o mínimo pedido de cada tipo escolhido. */
 export function generatePassword(o: PasswordOptions = DEFAULT_PASSWORD_OPTIONS, rng: Rng = randomInt): string {
 	const length = Math.trunc(o.length)
 	const sets = pool(o)
-	if (!(length >= Math.max(PASSWORD_LENGTH.min, sets.length) && length <= PASSWORD_LENGTH.max)) throw new RangeError(t('cloudwarden', 'Length must be between {min} and {max}', { min: PASSWORD_LENGTH.min, max: PASSWORD_LENGTH.max }))
-	const all = sets.join('')
-	const chars = sets.map((s) => s[rng(s.length)]) // garante um de cada tipo
+	if (!(length >= PASSWORD_LENGTH.min && length <= PASSWORD_LENGTH.max)) throw new RangeError(t('cloudwarden', 'Length must be between {min} and {max}', { min: PASSWORD_LENGTH.min, max: PASSWORD_LENGTH.max }))
+	if (!sets.every((s) => s.min >= PASSWORD_MINIMUM.min && s.min <= PASSWORD_MINIMUM.max)) throw new RangeError(t('cloudwarden', 'Minimums must be between {min} and {max}', { min: PASSWORD_MINIMUM.min, max: PASSWORD_MINIMUM.max }))
+	if (sets.reduce((sum, s) => sum + s.min, 0) > length) throw new RangeError(t('cloudwarden', 'The length is too short for the chosen minimums'))
+	const all = sets.map((s) => s.chars).join('')
+	const chars = sets.flatMap((s) => Array.from({ length: s.min }, () => s.chars[rng(s.chars.length)])) // garante os mínimos
 	while (chars.length < length) chars.push(all[rng(all.length)])
 	for (let i = chars.length - 1; i > 0; i--) { // embaralha (Fisher–Yates)
 		const j = rng(i + 1);
@@ -75,7 +84,7 @@ export function generatePassphrase(o: PassphraseOptions = DEFAULT_PASSPHRASE_OPT
 
 /** Entropia aproximada em bits (para mostrar a força ao usuário). */
 export function passwordEntropyBits(o: PasswordOptions): number {
-	const size = pool(o).join('').length
+	const size = pool(o).map((s) => s.chars).join('').length
 	return Math.round(o.length * Math.log2(size))
 }
 export const passphraseEntropyBits = (words: number): number => Math.round(words * Math.log2(WORDLIST.length))

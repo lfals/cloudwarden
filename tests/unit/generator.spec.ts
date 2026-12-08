@@ -27,6 +27,20 @@ describe('randomInt', () => {
 })
 
 describe('generatePassword', () => {
+	it('respeita os mínimos de números e de símbolos', () => {
+		for (let i = 0; i < 200; i++) {
+			const p = generatePassword({ ...DEFAULT_PASSWORD_OPTIONS, length: 12, minDigits: 5, minSymbols: 4 })
+			expect(p).toHaveLength(12)
+			expect(p.match(/\d/g)!.length).toBeGreaterThanOrEqual(5)
+			expect(p.match(/[^a-zA-Z0-9]/g)!.length).toBeGreaterThanOrEqual(4)
+		}
+	})
+	it('recusa mínimos inválidos e ignora o mínimo de um tipo desligado', () => {
+		expect(() => generatePassword({ ...DEFAULT_PASSWORD_OPTIONS, minDigits: 0 })).toThrow(/Minimums/)
+		expect(() => generatePassword({ ...DEFAULT_PASSWORD_OPTIONS, minSymbols: 10 })).toThrow(/Minimums/)
+		expect(() => generatePassword({ ...DEFAULT_PASSWORD_OPTIONS, length: 8, minDigits: 5, minSymbols: 5 })).toThrow(/too short/)
+		expect(generatePassword({ ...DEFAULT_PASSWORD_OPTIONS, digits: false, minDigits: 99 })).not.toMatch(/\d/)
+	})
 	it('respeita o tamanho e contém um de cada tipo escolhido', () => {
 		for (let i = 0; i < 200; i++) {
 			const p = generatePassword({ ...DEFAULT_PASSWORD_OPTIONS, length: 12 })
