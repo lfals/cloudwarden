@@ -367,6 +367,7 @@ describe('desbloquear', () => {
 	it.each([
 		['ilegível', 'nao-e-uma-encstring'],
 		['de outro tipo', `0.${Buffer.alloc(16).toString('base64')}|${Buffer.alloc(16).toString('base64')}`],
+		['com o MAC truncado', encType2(Buffer.from('chave'), userKey).slice(0, -24)],
 	])('chave privada %s não prova nada: desbloqueia e mantém o registro', async (_label, privateKey) => {
 		const { session, record } = await lockedWithRecord()
 		api.sync.mockResolvedValue({ ...syncData(), profile: { id: 'user-1', email: EMAIL, key: wrapped, privateKey } })
@@ -456,6 +457,13 @@ describe('configurações', () => {
 		await session.disableQuickUnlock()
 		expect(await session.setQuickUnlockAuto(true)).toBe(false)
 		expect(await session.quickUnlockInfo()).toBeNull()
+	})
+	it('a leitura espera as gravações pendentes, na ordem em que foram pedidas', async () => {
+		const session = await enabled()
+		const first = session.setQuickUnlockAuto(true)
+		const second = session.setQuickUnlockAuto(false)
+		expect((await session.quickUnlockInfo())?.auto).toBe(false)
+		await Promise.all([first, second])
 	})
 	it('cofre bloqueado não muda a preferência', async () => {
 		await expect(useSession().setQuickUnlockAuto(true)).rejects.toBeInstanceOf(VaultLockedError)
