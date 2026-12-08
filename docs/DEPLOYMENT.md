@@ -133,8 +133,10 @@ integrated sign-up. When the `authentication_mode` key does not exist, an existi
 integrated sign-up configuration is kept as the migration default.
 
 If SSO mode is selected but the `cloudwarden_sso_vault_url` binding does not match
-the saved URL, or the system e-mail is not valid, the app shows a notice and keeps
-only the e-mail and master password sign-in.
+the saved URL, the app shows a notice and keeps only the e-mail and master
+password sign-in, which a server with `SSO_ONLY=true` refuses. A user without a
+valid system e-mail gets the same fallback, except with `SSO_ONLY=true`, where
+only a notice is shown.
 
 ## Custom display name
 

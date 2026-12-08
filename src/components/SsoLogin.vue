@@ -120,6 +120,8 @@ function reset() {
 	phase.value = 'start'
 	returning.value = false
 	busy.value = false
+	// Without a field on screen, no typed address may linger for the next attempt.
+	if (!props.only) account.value = props.email
 	clearSsoAttempt()
 	if (!session.unlocked) session.lock()
 }
@@ -149,8 +151,9 @@ async function exchange() {
 		const profile = await ssoProfile(token)
 		if (gen !== generation) return
 		if (normalizeEmail(pick<string>(profile, 'email') ?? '') !== account.value || pick(profile, 'emailVerified') !== true) {
+			const institutional = account.value === props.email
 			reset()
-			error.value = account.value === props.email
+			error.value = institutional
 				? t('cloudwarden', 'The authenticated account does not match the institutional email.')
 				: t('cloudwarden', 'The authenticated account does not match the email you entered.')
 			return
@@ -263,7 +266,7 @@ async function submit() {
 onMounted(() => {
 	window.addEventListener('pageshow', restored)
 	// Read before consuming: a refused or expired return must not silently swap the typed e-mail back.
-	account.value = pendingSsoEmail(props.email) ?? props.email
+	if (props.only) account.value = pendingSsoEmail(props.vaultUrl, props.email) ?? props.email
 	try {
 		callback = consumeSsoCallback(props.vaultUrl, props.email)
 		if (callback) {
