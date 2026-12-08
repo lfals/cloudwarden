@@ -69,6 +69,17 @@
 						</NcButton>
 						<NcButton v-if="needsCode" wide variant="tertiary" :disabled="locked" @click="cancelCode">{{ t('cloudwarden', 'Back') }}</NcButton>
 					</form>
+					<!-- Só aparece quando este navegador tem um registro de desbloqueio rápido; vale também com SSO_ONLY. -->
+					<div v-if="showQuick" class="quick">
+						<NcNoteCard v-if="quickError" type="error" show-alert>{{ quickError }}</NcNoteCard>
+						<NcButton ref="quickButton" wide :variant="ssoOnly ? 'primary' : 'secondary'" :disabled="locked || !quickRecord" @click="quickUnlock">
+							<template v-if="quickBusy" #icon>
+								<NcLoadingIcon :size="20" />
+							</template>
+							{{ quickBusy ? t('cloudwarden', 'Unlocking…') : t('cloudwarden', 'Unlock with passkey') }}
+						</NcButton>
+					</div>
+					<NcNoteCard v-else-if="quickError" type="error" show-alert>{{ quickError }}</NcNoteCard>
 					<!-- Com o login convencional na tela o SSO usa o e-mail do Nextcloud; sozinho (SSO_ONLY) ele vem preenchido e editável. -->
 					<SsoLogin v-if="mode === 'sso' && initial.vaultUrl"
 						ref="sso"
@@ -76,7 +87,7 @@
 						:email="initial.email"
 						:vault-url="initial.vaultUrl"
 						:only="ssoOnly"
-						:disabled="busy"
+						:disabled="busy || quickBusy"
 						@active="ssoActive = $event"
 						@redirecting="leaveForSso" />
 				</div>
@@ -101,7 +112,9 @@ import VaultView from './components/VaultView.vue'
 import RegistrationView from './components/RegistrationView.vue'
 import SsoLogin from './components/SsoLogin.vue'
 import { clearSsoAttempt } from './api/ssoFlow'
-import { LoginCancelledError, TwoFactorInvalidError, TwoFactorRequiredError } from './api/errors'
+import { LoginCancelledError, QuickUnlockExpiredError, TwoFactorInvalidError, TwoFactorRequiredError } from './api/errors'
+import { isPromptDismissed } from './api/passkey'
+import type { QuickRecord } from './api/quickUnlockStore'
 import { useSession } from './stores/session'
 import { startInactivityLock } from './stores/autolock'
 import { clearRememberedEmail, getRememberedEmail, pickInitialEmail, setRememberedEmail } from './api/rememberEmail'
@@ -127,11 +140,11 @@ const busy = ref(false)
 const ssoActive = ref(false)
 const ssoRedirecting = ref(false)
 const sso = ref<{ clearError: () => void; focus: () => void } | null>(null)
-const locked = computed(() => busy.value || ssoRedirecting.value)
+const quickBusy = ref(false)
+const locked = computed(() => busy.value || quickBusy.value || ssoRedirecting.value)
 const error = ref('')
 const hasError = computed(() => error.value !== '')
 const code = ref('')
-const needsCode = ref(false)
 // Segundo fator: 0 = app autenticador, 1 = e-mail. `providers` são os métodos que a conta tem.
 const method = ref<0 | 1>(0)
 const providers = ref<number[]>([])
@@ -183,6 +196,48 @@ function persistEmail() {
 	else clearRememberedEmail()
 }
 
+// Desbloqueio rápido: procura o registro deste dispositivo para o e-mail na tela (com a conta gerenciada, só o dele).
+const quickRecord = ref<QuickRecord | null>(null)
+const quickError = ref('')
+const quickButton = ref<{ $el?: HTMLElement } | null>(null)
+const needsCode = ref(false)
+const showQuick = computed(() => quickRecord.value !== null && mode.value !== 'create' && !ssoOnlyWithoutEmail && !needsCode.value && !ssoActive.value)
+let lookup = 0
+async function findQuickUnlock() {
+	const my = ++lookup
+	const found = session.unlocked ? null : await session.quickUnlockFor(email.value, mode.value === 'login')
+	if (my === lookup) quickRecord.value = found
+}
+watch([email, () => session.unlocked, mode], () => { void findQuickUnlock() }, { immediate: true })
+
+async function quickUnlock() {
+	const record = quickRecord.value
+	if (!record || locked.value) return
+	quickBusy.value = true
+	quickError.value = ''
+	error.value = ''
+	sso.value?.clearError()
+	try {
+		await session.unlockWithPasskey(record)
+		resetForm()
+	} catch (e) {
+		if (e instanceof LoginCancelledError) return
+		const status = (e as { response?: { status?: number } })?.response?.status
+		quickError.value = e instanceof QuickUnlockExpiredError ? e.message
+			: isPromptDismissed(e) ? t('cloudwarden', 'The passkey request was cancelled or timed out.')
+				: status === 429 ? t('cloudwarden', 'Too many attempts. Please wait a moment.')
+					: t('cloudwarden', 'Could not unlock with the passkey.')
+		await findQuickUnlock() // um registro expirado já foi apagado
+	} finally {
+		quickBusy.value = false
+	}
+	if (!session.unlocked) {
+		await nextTick()
+		if (quickRecord.value) quickButton.value?.$el?.focus()
+		else focusLogin()
+	}
+}
+
 // Auto-lock por inatividade (15 min) enquanto o cofre estiver desbloqueado.
 let stopIdle: (() => void) | undefined
 watch(() => session.unlocked, (unlocked) => {
@@ -203,7 +258,7 @@ watch(needsCode, (on) => {
 onBeforeUnmount(() => {
 	clearTimeout(abandonTimer)
 	activeAttempt = 0
-	if (busy.value) session.lock() // cancela um login em andamento
+	if (busy.value || quickBusy.value) session.lock() // cancela um login em andamento
 	resetForm()
 })
 
@@ -214,6 +269,8 @@ async function created(masterPassword: string) {
 }
 
 async function submit() {
+	if (quickBusy.value) return
+	quickError.value = ''
 	if (ssoRedirecting.value) return // Enter no campo enviaria o formulário mesmo com o botão desabilitado
 	sso.value?.clearError()
 	let normalized: string | undefined
@@ -327,6 +384,7 @@ async function cancelCode() {
 }
 
 async function lock() {
+	quickError.value = ''
 	session.lock()
 	await nextTick()
 	focusLogin()
@@ -373,6 +431,7 @@ async function lock() {
 }
 
 .cloudwarden p { margin: 0; }
+.quick { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
 .hint { color: var(--color-text-maxcontrast); }
 .cloudwarden form .hint { margin-bottom: 4px; }
 </style>

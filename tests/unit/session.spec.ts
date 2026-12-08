@@ -16,6 +16,7 @@ function encType2(buf: Buffer, key: Buffer) {
 }
 const stretched = Buffer.concat([expand('enc'), expand('mac')])
 
+vi.mock('@nextcloud/auth', () => ({ getCurrentUser: () => null })) // a session.ts o usa no desbloqueio rápido; fora do navegador ele não carrega
 const api = vi.hoisted(() => ({ prelogin: vi.fn(), token: vi.fn(), sync: vi.fn(), refresh: vi.fn(), sendEmailCode: vi.fn() }))
 vi.mock('../../src/api/proxyTransport', () => api)
 import { LoginCancelledError, TwoFactorInvalidError, TwoFactorRequiredError } from '../../src/api/errors'
