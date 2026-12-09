@@ -10,7 +10,7 @@ npm run build
 out="build/cloudwarden"
 rm -rf build && mkdir -p "$out"
 
-cp -R appinfo lib templates img js css assets l10n LICENSES README.md REUSE.toml "$out/" 2>/dev/null || true
+cp -R appinfo CHANGELOG.md lib templates img js css assets l10n LICENSES README.md REUSE.toml "$out/" 2>/dev/null || true
 # O worker do Argon2id é emitido em assets/ pelo build e é obrigatório.
 ls "$out"/assets/argon2.worker-*.js >/dev/null
 rm -rf "$out"/assets/*.map "$out"/js/*.map "$out"/assets/icon.svg
