@@ -48,3 +48,14 @@ User-visible strings use `t('cloudwarden', '...')` with the **English** text as 
 ## License
 
 By contributing you agree that your work is licensed under [AGPL-3.0-or-later](LICENSES/AGPL-3.0-or-later.txt).
+
+## Releasing
+
+From a clean `main`:
+
+```bash
+scripts/release.sh <X.Y.Z> --dry-run   # preview the generated changelog section
+scripts/release.sh <X.Y.Z>             # changelog, version bump, commit, tag and package
+```
+
+The changelog groups conventional commits since the last tag (`feat` as Added, `fix` as Fixed, `refactor`/`perf` as Changed; `docs`, `chore`, `test` and `ci` are left out). The script does not push or sign: it prints the next steps, including `scripts/sign-release.sh` for the App Store.
