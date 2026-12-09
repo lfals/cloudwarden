@@ -8,14 +8,17 @@
 	<id>cloudwarden</id>
 	<name>Cloudwarden</name>
 	<summary>Vaultwarden client for Nextcloud, with in-browser encryption</summary>
-	<summary lang="pt_BR">Cliente do Vaultwarden para o Nextcloud, com criptografia no navegador</summary>
+	<summary lang="pt-br">Cliente do Vaultwarden para o Nextcloud, com criptografia no navegador</summary>
 	<description>Password vault with in-browser encryption, compatible with the Bitwarden/Vaultwarden protocol. Not affiliated with Bitwarden Inc.</description>
-	<description lang="pt_BR">Cofre de senhas com criptografia no navegador, compatível com o protocolo Bitwarden/Vaultwarden. Não afiliado à Bitwarden Inc.</description>
+	<description lang="pt-br">Cofre de senhas com criptografia no navegador, compatível com o protocolo Bitwarden/Vaultwarden. Não afiliado à Bitwarden Inc.</description>
 	<version>0.1.0</version>
 	<licence>AGPL-3.0-or-later</licence>
 	<author>Luis Amorim</author>
 	<namespace>Cloudwarden</namespace>
 	<category>tools</category>
+	<website>https://github.com/lfals/cloudwarden</website>
+	<bugs>https://github.com/lfals/cloudwarden/issues</bugs>
+	<repository type="git">https://github.com/lfals/cloudwarden.git</repository>
 	<dependencies>
 		<php min-version="8.3"/>
 		<nextcloud min-version="33" max-version="35"/>
