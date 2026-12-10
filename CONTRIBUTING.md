@@ -58,4 +58,10 @@ scripts/release.sh <X.Y.Z> --dry-run   # preview the generated changelog section
 scripts/release.sh <X.Y.Z>             # changelog, version bump, commit, tag and package
 ```
 
-Add user-facing changes to the `## [Unreleased]` section of `CHANGELOG.md`, in English: it is what administrators read in the App Store. The release script turns that section into the new version. If it is empty, the script generates it from the conventional commits since the last tag (`feat` as Added, `fix` as Fixed, `refactor`/`perf` as Changed; `docs`, `chore`, `test` and `ci` are left out). The script does not push or sign: it prints the next steps, including `scripts/sign-release.sh` for the App Store.
+Add user-facing changes to the `## [Unreleased]` section of `CHANGELOG.md`, in English: it is what administrators read in the App Store. The release script turns that section into the new version. If it is empty, the script generates it from the conventional commits since the last tag (`feat` as Added, `fix` as Fixed, `refactor`/`perf` as Changed; `docs`, `chore`, `test` and `ci` are left out). The script does not push: it prints the next steps, including `scripts/sign-release.sh`, which signs the archive for the App Store upload form.
+
+### Signing
+
+`scripts/package.sh` signs the app (`appinfo/signature.json`) when it finds the key and certificate in `~/.nextcloud/certificates/cloudwarden.{key,crt}`, or in the paths set by `CLOUDWARDEN_KEY` and `CLOUDWARDEN_CRT`. It needs Docker. Without them it builds an unsigned package for local use. Signing happens on the maintainer's machine; never commit the key or put it in CI.
+
+To check a package, install it on a test instance and run `php occ integrity:check-app cloudwarden`: no output means the signature is valid.

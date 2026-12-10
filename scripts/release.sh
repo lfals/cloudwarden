@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Prepara uma release: fecha a seção do CHANGELOG (as notas de "[Unreleased]" ou, se vazia, os commits convencionais desde a última tag),
 # atualiza a versão (info.xml, package.json, package-lock.json), cria o commit "chore(release)" e a tag vX.Y.Z,
-# e gera o pacote. Não faz push nem assina; os passos finais são impressos no fim.
+# e gera o pacote (assinado, se houver certificado). Não faz push; os passos finais são impressos no fim.
 #
 # Uso: scripts/release.sh <X.Y.Z> [--dry-run]
 #   --dry-run   só imprime a seção do CHANGELOG que seria gerada; não altera nada.
@@ -81,7 +81,7 @@ cat <<EOF
 Release v${version} preparada localmente. Revise com: git show v${version}
 Próximos passos:
   1. git push origin main v${version}
-  2. Publique build/cloudwarden-${version}.tar.gz numa release do GitHub (URL pública).
+  2. Publique build/cloudwarden-${version}.tar.gz e build/SHA256SUMS numa release do GitHub (URL pública).
   3. bash scripts/sign-release.sh        # assinatura para o formulário de release da App Store
   4. https://apps.nextcloud.com/developer/apps/releases/new
 EOF
