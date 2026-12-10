@@ -20,6 +20,7 @@ All notable changes to this project are documented here. The format follows
 ### Changed
 
 - Redesigned generator.
+- The administration page only describes automatic account creation when that mode is selected; setup instructions for unavailable authentication modes are in a collapsible section.
 - Lock, generator and quick unlock are grouped in an options menu at the bottom of the sidebar.
 - The login screen follows the Vaultwarden SSO policy: signing in with the master password stays available next to SSO, and only SSO is shown when the server requires it.
 

@@ -43,19 +43,22 @@
 				<option value="provisioning" :disabled="!provisioningConfigured">{{ t('cloudwarden', 'Automatic account creation using the Nextcloud institutional email') }}</option>
 				<option value="sso" :disabled="!ssoConfigured">{{ t('cloudwarden', 'Native SSO (OpenID Connect)') }}</option>
 			</select>
-			<p>{{ t('cloudwarden', 'When opening the app, new users can create a vault; existing users enter their master password. The email must be managed by the administrator.') }}</p>
-			<NcNoteCard v-if="!provisioningConfigured" type="warning">{{ t('cloudwarden', 'Configure the integration credential and bound URL in config.php and a distributed cache. See the deployment guide. The administrative token is never sent to the browser.') }}</NcNoteCard>
-			<NcNoteCard v-if="!ssoConfigured" type="info">{{ t('cloudwarden', 'To enable SSO, configure OpenID Connect in Vaultwarden and the fixed callback in your reverse proxy as described in the deployment guide. SSO does not use an admin token.') }}</NcNoteCard>
-			<NcNoteCard v-if="(authMode === 'sso' && !ssoConfigured) || (authMode === 'provisioning' && !provisioningConfigured)" type="error">{{ t('cloudwarden', 'The selected mode is not configured for the current URL and is inactive: users fall back to email and master password sign-in. Fix the configuration or choose "Email and master password" and save.') }}</NcNoteCard>
+			<p v-if="authMode === 'provisioning'">{{ t('cloudwarden', 'When opening the app, new users can create a vault; existing users enter their master password. The email must be managed by the administrator.') }}</p>
+			<details v-if="!provisioningConfigured || !ssoConfigured" class="mode-setup" :open="selectedModeUnavailable">
+				<summary>{{ t('cloudwarden', 'How to enable unavailable authentication modes') }}</summary>
+				<NcNoteCard v-if="!provisioningConfigured" type="info">{{ t('cloudwarden', 'To enable automatic account creation, configure the integration credential and bound URL in config.php and a distributed cache. See the deployment guide. The administrative token is never sent to the browser.') }}</NcNoteCard>
+				<NcNoteCard v-if="!ssoConfigured" type="info">{{ t('cloudwarden', 'To enable SSO, configure OpenID Connect in Vaultwarden and the fixed callback in your reverse proxy as described in the deployment guide. SSO does not use an admin token.') }}</NcNoteCard>
+			</details>
+			<NcNoteCard v-if="selectedModeUnavailable" type="error">{{ t('cloudwarden', 'The selected mode is not configured for the current URL and is inactive: users fall back to email and master password sign-in. Fix the configuration or choose "Email and master password" and save.') }}</NcNoteCard>
 			<NcNoteCard v-if="provisioningStatus === 'ok'" type="success">{{ t('cloudwarden', 'Settings saved.') }}</NcNoteCard>
 			<NcNoteCard v-if="provisioningStatus === 'error'" type="error">{{ t('cloudwarden', 'Could not save.') }}</NcNoteCard>
-			<NcButton type="submit" variant="primary" :disabled="provisioningBusy || (authMode === 'provisioning' && !provisioningConfigured) || (authMode === 'sso' && !ssoConfigured)">{{ t('cloudwarden', 'Save authentication mode') }}</NcButton>
+			<NcButton type="submit" variant="primary" :disabled="provisioningBusy || selectedModeUnavailable">{{ t('cloudwarden', 'Save authentication mode') }}</NcButton>
 		</form>
 	</NcSettingsSection>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import axios from '@nextcloud/axios'
 import { loadState } from '@nextcloud/initial-state'
 import { t } from '@nextcloud/l10n'
@@ -98,6 +101,7 @@ const ssoConfigured = ref(initial.ssoConfigured ?? false)
 const provisioningConfigured = ref(initial.provisioningConfigured ?? false)
 const provisioningBusy = ref(false)
 const provisioningStatus = ref<'idle' | 'ok' | 'error'>('idle')
+const selectedModeUnavailable = computed(() => (authMode.value === 'sso' && !ssoConfigured.value) || (authMode.value === 'provisioning' && !provisioningConfigured.value))
 
 async function saveProvisioning() {
 	if (provisioningBusy.value) return
@@ -153,6 +157,7 @@ async function save() {
 <style scoped>
 .provisioning-settings { margin-top: 24px; }
 .branding-settings { margin-bottom: 24px; }
+.mode-setup summary { cursor: pointer; }
 /* A custom display name may have no spaces. */
 :deep(.settings-section__name) { overflow-wrap: anywhere; min-width: 0; }
 .cloudwarden-admin { display: flex; flex-direction: column; gap: 12px; max-width: 520px; }
