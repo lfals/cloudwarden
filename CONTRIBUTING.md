@@ -58,4 +58,4 @@ scripts/release.sh <X.Y.Z> --dry-run   # preview the generated changelog section
 scripts/release.sh <X.Y.Z>             # changelog, version bump, commit, tag and package
 ```
 
-The changelog groups conventional commits since the last tag (`feat` as Added, `fix` as Fixed, `refactor`/`perf` as Changed; `docs`, `chore`, `test` and `ci` are left out). The script does not push or sign: it prints the next steps, including `scripts/sign-release.sh` for the App Store.
+Add user-facing changes to the `## [Unreleased]` section of `CHANGELOG.md`, in English: it is what administrators read in the App Store. The release script turns that section into the new version. If it is empty, the script generates it from the conventional commits since the last tag (`feat` as Added, `fix` as Fixed, `refactor`/`perf` as Changed; `docs`, `chore`, `test` and `ci` are left out). The script does not push or sign: it prints the next steps, including `scripts/sign-release.sh` for the App Store.
