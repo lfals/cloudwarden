@@ -71,7 +71,7 @@ O Cloudwarden é um projeto independente, sem afiliação com a Bitwarden Inc.]]
 O aplicativo encaminha dados criptografados e credenciais de autenticação somente para o servidor Vaultwarden definido pelo administrador. O Cloudwarden **não passou por uma auditoria de segurança externa**. Quem controla o servidor do Nextcloud controla o código que roda no navegador. Mantenha seus próprios backups.
 
 O Cloudwarden é um projeto independente, sem afiliação com a Bitwarden Inc.]]></description>
-	<version>0.1.0</version>
+	<version>0.2.0</version>
 	<licence>AGPL-3.0-or-later</licence>
 	<author>Luis Amorim</author>
 	<namespace>Cloudwarden</namespace>

@@ -9,6 +9,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## 0.2.0 - 2026-12-10
+
 ### Added
 
 - Optional quick unlock with Touch ID, Windows Hello or a security key (passkey with WebAuthn PRF), off by default and enabled per device.
