@@ -68,6 +68,16 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+  appinfo:
+    name: info.xml (schema da App Store)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libxml2-utils
+      - run: |
+          curl -fsSL --retry 3 https://apps.nextcloud.com/schema/apps/info.xsd -o "$RUNNER_TEMP/info.xsd"
+          xmllint --noout --schema "$RUNNER_TEMP/info.xsd" appinfo/info.xml
+
   reuse:
     name: REUSE (licenças)
     runs-on: ubuntu-latest
