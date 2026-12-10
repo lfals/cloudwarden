@@ -12,5 +12,7 @@ archive="build/cloudwarden-${version}.tar.gz"
 
 [ -f "$key" ] || { echo "Chave não encontrada: $key" >&2; exit 1; }
 [ -f "$archive" ] || { echo "Pacote não encontrado: $archive (rode scripts/package.sh)" >&2; exit 1; }
+tar -tzf "$archive" cloudwarden/appinfo/signature.json >/dev/null 2>&1 ||
+	{ echo "O pacote não está assinado (falta appinfo/signature.json); rode scripts/package.sh com o certificado." >&2; exit 1; }
 openssl dgst -sha512 -sign "$key" "$archive" | openssl base64 -A
 echo
