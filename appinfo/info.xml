@@ -26,10 +26,6 @@
 
 **Not supported yet:** accounts using the V2 encryption format, Duo, YubiKey or WebAuthn two-step login, editing organization items.
 
-## Security and privacy
-
-The app forwards encrypted data and authentication credentials only to the Vaultwarden server set by the administrator. Cloudwarden has **not had an external security audit**. Whoever controls the Nextcloud server controls the code that runs in the browser. Keep your own backups.
-
 Cloudwarden is an independent project, not affiliated with Bitwarden Inc.]]></description>
 	<description lang="pt-br"><![CDATA[Abra seu cofre do [Vaultwarden](https://github.com/dani-garcia/vaultwarden) (compatível com Bitwarden) dentro do Nextcloud. Toda a criptografia acontece no navegador: a senha mestra e as chaves nunca saem dele.
 
@@ -46,10 +42,6 @@ Cloudwarden is an independent project, not affiliated with Bitwarden Inc.]]></de
 
 **Ainda não suportado:** contas no formato de criptografia V2, verificação em duas etapas por Duo, YubiKey ou WebAuthn, edição de itens de organizações.
 
-## Segurança e privacidade
-
-O aplicativo encaminha dados criptografados e credenciais de autenticação somente para o servidor Vaultwarden definido pelo administrador. O Cloudwarden **não passou por uma auditoria de segurança externa**. Quem controla o servidor do Nextcloud controla o código que roda no navegador. Mantenha seus próprios backups.
-
 O Cloudwarden é um projeto independente, sem afiliação com a Bitwarden Inc.]]></description>
 	<description lang="pt"><![CDATA[Abra seu cofre do [Vaultwarden](https://github.com/dani-garcia/vaultwarden) (compatível com Bitwarden) dentro do Nextcloud. Toda a criptografia acontece no navegador: a senha mestra e as chaves nunca saem dele.
 
@@ -65,10 +57,6 @@ O Cloudwarden é um projeto independente, sem afiliação com a Bitwarden Inc.]]
 - Desbloqueio rápido opcional com Touch ID, Windows Hello ou chave de segurança
 
 **Ainda não suportado:** contas no formato de criptografia V2, verificação em duas etapas por Duo, YubiKey ou WebAuthn, edição de itens de organizações.
-
-## Segurança e privacidade
-
-O aplicativo encaminha dados criptografados e credenciais de autenticação somente para o servidor Vaultwarden definido pelo administrador. O Cloudwarden **não passou por uma auditoria de segurança externa**. Quem controla o servidor do Nextcloud controla o código que roda no navegador. Mantenha seus próprios backups.
 
 O Cloudwarden é um projeto independente, sem afiliação com a Bitwarden Inc.]]></description>
 	<version>0.2.0</version>
