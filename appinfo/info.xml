@@ -84,6 +84,12 @@ O Cloudwarden é um projeto independente, sem afiliação com a Bitwarden Inc.]]
 	<website>https://github.com/lfals/cloudwarden</website>
 	<bugs>https://github.com/lfals/cloudwarden/issues</bugs>
 	<repository type="git">https://github.com/lfals/cloudwarden.git</repository>
+	<!-- Fixadas numa tag para não quebrarem se os arquivos mudarem; só respondem depois do push da tag. -->
+	<screenshot>https://raw.githubusercontent.com/lfals/cloudwarden/v0.2.0/docs/screenshots/vault.png</screenshot>
+	<screenshot>https://raw.githubusercontent.com/lfals/cloudwarden/v0.2.0/docs/screenshots/edit-item.png</screenshot>
+	<screenshot>https://raw.githubusercontent.com/lfals/cloudwarden/v0.2.0/docs/screenshots/generator.png</screenshot>
+	<screenshot>https://raw.githubusercontent.com/lfals/cloudwarden/v0.2.0/docs/screenshots/unlock.png</screenshot>
+	<screenshot>https://raw.githubusercontent.com/lfals/cloudwarden/v0.2.0/docs/screenshots/admin-settings.png</screenshot>
 	<dependencies>
 		<php min-version="8.3"/>
 		<nextcloud min-version="33" max-version="35"/>

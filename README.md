@@ -10,6 +10,14 @@
 > Cloudwarden is an independent open source project. It is **not affiliated with Bitwarden Inc.** and does not use its brand.
 > It has **not had an external security audit** yet. Read [Security](#security) before trusting it with your passwords.
 
+## Screenshots
+
+<a href="docs/screenshots/vault.png"><img src="docs/screenshots/vault.png" width="400" alt="Vault list with a login open"></a>
+<a href="docs/screenshots/edit-item.png"><img src="docs/screenshots/edit-item.png" width="400" alt="Editing a login"></a>
+<a href="docs/screenshots/generator.png"><img src="docs/screenshots/generator.png" width="400" alt="Password generator"></a>
+<a href="docs/screenshots/unlock.png"><img src="docs/screenshots/unlock.png" width="400" alt="Unlock screen"></a>
+<a href="docs/screenshots/admin-settings.png"><img src="docs/screenshots/admin-settings.png" width="400" alt="Administration settings"></a>
+
 ## Features
 
 - Sign in with PBKDF2 or Argon2id accounts, two-step login with an authenticator app or e-mail code, and optional "remember this device".
