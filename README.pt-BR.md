@@ -10,6 +10,14 @@
 > O Cloudwarden é um projeto de código aberto independente. **Não é afiliado à Bitwarden Inc.** e não usa sua marca.
 > Ele **ainda não passou por auditoria de segurança externa**. Leia [Segurança](#segurança) antes de confiar suas senhas a ele.
 
+## Capturas de tela
+
+<a href="docs/screenshots/vault.png"><img src="docs/screenshots/vault.png" width="400" alt="Lista do cofre com um login aberto"></a>
+<a href="docs/screenshots/edit-item.png"><img src="docs/screenshots/edit-item.png" width="400" alt="Edição de um login"></a>
+<a href="docs/screenshots/generator.png"><img src="docs/screenshots/generator.png" width="400" alt="Gerador de senhas"></a>
+<a href="docs/screenshots/unlock.png"><img src="docs/screenshots/unlock.png" width="400" alt="Tela de desbloqueio"></a>
+<a href="docs/screenshots/admin-settings.png"><img src="docs/screenshots/admin-settings.png" width="400" alt="Configurações do administrador"></a>
+
 ## Recursos
 
 - Login com contas PBKDF2 ou Argon2id, verificação em duas etapas por app autenticador ou código por e-mail, e a opção de lembrar o dispositivo.
