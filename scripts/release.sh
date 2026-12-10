@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: 2026 Luis Amorim
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Prepara uma release: gera a seção do CHANGELOG a partir dos commits convencionais desde a última tag,
+# Prepara uma release: fecha a seção do CHANGELOG (as notas de "[Unreleased]" ou, se vazia, os commits convencionais desde a última tag),
 # atualiza a versão (info.xml, package.json, package-lock.json), cria o commit "chore(release)" e a tag vX.Y.Z,
 # e gera o pacote. Não faz push nem assina; os passos finais são impressos no fim.
 #
@@ -41,11 +41,14 @@ section() {
 	[ -z "$lines" ] || printf '### %s\n\n%s' "$heading" "$lines"
 }
 
-body=""
-for spec in "Added:feat" "Fixed:fix" "Changed:refactor|perf"; do
-	part=$(section "${spec%%:*}" "${spec#*:}")
-	[ -z "$part" ] || body+="${part}"$'\n\n'
-done
+# Notas escritas à mão em "## [Unreleased]" têm prioridade; sem elas, a seção é gerada a partir dos commits.
+body=$(awk '/^## \[Unreleased\]/ { f = 1; next } /^## / { f = 0 } f' CHANGELOG.md | sed '/./,$!d')
+if [ -z "$body" ]; then
+	for spec in "Added:feat" "Fixed:fix" "Changed:refactor|perf"; do
+		part=$(section "${spec%%:*}" "${spec#*:}")
+		[ -z "$part" ] || body+="${part}"$'\n\n'
+	done
+fi
 [ -n "$body" ] || { echo "Nenhum commit de feat/fix/refactor/perf desde ${last_tag:-o início}." >&2; exit 1; }
 entry=$(printf '## %s - %s\n\n%s' "$version" "$(date +%Y-%m-%d)" "$body")
 
@@ -54,12 +57,13 @@ if $dry_run; then
 	exit 0
 fi
 
-# Insere a nova seção logo abaixo de "## [Unreleased]", mantendo o que já estava lá embaixo dela.
+# Insere a nova seção logo abaixo de "## [Unreleased]", que fica vazia.
 entry_file=$(mktemp)
 printf '%s\n' "$entry" >"$entry_file"
 awk -v f="$entry_file" '
-	{ print }
-	/^## \[Unreleased\]/ && !done { print ""; while ((getline l < f) > 0) print l; done = 1 }
+	/^## \[Unreleased\]/ && !done { print; print ""; while ((getline l < f) > 0) print l; print ""; done = 1; skip = 1; next }
+	/^## / { skip = 0 }
+	!skip { print }
 ' CHANGELOG.md >CHANGELOG.md.new && mv CHANGELOG.md.new CHANGELOG.md
 rm -f "$entry_file"
 
