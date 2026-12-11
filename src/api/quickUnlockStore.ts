@@ -5,6 +5,7 @@
 import { getCurrentUser } from '@nextcloud/auth'
 import { normalizeEmail } from '../crypto/kdf'
 import { opaqueId, type QuickBinding } from '../crypto/quickUnlock'
+import type { PasskeyKind } from './passkey'
 
 export interface QuickRecord extends QuickBinding {
 	prfSalt: Uint8Array
@@ -14,6 +15,8 @@ export interface QuickRecord extends QuickBinding {
 	createdAt: string
 	/** Tentar o desbloqueio rápido sozinho ao abrir o app. Preferência, fora do que o AES-GCM autentica. */
 	auto?: boolean
+	/** Nome do método no botão. Também fora do que o AES-GCM autentica; ausente vira "passkey". */
+	kind?: PasskeyKind
 }
 
 const DB = 'cloudwarden'
