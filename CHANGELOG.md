@@ -9,6 +9,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Rewritten app store description, with a feature overview and ways to support the project, and without the security and
+  privacy section.
+
 ## 0.2.0 - 2026-12-10
 
 ### Added
