@@ -12,7 +12,8 @@
 
 					<!-- Só aparece quando este navegador tem um registro de desbloqueio rápido; vale também com SSO_ONLY. -->
 					<NcNoteCard v-if="session.quickDisabled && !needsCode && !ssoActive" type="warning" show-alert>{{ t('cloudwarden', 'Quick unlock disabled; use your master password.') }}</NcNoteCard>
-					<div v-if="showQuick" class="quick">
+					<!-- Como no Bitwarden: primeiro a passkey, "ou", e a senha mestra atrás de um botão. Aberto o formulário, a passkey passa para baixo dele. -->
+					<div v-if="showQuick && !showForm" class="quick">
 						<NcButton ref="quickButton" wide variant="primary" :disabled="locked || !quickRecord" @click="quickUnlock">
 							<template v-if="quickBusy" #icon>
 								<NcLoadingIcon :size="20" />
@@ -23,10 +24,14 @@
 					<!-- A região viva existe antes do texto, para o leitor de tela anunciar a mudança. -->
 					<p class="hint quick-status" role="status">{{ quickStatus }}</p>
 					<NcNoteCard v-if="quickError" type="error" show-alert>{{ quickError }}</NcNoteCard>
+					<template v-if="showQuick && !showForm">
+						<p class="or">{{ t('cloudwarden', 'or') }}</p>
+						<NcButton v-if="!ssoOnly" wide variant="secondary" :disabled="locked" @click="choosePassword">{{ t('cloudwarden', 'Unlock with master password') }}</NcButton>
+					</template>
 
 					<RegistrationView v-if="mode === 'create'" :email="email" @created="created" />
 					<NcNoteCard v-else-if="ssoOnlyWithoutEmail" type="warning">{{ t('cloudwarden', 'Single sign-on needs a valid managed institutional email. Ask your administrator to set one on your account.') }}</NcNoteCard>
-					<form v-else-if="!ssoOnly" v-show="!ssoActive" :aria-busy="busy" @submit.prevent="submit">
+					<form v-else-if="!ssoOnly" v-show="showForm && !ssoActive" :aria-busy="busy" @submit.prevent="submit">
 						<!-- Sem criação possível o login convencional continua disponível: o desbloqueio não depende da credencial administrativa. -->
 						<NcNoteCard v-if="mode === 'missing_email'" type="warning">{{ t('cloudwarden', 'To create a new vault, ask your administrator for a valid managed institutional email. If you already have a vault, sign in as usual.') }}</NcNoteCard>
 						<NcNoteCard v-else-if="mode === 'unavailable'" type="warning">{{ t('cloudwarden', 'Could not check whether you already have a vault. If you do, sign in as usual; to create a new one, reload the page or contact your administrator.') }}</NcNoteCard>
@@ -76,7 +81,7 @@
 							<NcButton v-if="method === 1 && providers.includes(0)" wide variant="secondary" :disabled="locked" @click="useAuthenticator">{{ t('cloudwarden', 'Use the authenticator app') }}</NcButton>
 						</template>
 						<NcNoteCard v-if="error" type="error" show-alert>{{ error }}</NcNoteCard>
-						<NcButton type="submit" :variant="showQuick ? 'secondary' : 'primary'" wide :disabled="locked">
+						<NcButton type="submit" variant="primary" wide :disabled="locked">
 							<template v-if="busy" #icon>
 								<NcLoadingIcon :size="20" />
 							</template>
@@ -84,6 +89,15 @@
 						</NcButton>
 						<NcButton v-if="needsCode" wide variant="tertiary" :disabled="locked" @click="cancelCode">{{ t('cloudwarden', 'Back') }}</NcButton>
 					</form>
+					<template v-if="showQuick && showForm">
+						<p class="or">{{ t('cloudwarden', 'or') }}</p>
+						<NcButton ref="quickButton" class="quick-below" wide variant="secondary" :disabled="locked || !quickRecord" @click="quickUnlock">
+							<template v-if="quickBusy" #icon>
+								<NcLoadingIcon :size="20" />
+							</template>
+							{{ quickBusy ? t('cloudwarden', 'Unlocking…') : t('cloudwarden', 'Unlock with Touch ID or passkey') }}
+						</NcButton>
+					</template>
 					<!-- Com o login convencional na tela o SSO usa o e-mail do Nextcloud; sozinho (SSO_ONLY) ele vem preenchido e editável. -->
 					<SsoLogin v-if="mode === 'sso' && initial.vaultUrl"
 						ref="sso"
@@ -170,7 +184,8 @@ const codeField = ref<{ focus?: () => void } | null>(null)
 
 /** Ao abrir e ao bloquear (e, achado um registro, o foco passa ao botão do desbloqueio rápido): com o e-mail já preenchido o foco vai para a senha mestra; sem e-mail, para o e-mail. */
 function focusLogin() {
-	if (ssoOnly) sso.value?.focus()
+	if (showQuick.value && !showForm.value) quickButton.value?.$el?.focus()
+	else if (ssoOnly) sso.value?.focus()
 	else (email.value.trim() ? passwordField : emailField).value?.focus?.()
 }
 
@@ -209,6 +224,9 @@ const quickStatus = ref('')
 const quickButton = ref<{ $el?: HTMLElement } | null>(null)
 const needsCode = ref(false)
 const showQuick = computed(() => quickRecord.value !== null && mode.value !== 'create' && !ssoOnlyWithoutEmail && !needsCode.value && !ssoActive.value)
+// Sem desbloqueio rápido o formulário aparece direto; com ele, só depois do botão (ou se já há algo digitado).
+const passwordChosen = ref(false)
+const showForm = computed(() => !ssoOnly && (!showQuick.value || passwordChosen.value || password.value !== ''))
 let lookup = 0
 let screenOpened = true // a tela de bloqueio acabou de abrir: o registro achado recebe o foco
 let autoPending = true // a tentativa automática só vale ao abrir o app, nunca depois de um bloqueio
@@ -239,10 +257,18 @@ watch([email, () => session.unlocked, mode], () => { void findQuickUnlock() }, {
 
 /** Quem começou a digitar não perde o foco nem recebe um pedido de passkey. */
 function typed() {
+	passwordChosen.value = true // um registro achado pelo e-mail digitado não recolhe o formulário
 	error.value = ''
 	quickStatus.value = ''
 	screenOpened = false
 	autoPending = false
+}
+
+async function choosePassword() {
+	typed()
+	quickError.value = ''
+	await nextTick()
+	focusLogin()
 }
 
 async function quickUnlock() {
@@ -281,6 +307,7 @@ async function quickUnlock() {
 // Auto-lock por inatividade (15 min) enquanto o cofre estiver desbloqueado.
 let stopIdle: (() => void) | undefined
 watch(() => session.unlocked, (unlocked) => {
+	if (unlocked) passwordChosen.value = false // o próximo bloqueio volta aos dois botões
 	stopIdle?.()
 	stopIdle = unlocked ? startInactivityLock(() => { void lock() }) : undefined
 }, { immediate: true })
@@ -474,8 +501,9 @@ async function lock() {
 
 .cloudwarden p { margin: 0; }
 .quick { display: flex; flex-direction: column; gap: 8px; margin-block: 8px; }
-.quick :deep(.button-vue) { height: auto; padding-block: 6px; }
-.quick :deep(.button-vue__text) { white-space: normal; } /* o rótulo quebra linha em telas estreitas, sem ser cortado */
+.quick :deep(.button-vue), .quick-below { height: auto; padding-block: 6px; }
+.quick :deep(.button-vue__text), .quick-below :deep(.button-vue__text) { white-space: normal; } /* o rótulo quebra linha em telas estreitas, sem ser cortado */
+.cloudwarden .or { text-align: center; }
 .quick-status:empty { margin-top: -8px; } /* vazio, não ocupa o espaçamento do cartão */
 .quick-status:not(:empty) { margin-bottom: 8px; } /* separa a mensagem do campo de e-mail */
 .hint { color: var(--color-text-maxcontrast); }

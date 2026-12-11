@@ -28,6 +28,7 @@ const QUICK = 'Desbloquear com Touch ID ou passkey'
 const DISABLED = 'Desbloqueio rápido desativado; use sua senha mestra.'
 const DISMISSED = /^A passkey não foi usada\./
 const HINT = 'Informe sua senha mestra para desbloquear.'
+const USE_PASSWORD = 'Desbloquear com a senha mestra'
 
 /** Abre as configurações do cofre e devolve o diálogo. */
 async function settings(page: Page) {
@@ -105,7 +106,9 @@ test.describe('desbloqueio rápido', () => {
 		await lockVault(page)
 		const quick = button(page, QUICK)
 		await expect(quick).toBeFocused()
-		await expect(page.getByLabel('Senha mestra')).toBeVisible()
+		await expect(page.getByText('ou', { exact: true })).toBeVisible()
+		await expect(button(page, USE_PASSWORD)).toBeVisible()
+		await expect(page.getByLabel('Senha mestra')).toBeHidden()
 		expect(await violations(page, '.cloudwarden')).toEqual([])
 		// Tela estreita: o rótulo quebra linha em vez de ser cortado.
 		await page.setViewportSize({ width: 320, height: 740 })
@@ -131,6 +134,12 @@ test.describe('desbloqueio rápido', () => {
 				return Promise.reject(new DOMException('cancelled', 'NotAllowedError'))
 			}
 		})
+		await button(page, USE_PASSWORD).click()
+		await expect(page.getByLabel('Senha mestra')).toBeFocused()
+		await expect(page.getByText(HINT)).toBeVisible()
+		// Com o formulário aberto a passkey passa para baixo dele.
+		expect((await button(page, QUICK).boundingBox())!.y).toBeGreaterThan((await button(page, 'Desbloquear').boundingBox())!.y)
+		expect(await violations(page, '.cloudwarden')).toEqual([])
 		await page.getByLabel('Senha mestra').fill('digitada-pela-metade')
 		await button(page, QUICK).click()
 		await expect(page.getByRole('status').filter({ hasText: DISMISSED })).toBeVisible()
@@ -188,7 +197,7 @@ test.describe('desbloqueio rápido', () => {
 
 		for (let round = 0; round < 2; round++) {
 			await page.clock.fastForward('16:00')
-			await expect(page.getByLabel('Senha mestra')).toBeVisible()
+			await expect(button(page, USE_PASSWORD)).toBeVisible()
 			await expect(page.locator('button.item')).toHaveCount(0)
 			await button(page, QUICK).click()
 			await expect(unlockedUi(page)).toBeVisible({ timeout: 60_000 })
@@ -208,6 +217,7 @@ test.describe('desbloqueio rápido', () => {
 		await enable(page)
 		await lockVault(page)
 		await page.route('**/identity/connect/token', (route) => route.fulfill({ status: 400, json: { error: 'invalid_grant' } }))
+		await button(page, USE_PASSWORD).click()
 		await page.getByLabel('Senha mestra').fill('digitada-pela-metade')
 		await button(page, QUICK).click()
 		await expect(page.getByRole('alert').filter({ hasText: DISABLED })).toBeVisible()
@@ -273,6 +283,7 @@ test.describe('desbloqueio rápido', () => {
 		expect(await records(page)).toBe(1)
 
 		// Entrar com a senha e bloquear não dispara um pedido novo.
+		await button(page, USE_PASSWORD).click()
 		await page.getByLabel('E-mail', { exact: true }).fill(ACCOUNTS.pbkdf2.email)
 		await page.getByLabel('Senha mestra').fill(password())
 		await button(page, 'Desbloquear').click()

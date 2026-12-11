@@ -17,8 +17,8 @@ The browser can support PRF while a particular authenticator does not: in that c
 
 1. Unlock with the master password, open **Options** (bottom of the sidebar), choose **Settings**, then **Enable quick unlock**, confirm the master
    password and create the passkey. The device may ask twice.
-2. After locking (button or inactivity), choose **Unlock with Touch ID or passkey**. The master password form stays right below it. Items that ask for
-   the master password again still do.
+2. After locking (button or inactivity), choose **Unlock with Touch ID or passkey**, or **Unlock with master password** to open the password form (the
+   passkey button then moves below it). Items that ask for the master password again still do.
 3. **Settings** shows the status and the activation date. **Disable quick unlock** asks for confirmation and deletes the record in this browser.
 
 Optionally, **Settings** can try quick unlock automatically (off by default). It tries once when the app is opened, only if the tab is visible and
@@ -58,7 +58,7 @@ hand, on a Nextcloud served over HTTPS or on `localhost`.
 | 3 | Enable with the right master password and create the passkey | The system prompt asks for biometrics or PIN; Settings shows the activation date |
 | 4 | Lock, then "Unlock with Touch ID or passkey" | All items, folders and collections are back, without the master password |
 | 5 | Reload the page and unlock with the passkey | Same as 4 |
-| 6 | Lock, start the passkey unlock and cancel the system prompt | Vault stays locked with a neutral message; the button and what was typed are still there |
+| 6 | Lock, start the passkey unlock and cancel the system prompt | Vault stays locked with a neutral message; the buttons and anything already typed are still there |
 | 7 | Disable in Settings (confirm), then lock | Only the master password form is shown |
 | 8 | Enable, change the master password in Vaultwarden, then use the passkey | "Quick unlock disabled; use your master password"; the button disappears |
 | 9 | Turn on the automatic attempt, then reload the page | One prompt; cancelling it shows the neutral message and does not ask again |
