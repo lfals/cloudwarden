@@ -335,6 +335,7 @@
 		"Could not enable quick unlock. Please try again.": "Não foi possível ativar o desbloqueio rápido. Tente novamente.",
 		"Quick unlock disabled; use your master password.": "Desbloqueio rápido desativado; use sua senha mestra.",
 		"Unlock with Touch ID or passkey": "Desbloquear com Touch ID ou passkey",
+		"Unlock with master password": "Desbloquear com a senha mestra",
 		"Settings": "Configurações",
 		"Vault settings": "Configurações do cofre",
 		"Quick unlock": "Desbloqueio rápido",
