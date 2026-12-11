@@ -347,4 +347,36 @@ test.describe('desbloqueio rápido', () => {
 		await expect(dialog.getByText('O desbloqueio rápido não está disponível neste navegador ou neste endereço.')).toBeVisible()
 		await expect(dialog.getByRole('button', { name: 'Ativar desbloqueio rápido' })).toHaveCount(0)
 	})
+
+	test('o administrador desliga o recurso: o registro é apagado e a opção some', async ({ page }) => {
+		test.setTimeout(180_000)
+		const allow = async (enabled: boolean) => {
+			await page.goto('/index.php/settings/admin/cloudwarden')
+			const toggle = page.getByRole('switch', { name: /^Permitir desbloqueio rápido/ })
+			if (await toggle.isChecked() === enabled) return
+			const saved = page.waitForResponse((r) => r.url().endsWith('/apps/cloudwarden/settings/quick-unlock') && r.request().method() === 'POST')
+			await page.getByText(/^Permitir desbloqueio rápido/).click()
+			expect((await saved).status()).toBe(200)
+			await expect(toggle).toBeChecked({ checked: enabled })
+		}
+		await virtualAuthenticator(page)
+		await unlock(page, ACCOUNTS.pbkdf2.email)
+		await enable(page)
+		try {
+			await allow(false)
+			expect(await violations(page, '.quick-unlock-settings')).toEqual([])
+			await unlock(page, ACCOUNTS.pbkdf2.email)
+			await expect.poll(() => records(page)).toBe(0)
+			const dialog = await settings(page)
+			await expect(dialog.getByText('O administrador desativou o desbloqueio rápido.')).toBeVisible()
+			await expect(dialog.getByRole('button', { name: 'Ativar desbloqueio rápido' })).toHaveCount(0)
+			await page.keyboard.press('Escape')
+			await lockVault(page)
+			await expect(button(page, QUICK)).toHaveCount(0)
+		} finally {
+			await allow(true)
+		}
+		await unlock(page, ACCOUNTS.pbkdf2.email)
+		await expect((await settings(page)).getByRole('button', { name: 'Ativar desbloqueio rápido', exact: true })).toBeVisible()
+	})
 })

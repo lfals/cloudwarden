@@ -13,6 +13,15 @@ All of these are required; otherwise **Options → Settings** says quick unlock 
 
 The browser can support PRF while a particular authenticator does not: in that case enabling fails with a message and nothing is stored.
 
+## Turning it off for everyone
+
+**Administration settings → Cloudwarden → Allow quick unlock** (on by default; asks for the admin password). When off, the lock screen offers only the
+master password or single sign-on, the vault settings say the administrator turned it off, and each browser erases its quick unlock records the next
+time the app is opened. Turning it on again does not bring them back. A tab that was already open follows the change after a reload. The check runs in
+the browser: it is a policy for the app, not a server-side control.
+
+The same from the command line: `occ config:app:set cloudwarden quick_unlock --value=false --type=boolean`.
+
 ## Using it
 
 1. Unlock with the master password, open **Options** (bottom of the sidebar), choose **Settings**, then **Enable quick unlock**, confirm the master

@@ -102,6 +102,19 @@ export const deleteSameRecord = (record: QuickRecord) => run<boolean>('readwrite
 
 export const deleteRecord = (owner: string, account: string) => run<void>('readwrite', (store) => { store.delete([owner, account]) })
 
+/** Apaga todos os registros deste usuário do Nextcloud neste navegador (o administrador desligou o recurso). */
+export async function deleteOwnRecords(): Promise<void> {
+	const uid = currentUid()
+	if (!uid) return
+	const owner = await opaqueId(uid)
+	await run<void>('readwrite', (store) => {
+		const req = store.getAll()
+		req.onsuccess = () => {
+			for (const r of req.result as QuickRecord[]) if (r.owner === owner) store.delete([r.owner, r.account])
+		}
+	})
+}
+
 /**
  * Registro a oferecer na tela de desbloqueio: o do e-mail informado; sem ele, o único deste usuário do
  * Nextcloud (o e-mail do cofre pode ser diferente do que veio preenchido). `strict` exige o e-mail.

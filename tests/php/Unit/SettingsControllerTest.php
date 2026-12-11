@@ -142,4 +142,24 @@ final class SettingsControllerTest extends TestCase {
 		$this->assertNotContains(\OCP\AppFramework\Http\Attribute\NoCSRFRequired::class, $names);
 	}
 
+	public function testTurnsQuickUnlockOffAndOn(): void {
+		$c = $this->controller();
+		$saved = [];
+		$this->appConfig->method('setValueBool')->willReturnCallback(function (string $app, string $key, bool $value) use (&$saved): bool {
+			$saved[] = [$app, $key, $value];
+			return true;
+		});
+		$this->assertSame(['enabled' => false], $c->setQuickUnlock(false)->getData());
+		$this->assertSame(['enabled' => true], $c->setQuickUnlock(true)->getData());
+		$this->assertSame([['cloudwarden', 'quick_unlock', false], ['cloudwarden', 'quick_unlock', true]], $saved);
+	}
+
+	public function testQuickUnlockSettingRequiresAdminPasswordConfirmationAndCsrf(): void {
+		$names = array_map(fn ($a) => $a->getName(), (new \ReflectionMethod(SettingsController::class, 'setQuickUnlock'))->getAttributes());
+		$this->assertContains(\OCP\AppFramework\Http\Attribute\PasswordConfirmationRequired::class, $names);
+		$this->assertNotContains(\OCP\AppFramework\Http\Attribute\NoAdminRequired::class, $names);
+		$this->assertNotContains(\OCP\AppFramework\Http\Attribute\PublicPage::class, $names);
+		$this->assertNotContains(\OCP\AppFramework\Http\Attribute\NoCSRFRequired::class, $names);
+	}
+
 }

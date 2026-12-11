@@ -22,7 +22,9 @@ const name = (v: string) => encType2(Buffer.from(v), userKey)
 
 const api = vi.hoisted(() => ({ prelogin: vi.fn(), token: vi.fn(), sync: vi.fn(), refresh: vi.fn(), sendEmailCode: vi.fn() }))
 const nc = vi.hoisted(() => ({ uid: 'alice' as string | null }))
+const policy = vi.hoisted(() => ({ allowed: true }))
 vi.mock('../../src/api/proxyTransport', () => api)
+vi.mock('../../src/api/quickUnlockPolicy', () => ({ quickUnlockAllowed: () => policy.allowed }))
 vi.mock('@nextcloud/auth', () => ({ getCurrentUser: () => (nc.uid ? { uid: nc.uid } : null) }))
 
 import { LoginCancelledError, QuickUnlockDisabledError, VaultLockedError } from '../../src/api/errors'
@@ -87,6 +89,7 @@ async function enabled() {
 beforeEach(() => {
 	setActivePinia(createPinia())
 	nc.uid = 'alice'
+	policy.allowed = true
 	authenticator.reset()
 	vi.stubGlobal('indexedDB', new IDBFactory())
 	vi.stubGlobal('isSecureContext', true)
@@ -163,6 +166,28 @@ describe('nome do método no botão', () => {
 	it('navegador sem os dados da credencial fica com o nome genérico', async () => {
 		await enabled()
 		expect((await findRecord(EMAIL, true))!.kind).toBeUndefined()
+	})
+})
+
+describe('desligado pelo administrador', () => {
+	it('não oferece e apaga os registros deste usuário, mas não os de outro', async () => {
+		const session = await enabled()
+		const mine = (await findRecord(EMAIL, true))!
+		await putRecord({ ...mine, owner: 'outro-usuario' })
+		policy.allowed = false
+		expect(await session.quickUnlockFor(EMAIL)).toBeNull()
+		expect(await findRecord(EMAIL, true)).toBeNull()
+		expect((await dump()).includes('outro-usuario')).toBe(true)
+		policy.allowed = true
+		expect(await session.quickUnlockFor(EMAIL)).toBeNull() // religar não traz o registro de volta
+	})
+	it('não deixa ativar', async () => {
+		const session = await loggedIn()
+		const finish = await session.prepareQuickUnlock(PW)
+		policy.allowed = false
+		await expect(finish!()).rejects.toThrow()
+		expect(authenticator.create).not.toHaveBeenCalled()
+		expect(await findRecord(EMAIL, true)).toBeNull()
 	})
 })
 

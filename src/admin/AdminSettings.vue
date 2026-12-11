@@ -54,6 +54,15 @@
 			<NcNoteCard v-if="provisioningStatus === 'error'" type="error">{{ t('cloudwarden', 'Could not save.') }}</NcNoteCard>
 			<NcButton type="submit" variant="primary" :disabled="provisioningBusy || selectedModeUnavailable">{{ t('cloudwarden', 'Save authentication mode') }}</NcButton>
 		</form>
+
+		<div class="cloudwarden-admin quick-unlock-settings">
+			<NcCheckboxRadioSwitch type="switch" :model-value="quickUnlock" :loading="quickUnlockBusy" aria-describedby="cloudwarden-quick-unlock-help" @update:model-value="saveQuickUnlock">
+				{{ t('cloudwarden', 'Allow quick unlock with Touch ID, Windows Hello or passkey') }}
+			</NcCheckboxRadioSwitch>
+			<p id="cloudwarden-quick-unlock-help">{{ t('cloudwarden', 'When turned off, users unlock only with the master password or single sign-on, and what each browser had saved for quick unlock is erased the next time the app is opened.') }}</p>
+			<NcNoteCard v-if="quickUnlockStatus === 'ok'" type="success" role="status" aria-live="polite">{{ t('cloudwarden', 'Settings saved.') }}</NcNoteCard>
+			<NcNoteCard v-if="quickUnlockStatus === 'error'" type="error" show-alert>{{ t('cloudwarden', 'Could not save.') }}</NcNoteCard>
+		</div>
 	</NcSettingsSection>
 </template>
 
@@ -64,6 +73,7 @@ import { loadState } from '@nextcloud/initial-state'
 import { t } from '@nextcloud/l10n'
 import { generateUrl } from '@nextcloud/router'
 import NcButton from '@nextcloud/vue/components/NcButton'
+import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcSettingsSection from '@nextcloud/vue/components/NcSettingsSection'
@@ -71,7 +81,7 @@ import NcTextField from '@nextcloud/vue/components/NcTextField'
 import type { AuthenticationMode } from '../api/ssoFlow'
 import { confirmPassword, PasswordConfirmationCancelled } from './confirmPassword'
 
-const initial = loadState<{ serverUrl: string; displayName?: string; appName?: string; debug: boolean; valid: boolean; authenticationMode?: AuthenticationMode; provisioningConfigured?: boolean; ssoConfigured?: boolean }>('cloudwarden', 'admin', { serverUrl: '', debug: false, valid: true })
+const initial = loadState<{ serverUrl: string; displayName?: string; appName?: string; debug: boolean; valid: boolean; authenticationMode?: AuthenticationMode; provisioningConfigured?: boolean; ssoConfigured?: boolean; quickUnlock?: boolean }>('cloudwarden', 'admin', { serverUrl: '', debug: false, valid: true })
 const appName = initial.appName ?? t('cloudwarden', 'Cloudwarden')
 const displayName = ref(initial.displayName ?? '')
 const brandingBusy = ref(false)
@@ -118,6 +128,27 @@ async function saveProvisioning() {
 		provisioningBusy.value = false
 	}
 }
+const quickUnlock = ref(initial.quickUnlock ?? true)
+const quickUnlockBusy = ref(false)
+const quickUnlockStatus = ref<'idle' | 'ok' | 'error'>('idle')
+
+/** O interruptor só muda depois que o servidor confirma. */
+async function saveQuickUnlock(enabled: boolean) {
+	if (quickUnlockBusy.value) return
+	quickUnlockBusy.value = true
+	quickUnlockStatus.value = 'idle'
+	try {
+		await confirmPassword()
+		const response = await axios.post<{ enabled: boolean }>(generateUrl('/apps/cloudwarden/settings/quick-unlock'), { enabled })
+		quickUnlock.value = response.data.enabled
+		quickUnlockStatus.value = 'ok'
+	} catch (e) {
+		if (!(e instanceof PasswordConfirmationCancelled)) quickUnlockStatus.value = 'error'
+	} finally {
+		quickUnlockBusy.value = false
+	}
+}
+
 const debug = initial.debug
 const valid = ref(initial.valid)
 const busy = ref(false)
@@ -155,7 +186,7 @@ async function save() {
 </script>
 
 <style scoped>
-.provisioning-settings { margin-top: 24px; }
+.provisioning-settings, .quick-unlock-settings { margin-top: 24px; }
 .branding-settings { margin-bottom: 24px; }
 .mode-setup summary { cursor: pointer; }
 /* A custom display name may have no spaces. */
