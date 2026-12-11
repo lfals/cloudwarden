@@ -70,7 +70,7 @@ class SettingsController extends Controller {
 		return new DataResponse(['displayName' => $name]);
 	}
 
-	/** Instance policy: browsers erase their quick unlock records the next time they open the app with it off. */
+	/** Instance policy: a browser that opens the app while it is off erases its quick unlock records. */
 	#[PasswordConfirmationRequired]
 	public function setQuickUnlock(bool $enabled): DataResponse {
 		$this->appConfig->setValueBool(Application::APP_ID, QuickUnlock::CONFIG_KEY, $enabled);

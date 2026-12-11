@@ -16,8 +16,8 @@ The browser can support PRF while a particular authenticator does not: in that c
 ## Turning it off for everyone
 
 **Administration settings → Cloudwarden → Allow quick unlock** (on by default; asks for the admin password). When off, the lock screen offers only the
-master password or single sign-on, the vault settings say the administrator turned it off, and each browser erases its quick unlock records the next
-time the app is opened. Turning it on again does not bring them back. The passkeys themselves stay in the password manager. A tab that was already
+master password or single sign-on, the vault settings say the administrator turned it off, and each browser that opens the app meanwhile erases its
+quick unlock records, for good. A browser that did not open the app while it was off keeps its record and can use it again once it is back on. The passkeys themselves stay in the password manager. A tab that was already
 open follows the change only after a reload, and could still finish an activation until then (erased on the next load while off). The check runs in
 the browser: it is a policy for the app, not a server-side control.
 

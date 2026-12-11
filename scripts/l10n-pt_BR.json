@@ -341,7 +341,7 @@
 		"Unlock with passkey": "Desbloquear com passkey",
 		"Quick unlock was turned off by your administrator.": "O administrador desativou o desbloqueio rápido.",
 		"Allow quick unlock with Touch ID, Windows Hello or passkey": "Permitir desbloqueio rápido com Touch ID, Windows Hello ou passkey",
-		"When turned off, users unlock only with the master password or single sign-on, and each browser erases its quick unlock record the next time the app is opened. Passkeys stay saved in the password manager.": "Quando desativado, os usuários desbloqueiam apenas com a senha mestra ou o SSO, e cada navegador apaga seu registro de desbloqueio rápido na próxima vez que o aplicativo for aberto. As passkeys continuam salvas no gerenciador de senhas.",
+		"When turned off, users unlock only with the master password or single sign-on, and each browser that opens the app meanwhile erases its quick unlock record. Passkeys stay saved in the password manager.": "Quando desativado, os usuários desbloqueiam apenas com a senha mestra ou o SSO, e cada navegador que abrir o aplicativo nesse período apaga seu registro de desbloqueio rápido. As passkeys continuam salvas no gerenciador de senhas.",
 		"Unlock with master password": "Desbloquear com a senha mestra",
 		"Settings": "Configurações",
 		"Vault settings": "Configurações do cofre",
