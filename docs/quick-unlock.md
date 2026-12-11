@@ -8,7 +8,7 @@ Reopens a locked vault with Touch ID, Windows Hello or a security key instead of
 All of these are required; otherwise **Options → Settings** says quick unlock is not available:
 
 - a secure context (HTTPS, or `localhost`), with Nextcloud reached by host name (WebAuthn does not accept an IP address);
-- a browser whose `PublicKeyCredential.getClientCapabilities()` reports `extension:prf`;
+- a browser with `PublicKeyCredential.getClientCapabilities()` that does not report `extension:prf` as `false` (Safari omits the key but supports PRF);
 - IndexedDB.
 
 The browser can support PRF while a particular authenticator does not: in that case enabling fails with a message and nothing is stored.
