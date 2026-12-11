@@ -91,5 +91,5 @@ hand, on a Nextcloud served over HTTPS or on `localhost`.
 
 | Browser and authenticator | Date | Result |
 |---|---|---|
-| Safari, Touch ID | | **not run yet** |
+| Safari 26.5 on a Mac, passkey saved in Apple Passwords | 2026-12-11 | Button shows "Unlock with Touch ID" |
 | Chrome, platform passkey or security key | | **not run yet** |
