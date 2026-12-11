@@ -104,6 +104,10 @@ describe('suporte do navegador', () => {
 	it('aceita contexto seguro com PRF anunciado', async () => {
 		expect(await passkeySupported()).toBe(true)
 	})
+	it('aceita quando o navegador não lista o PRF (Safari)', async () => {
+		vi.stubGlobal('PublicKeyCredential', { getClientCapabilities: async () => ({ passkeyPlatformAuthenticator: true }) })
+		expect(await passkeySupported()).toBe(true)
+	})
 	it.each([
 		['contexto inseguro', 'isSecureContext', false],
 		['sem PublicKeyCredential', 'PublicKeyCredential', undefined],

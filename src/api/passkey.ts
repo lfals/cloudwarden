@@ -19,15 +19,16 @@ export const isPromptDismissed = (e: unknown): boolean => (e as { name?: unknown
 const isIpAddress = (host: string) => /^[\d.]+$/.test(host) || host.includes(':')
 
 /**
- * Contexto seguro, WebAuthn e PRF anunciado pelo navegador. Sem `getClientCapabilities` não há como saber
- * se há PRF antes de criar uma credencial, então a opção não aparece.
+ * Contexto seguro, WebAuthn e um navegador que não negue o PRF. Chave ausente em `getClientCapabilities` quer dizer
+ * "desconhecido": o Safari tem PRF e não o lista. Nesse caso quem decide é a criação da credencial, que falha com
+ * PrfUnsupportedError sem gravar nada. Sem `getClientCapabilities` a opção não aparece.
  */
 export async function passkeySupported(): Promise<boolean> {
 	try {
 		if (!globalThis.isSecureContext || !globalThis.indexedDB || isIpAddress(globalThis.location.hostname)) return false
 		const api = globalThis.PublicKeyCredential as unknown as { getClientCapabilities?: () => Promise<Record<string, boolean>> } | undefined
 		if (!api?.getClientCapabilities || !globalThis.navigator.credentials) return false
-		return (await api.getClientCapabilities())['extension:prf'] === true
+		return (await api.getClientCapabilities())['extension:prf'] !== false
 	} catch {
 		return false
 	}
