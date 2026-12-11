@@ -31,7 +31,7 @@
 
 					<RegistrationView v-if="mode === 'create'" :email="email" @created="created" />
 					<NcNoteCard v-else-if="ssoOnlyWithoutEmail" type="warning">{{ t('cloudwarden', 'Single sign-on needs a valid managed institutional email. Ask your administrator to set one on your account.') }}</NcNoteCard>
-					<form v-else-if="!ssoOnly" v-show="showForm && !ssoActive" :aria-busy="busy" @submit.prevent="submit" @input="keepForm" @keydown="keepForm" @pointerdown="keepForm">
+					<form v-else-if="!ssoOnly" v-show="showForm && !ssoActive" :aria-busy="busy" @submit.prevent="submit" @input="keepForm" @keydown="keepForm" @keyup.tab="keepForm" @pointerdown="keepForm">
 						<!-- Sem criação possível o login convencional continua disponível: o desbloqueio não depende da credencial administrativa. -->
 						<NcNoteCard v-if="mode === 'missing_email'" type="warning">{{ t('cloudwarden', 'To create a new vault, ask your administrator for a valid managed institutional email. If you already have a vault, sign in as usual.') }}</NcNoteCard>
 						<NcNoteCard v-else-if="mode === 'unavailable'" type="warning">{{ t('cloudwarden', 'Could not check whether you already have a vault. If you do, sign in as usual; to create a new one, reload the page or contact your administrator.') }}</NcNoteCard>
@@ -185,7 +185,7 @@ const codeField = ref<{ focus?: () => void } | null>(null)
 /** Ao abrir e ao bloquear (e, achado um registro, o foco passa ao botão do desbloqueio rápido): com o e-mail já preenchido o foco vai para a senha mestra; sem e-mail, para o e-mail. */
 // Com o formulário recolhido atrás do desbloqueio rápido, o foco vai para o botão da passkey.
 function focusLogin() {
-	if (showQuick.value && !showForm.value) quickButton.value?.$el?.focus()
+	if (showQuick.value && !showForm.value && !session.quickDisabled) quickButton.value?.$el?.focus() // no SSO_ONLY, invalidado vai para o SSO
 	else if (ssoOnly) sso.value?.focus()
 	else (email.value.trim() ? passwordField : emailField).value?.focus?.()
 }
@@ -286,6 +286,7 @@ async function quickUnlock() {
 	quickError.value = ''
 	quickStatus.value = ''
 	error.value = ''
+	if (session.quickDisabled) passwordChosen.value = true // o formulário aberto pelo aviso não recolhe numa nova tentativa
 	session.quickDisabled = false
 	sso.value?.clearError()
 	try {

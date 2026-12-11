@@ -250,6 +250,11 @@ test.describe('desbloqueio rápido', () => {
 		await expect(page.getByRole('alert').filter({ hasText: DISABLED })).toBeVisible()
 		await expect(page.getByLabel('Senha mestra')).toBeFocused()
 		expect(await records(page)).toBe(1)
+		// Tentar a passkey que sobrou e cancelar não recolhe o formulário.
+		await page.evaluate(dismissAll)
+		await button(page, QUICK).click()
+		await expect(page.getByRole('status').filter({ hasText: DISMISSED })).toBeVisible()
+		await expect(page.getByLabel('Senha mestra')).toBeVisible()
 	})
 
 	test('tentativa automática: uma vez ao abrir o app, nunca depois de um bloqueio', async ({ page }) => {
