@@ -2,29 +2,25 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { t } from '@nextcloud/l10n'
 
-/** API do núcleo do Nextcloud para pedir a senha do usuário de novo (ações sensíveis). */
+/** Do núcleo do Nextcloud só interessa saber se a senha precisa ser pedida de novo. */
 interface OcPasswordConfirmation {
 	requiresPasswordConfirmation(): boolean
-	requirePasswordConfirmation(callback: () => void, options?: object, rejectCallback?: (reason?: unknown) => void): void
 }
 
 export class PasswordConfirmationCancelled extends Error {
 	constructor() { super('Password confirmation cancelled') }
 }
 
-/**
- * Resolve quando o usuário confirma a senha (ou quando a confirmação recente ainda vale);
- * rejeita com PasswordConfirmationCancelled se ele fechar o diálogo.
- * Não usa o pacote @nextcloud/password-confirmation (v1, UMD): o empacotamento dele entrega um `default` não chamável.
- */
 type OcLike = { PasswordConfirmation?: OcPasswordConfirmation }
 const globalOc = (): OcLike | undefined => (typeof window === 'undefined' ? undefined : (window as unknown as { OC?: OcLike }).OC)
 
-export function confirmPassword(oc: OcLike | undefined = globalOc()): Promise<void> {
+/**
+ * Resolve quando a confirmação recente ainda vale ou quando `ask` (o diálogo de senha) devolve true;
+ * rejeita com PasswordConfirmationCancelled se o diálogo for fechado.
+ */
+export async function confirmPassword(ask: () => Promise<boolean>, oc: OcLike | undefined = globalOc()): Promise<void> {
 	const pc = oc?.PasswordConfirmation
-	if (!pc) return Promise.reject(new Error(t('cloudwarden', 'Nextcloud password confirmation is not available.')))
-	if (!pc.requiresPasswordConfirmation()) return Promise.resolve()
-	return new Promise((resolve, reject) => {
-		pc.requirePasswordConfirmation(() => resolve(), {}, () => reject(new PasswordConfirmationCancelled()))
-	})
+	if (!pc) throw new Error(t('cloudwarden', 'Nextcloud password confirmation is not available.'))
+	if (!pc.requiresPasswordConfirmation()) return
+	if (!(await ask())) throw new PasswordConfirmationCancelled()
 }
