@@ -17,6 +17,7 @@ const globalOc = (): OcLike | undefined => (typeof window === 'undefined' ? unde
 /**
  * Resolve quando a confirmação recente ainda vale ou quando `ask` (o diálogo de senha) devolve true;
  * rejeita com PasswordConfirmationCancelled se o diálogo for fechado.
+ * Não usa o pacote @nextcloud/password-confirmation (v1, UMD): o empacotamento dele entrega um `default` não chamável.
  */
 export async function confirmPassword(ask: () => Promise<boolean>, oc: OcLike | undefined = globalOc()): Promise<void> {
 	const pc = oc?.PasswordConfirmation

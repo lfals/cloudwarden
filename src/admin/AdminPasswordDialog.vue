@@ -9,7 +9,7 @@
 		<!-- O NcModal ignora o Esc quando o foco está num campo de texto. -->
 		<form class="password-dialog" :aria-busy="busy" @submit.prevent="submit" @keydown.esc.stop="finish(false)">
 			<p>{{ t('cloudwarden', 'To save this change, enter your Nextcloud password (not the vault master password).') }}</p>
-			<NcPasswordField ref="field" v-model="password" :label="t('cloudwarden', 'Nextcloud password')" autocomplete="current-password" required :error="error !== ''" @update:model-value="error = ''" />
+			<NcPasswordField ref="field" v-model="password" :label="t('cloudwarden', 'Nextcloud password')" autocomplete="current-password" required :disabled="busy" :error="error !== ''" @update:model-value="error = ''" />
 			<NcNoteCard v-if="error" type="error" show-alert>{{ error }}</NcNoteCard>
 			<NcButton type="submit" variant="primary" wide :disabled="busy">
 				<template v-if="busy" #icon><NcLoadingIcon :size="20" /></template>
@@ -56,6 +56,8 @@ async function submit() {
 	error.value = ''
 	try {
 		const { data } = await axios.post<{ lastLogin: number }>(generateUrl('/login/confirm'), { password: password.value })
+		// Um 200 que não é a resposta do Nextcloud (página de login de um proxy, por exemplo) não confirma nada.
+		if (typeof data?.lastLogin !== 'number') throw new Error('unexpected response')
 		;(window as unknown as { nc_lastLogin: number }).nc_lastLogin = data.lastLogin
 		finish(true)
 	} catch (e) {
@@ -63,12 +65,13 @@ async function submit() {
 		error.value = status === 403 ? t('cloudwarden', 'Incorrect password.')
 			: status === 429 ? t('cloudwarden', 'Too many attempts. Please wait a moment.')
 				: t('cloudwarden', 'Could not confirm the password. Please try again.')
-		await nextTick()
-		field.value?.select?.()
-		field.value?.focus?.()
 	} finally {
 		busy.value = false
 	}
+	if (finished) return
+	await nextTick() // o campo volta a ficar habilitado antes de receber o foco
+	field.value?.focus?.()
+	field.value?.select?.()
 }
 </script>
 
