@@ -151,7 +151,7 @@ describe('nome do método no botão', () => {
 	}
 
 	it.each([
-		['Senhas no Mac', 'platform', APPLE, MAC, ['internal'], 0, 'touchId'],
+		['Senhas no Mac', 'platform', APPLE, MAC, ['internal', 'hybrid'], 0, 'touchId'],
 		['Senhas no iPad', 'platform', APPLE, MAC, ['internal'], 5, 'appleBiometrics'],
 		['Senhas no iPhone', 'platform', APPLE, 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', ['internal'], 5, 'appleBiometrics'],
 		['Windows Hello', 'platform', HELLO, WINDOWS, ['internal'], 0, 'windowsHello'],

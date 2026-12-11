@@ -363,6 +363,15 @@ test.describe('desbloqueio rápido', () => {
 		await unlock(page, ACCOUNTS.pbkdf2.email)
 		await enable(page)
 		try {
+			// Falha ao salvar pelo teclado: o checkbox nativo volta ao que o servidor tem.
+			await page.goto('/index.php/settings/admin/cloudwarden')
+			const toggle = page.getByRole('switch', { name: /^Permitir desbloqueio rápido/ })
+			await page.route('**/apps/cloudwarden/settings/quick-unlock', (route) => route.fulfill({ status: 500, body: '' }))
+			await toggle.press('Space')
+			await expect(page.getByText('Não foi possível salvar.', { exact: true })).toBeVisible()
+			await expect(toggle).toBeChecked()
+			await page.unroute('**/apps/cloudwarden/settings/quick-unlock')
+
 			await allow(false)
 			expect(await violations(page, '.quick-unlock-settings')).toEqual([])
 			await unlock(page, ACCOUNTS.pbkdf2.email)

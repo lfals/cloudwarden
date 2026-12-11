@@ -17,7 +17,8 @@ The browser can support PRF while a particular authenticator does not: in that c
 
 **Administration settings → Cloudwarden → Allow quick unlock** (on by default; asks for the admin password). When off, the lock screen offers only the
 master password or single sign-on, the vault settings say the administrator turned it off, and each browser erases its quick unlock records the next
-time the app is opened. Turning it on again does not bring them back. A tab that was already open follows the change after a reload. The check runs in
+time the app is opened. Turning it on again does not bring them back. The passkeys themselves stay in the password manager. A tab that was already
+open follows the change only after a reload, and could still finish an activation until then (erased on the next load while off). The check runs in
 the browser: it is a policy for the app, not a server-side control.
 
 The same from the command line: `occ config:app:set cloudwarden quick_unlock --value=false --type=boolean`.
@@ -45,6 +46,9 @@ The lock screen names the method only when the browser says where the passkey wa
 | Windows Hello | Unlock with Windows Hello |
 | USB, NFC or Bluetooth security key | Unlock with security key |
 | Another password manager, a phone via QR code, or not reported | Unlock with passkey |
+
+The browser does not say whether the device has a fingerprint or face sensor. A Mac without Touch ID (or a closed MacBook) still shows "Unlock with
+Touch ID" and macOS asks for the login password instead; an iPhone with biometrics off asks for its passcode.
 
 ## When the record is deleted
 
