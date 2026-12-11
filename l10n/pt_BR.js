@@ -335,7 +335,7 @@ OC.L10N.register(
 		"Try quick unlock automatically when the app opens": "Tentar o desbloqueio rápido automaticamente ao abrir o aplicativo",
 		"Disable quick unlock? The record in this browser will be erased and only the master password will open the vault.": "Desativar o desbloqueio rápido? O registro neste navegador será apagado e só a senha mestra abrirá o cofre.",
 		"Disable": "Desativar",
-		"Passkey not used. Try again or use your master password. If the passkey was removed from your device, sign in with the master password and disable quick unlock in the settings.": "A passkey não foi usada. Tente de novo ou use a senha mestra. Se a passkey foi removida do seu dispositivo, entre com a senha mestra e desative o desbloqueio rápido nas configurações.",
+		"Passkey not used. Try again or use your master password. If the passkey was removed from your device, sign in with the master password and disable quick unlock in the settings.": "A passkey não foi usada. Tente novamente ou use a senha mestra. Se a passkey foi removida do seu dispositivo, entre com a senha mestra e desative o desbloqueio rápido nas configurações.",
 		"_Expires in %n second_::_Expires in %n seconds_": [
 			"Expira em %n segundo",
 			"Expira em %n segundos"

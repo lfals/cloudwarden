@@ -27,6 +27,7 @@ const records = (page: Page) => page.evaluate(() => new Promise<number>((resolve
 const QUICK = 'Desbloquear com Touch ID ou passkey'
 const DISABLED = 'Desbloqueio rápido desativado; use sua senha mestra.'
 const DISMISSED = /^A passkey não foi usada\./
+const HINT = 'Informe sua senha mestra para desbloquear.'
 
 /** Abre as configurações do cofre e devolve o diálogo. */
 async function settings(page: Page) {
@@ -133,6 +134,7 @@ test.describe('desbloqueio rápido', () => {
 		await page.getByLabel('Senha mestra').fill('digitada-pela-metade')
 		await button(page, QUICK).click()
 		await expect(page.getByRole('status').filter({ hasText: DISMISSED })).toBeVisible()
+		await expect(page.getByText(HINT)).toBeHidden()
 		await expect(page.getByRole('alert')).toHaveCount(0)
 		await expect(page.getByLabel('Senha mestra')).toHaveValue('digitada-pela-metade')
 		await page.setViewportSize({ width: 320, height: 740 })
@@ -209,6 +211,7 @@ test.describe('desbloqueio rápido', () => {
 		await page.getByLabel('Senha mestra').fill('digitada-pela-metade')
 		await button(page, QUICK).click()
 		await expect(page.getByRole('alert').filter({ hasText: DISABLED })).toBeVisible()
+		await expect(page.getByText(HINT)).toBeHidden()
 		await expect(button(page, QUICK)).toBeHidden()
 		await expect(page.getByLabel('Senha mestra')).toHaveValue('digitada-pela-metade')
 		expect(await records(page)).toBe(0)
