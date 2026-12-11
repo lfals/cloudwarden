@@ -59,7 +59,7 @@
 			<NcCheckboxRadioSwitch type="switch" :model-value="quickUnlock" :loading="quickUnlockBusy" aria-describedby="cloudwarden-quick-unlock-help" @update:model-value="saveQuickUnlock">
 				{{ t('cloudwarden', 'Allow quick unlock with Touch ID, Windows Hello or passkey') }}
 			</NcCheckboxRadioSwitch>
-			<p id="cloudwarden-quick-unlock-help" class="quick-unlock-help">{{ t('cloudwarden', 'When turned off, users unlock only with the master password or single sign-on, and each browser erases its quick unlock record the next time the app is opened. Passkeys stay saved in the password manager.') }}</p>
+			<p id="cloudwarden-quick-unlock-help" class="quick-unlock-help">{{ t('cloudwarden', 'When turned off, users unlock only with the master password or single sign-on, and each browser that opens the app meanwhile erases its quick unlock record. Passkeys stay saved in the password manager.') }}</p>
 			<!-- A região viva existe antes do texto, para o leitor de tela anunciar a mudança. -->
 			<div role="status">
 				<NcNoteCard v-if="quickUnlockStatus === 'ok'" type="success">{{ t('cloudwarden', 'Settings saved.') }}</NcNoteCard>
