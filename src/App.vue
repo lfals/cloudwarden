@@ -31,7 +31,8 @@
 						<NcNoteCard v-if="mode === 'missing_email'" type="warning">{{ t('cloudwarden', 'To create a new vault, ask your administrator for a valid managed institutional email. If you already have a vault, sign in as usual.') }}</NcNoteCard>
 						<NcNoteCard v-else-if="mode === 'unavailable'" type="warning">{{ t('cloudwarden', 'Could not check whether you already have a vault. If you do, sign in as usual; to create a new one, reload the page or contact your administrator.') }}</NcNoteCard>
 						<template v-if="!needsCode">
-							<p class="hint">{{ t('cloudwarden', 'Enter your master password to unlock.') }}</p>
+							<!-- Os avisos do desbloqueio rápido já pedem a senha mestra: a dica não se repete embaixo deles. -->
+							<p v-if="!quickStatus && !session.quickDisabled" class="hint">{{ t('cloudwarden', 'Enter your master password to unlock.') }}</p>
 							<NcTextField
 								ref="emailField"
 								v-model="email"
@@ -476,6 +477,7 @@ async function lock() {
 .quick :deep(.button-vue) { height: auto; padding-block: 6px; }
 .quick :deep(.button-vue__text) { white-space: normal; } /* o rótulo quebra linha em telas estreitas, sem ser cortado */
 .quick-status:empty { margin-top: -8px; } /* vazio, não ocupa o espaçamento do cartão */
+.quick-status:not(:empty) { margin-bottom: 8px; } /* separa a mensagem do campo de e-mail */
 .hint { color: var(--color-text-maxcontrast); }
 .cloudwarden form .hint { margin-bottom: 4px; }
 </style>
