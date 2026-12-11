@@ -61,8 +61,10 @@ async function submit() {
 		;(window as unknown as { nc_lastLogin: number }).nc_lastLogin = data.lastLogin
 		finish(true)
 	} catch (e) {
-		const status = (e as { response?: { status?: number } } | null)?.response?.status
-		error.value = status === 403 ? t('cloudwarden', 'Incorrect password.')
+		const response = (e as { response?: { status?: number; data?: unknown } } | null)?.response
+		const status = response?.status
+		// O Nextcloud recusa a senha com 403 e `[]`; um 403 de proxy ou firewall não é senha errada.
+		error.value = status === 403 && Array.isArray(response?.data) ? t('cloudwarden', 'Incorrect password.')
 			: status === 429 ? t('cloudwarden', 'Too many attempts. Please wait a moment.')
 				: t('cloudwarden', 'Could not confirm the password. Please try again.')
 	} finally {

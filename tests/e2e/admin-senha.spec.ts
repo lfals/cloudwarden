@@ -4,6 +4,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 
 test('confirmação de senha do admin: senha errada avisa e mantém o diálogo; a certa salva', async ({ page }) => {
+	test.setTimeout(120_000) // o Nextcloud atrasa a resposta depois de senhas erradas seguidas
 	await page.goto('/index.php/settings/admin/cloudwarden')
 	const toggle = page.getByRole('switch', { name: /^Permitir desbloqueio rápido/ })
 	await expect(toggle).toBeChecked()
@@ -31,7 +32,31 @@ test('confirmação de senha do admin: senha errada avisa e mantém o diálogo; 
 	await expect(dialog.getByText('Não foi possível confirmar a senha. Tente novamente.')).toBeVisible()
 	await page.keyboard.press('Escape')
 	await expect(dialog).toBeHidden()
+	// Nem um 403 de proxy é senha errada.
+	await page.route('**/login/confirm', (route) => route.fulfill({ status: 403, contentType: 'text/html', body: '<html></html>' }))
+	await label.click()
+	await field.fill('admin')
+	await field.press('Enter')
+	await expect(dialog.getByText('Não foi possível confirmar a senha. Tente novamente.')).toBeVisible()
+	await page.keyboard.press('Escape')
+	await expect(dialog).toBeHidden()
 	await page.unroute('**/login/confirm')
+
+	// Confirmando pelo teclado, o foco volta ao botão mesmo com o envio ainda em andamento.
+	const saveMode = page.getByRole('button', { name: 'Salvar modo de autenticação', exact: true })
+	let release!: () => void
+	const held = new Promise<void>((resolve) => { release = resolve })
+	await page.route('**/apps/cloudwarden/settings/authentication-mode', async (route) => { await held; await route.continue() })
+	await saveMode.press('Enter')
+	await field.fill('admin')
+	await field.press('Enter')
+	await expect(dialog).toBeHidden()
+	await expect(saveMode).toBeFocused()
+	const modeSaved = page.waitForResponse((r) => r.url().endsWith('/apps/cloudwarden/settings/authentication-mode'))
+	release()
+	await modeSaved
+	await page.unroute('**/apps/cloudwarden/settings/authentication-mode')
+	await expire()
 
 	await label.click()
 	await field.fill('senha-errada')
