@@ -66,11 +66,12 @@
 			</div>
 			<NcNoteCard v-if="quickUnlockStatus === 'error'" type="error" show-alert>{{ t('cloudwarden', 'Could not save.') }}</NcNoteCard>
 		</div>
+		<AdminPasswordDialog v-if="passwordAnswer" @done="answerPassword" />
 	</NcSettingsSection>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, shallowRef } from 'vue'
 import axios from '@nextcloud/axios'
 import { loadState } from '@nextcloud/initial-state'
 import { t } from '@nextcloud/l10n'
@@ -83,6 +84,7 @@ import NcSettingsSection from '@nextcloud/vue/components/NcSettingsSection'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import type { AuthenticationMode } from '../api/ssoFlow'
 import { confirmPassword, PasswordConfirmationCancelled } from './confirmPassword'
+import AdminPasswordDialog from './AdminPasswordDialog.vue'
 
 const initial = loadState<{ serverUrl: string; displayName?: string; appName?: string; debug: boolean; valid: boolean; authenticationMode?: AuthenticationMode; provisioningConfigured?: boolean; ssoConfigured?: boolean; quickUnlock?: boolean }>('cloudwarden', 'admin', { serverUrl: '', debug: false, valid: true })
 const appName = initial.appName ?? t('cloudwarden', 'Cloudwarden')
@@ -90,12 +92,21 @@ const displayName = ref(initial.displayName ?? '')
 const brandingBusy = ref(false)
 const brandingError = ref<'' | 'invalid' | 'failed'>('')
 
+/** Quem espera a resposta do diálogo de senha; com valor, o diálogo está aberto. */
+const passwordAnswer = shallowRef<((confirmed: boolean) => void) | null>(null)
+const askPassword = () => new Promise<boolean>((resolve) => { passwordAnswer.value = resolve })
+function answerPassword(confirmed: boolean) {
+	const answer = passwordAnswer.value
+	passwordAnswer.value = null
+	answer?.(confirmed)
+}
+
 async function saveDisplayName() {
 	if (brandingBusy.value) return
 	brandingBusy.value = true
 	brandingError.value = ''
 	try {
-		await confirmPassword()
+		await confirmPassword(askPassword)
 		await axios.post(generateUrl('/apps/cloudwarden/settings/display-name'), { name: displayName.value })
 		// Reload the core menu and admin section along with the app title.
 		window.location.reload()
@@ -121,7 +132,7 @@ async function saveProvisioning() {
 	provisioningBusy.value = true
 	provisioningStatus.value = 'idle'
 	try {
-		await confirmPassword()
+		await confirmPassword(askPassword)
 		const response = await axios.post<{ mode: AuthenticationMode }>(generateUrl('/apps/cloudwarden/settings/authentication-mode'), { mode: authMode.value })
 		authMode.value = response.data.mode
 		provisioningStatus.value = 'ok'
@@ -150,7 +161,7 @@ async function saveQuickUnlock(enabled: boolean) {
 	quickUnlockBusy.value = true
 	quickUnlockStatus.value = 'idle'
 	try {
-		await confirmPassword()
+		await confirmPassword(askPassword)
 		const response = await axios.post<{ enabled: boolean }>(generateUrl('/apps/cloudwarden/settings/quick-unlock'), { enabled })
 		quickUnlock.value = response.data.enabled
 		quickUnlockStatus.value = 'ok'
@@ -174,7 +185,7 @@ async function save() {
 	busy.value = true
 	status.value = 'idle'
 	try {
-		await confirmPassword() // trocar a URL redireciona o hash de autenticação de todos os usuários: pede a senha do admin
+		await confirmPassword(askPassword) // trocar a URL redireciona o hash de autenticação de todos os usuários: pede a senha do admin
 		const r = await axios.post<{ serverUrl: string }>(generateUrl('/apps/cloudwarden/settings/server-url'), { url: url.value })
 		// The bindings in config.php match only the URL they were checked against at page load.
 		const unchanged = r.data.serverUrl === initial.serverUrl
