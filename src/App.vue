@@ -18,7 +18,7 @@
 							<template v-if="quickBusy" #icon>
 								<NcLoadingIcon :size="20" />
 							</template>
-							{{ quickBusy ? t('cloudwarden', 'Unlocking…') : t('cloudwarden', 'Unlock with Touch ID or passkey') }}
+							{{ quickBusy ? t('cloudwarden', 'Unlocking…') : unlockLabel(quickRecord?.kind) }}
 						</NcButton>
 					</div>
 					<!-- A região viva existe antes do texto, para o leitor de tela anunciar a mudança. -->
@@ -95,7 +95,7 @@
 							<template v-if="quickBusy" #icon>
 								<NcLoadingIcon :size="20" />
 							</template>
-							{{ quickBusy ? t('cloudwarden', 'Unlocking…') : t('cloudwarden', 'Unlock with Touch ID or passkey') }}
+							{{ quickBusy ? t('cloudwarden', 'Unlocking…') : unlockLabel(quickRecord?.kind) }}
 						</NcButton>
 					</template>
 					<!-- Com o login convencional na tela o SSO usa o e-mail do Nextcloud; sozinho (SSO_ONLY) ele vem preenchido e editável. -->
@@ -133,7 +133,7 @@ import RegistrationView from './components/RegistrationView.vue'
 import SsoLogin from './components/SsoLogin.vue'
 import { clearSsoAttempt } from './api/ssoFlow'
 import { LoginCancelledError, QuickUnlockDisabledError, TwoFactorInvalidError, TwoFactorRequiredError } from './api/errors'
-import { isPromptDismissed } from './api/passkey'
+import { isPromptDismissed, unlockLabel } from './api/passkey'
 import type { QuickRecord } from './api/quickUnlockStore'
 import { useSession } from './stores/session'
 import { startInactivityLock } from './stores/autolock'

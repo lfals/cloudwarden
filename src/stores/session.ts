@@ -253,7 +253,7 @@ export const useSession = defineStore('session', () => {
 	async function prepareQuickUnlock(password: string): Promise<(() => Promise<void>) | null> {
 		const gen = generation
 		if (!(await verifyPassword(password)) || gen !== generation) return null
-		let credentialId: Uint8Array | undefined
+		let passkey: Awaited<ReturnType<typeof createPasskey>> | undefined
 		return async () => {
 			ensureSame(gen)
 			const account = verification
@@ -265,7 +265,8 @@ export const useSession = defineStore('session', () => {
 			enrollAbort = ctrl
 			let secret: Uint8Array | undefined
 			try {
-				credentialId ??= await createPasskey(account.email, ctrl.signal)
+				passkey ??= await createPasskey(account.email, ctrl.signal)
+				const { id: credentialId, kind } = passkey
 				ensureSame(gen)
 				const prfSalt = randomBytes(32)
 				const hkdfSalt = randomBytes(32)
@@ -275,7 +276,7 @@ export const useSession = defineStore('session', () => {
 				const bytes = userKeyBytes(userKey!)
 				let record: QuickRecord
 				try {
-					record = await sealRecord({ version: QUICK_UNLOCK_VERSION, ...ids, credentialId, prfSalt, hkdfSalt, createdAt: new Date().toISOString() },
+					record = await sealRecord({ version: QUICK_UNLOCK_VERSION, ...ids, credentialId, prfSalt, hkdfSalt, createdAt: new Date().toISOString(), kind },
 						key, { userKey: bytes, refreshToken, email: account.email })
 				} finally {
 					bytes.fill(0)

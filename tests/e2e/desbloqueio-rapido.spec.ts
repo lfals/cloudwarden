@@ -24,7 +24,8 @@ const records = (page: Page) => page.evaluate(() => new Promise<number>((resolve
 	}
 }))
 
-const QUICK = 'Desbloquear com Touch ID ou passkey'
+// O autenticador virtual não se identifica (AAGUID desconhecido): o botão usa o nome genérico.
+const QUICK = 'Desbloquear com passkey'
 const DISABLED = 'Desbloqueio rápido desativado; use sua senha mestra.'
 const DISMISSED = /^A passkey não foi usada\./
 const HINT = 'Informe sua senha mestra para desbloquear.'

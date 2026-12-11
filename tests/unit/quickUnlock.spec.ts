@@ -26,7 +26,7 @@ vi.mock('../../src/api/proxyTransport', () => api)
 vi.mock('@nextcloud/auth', () => ({ getCurrentUser: () => (nc.uid ? { uid: nc.uid } : null) }))
 
 import { LoginCancelledError, QuickUnlockDisabledError, VaultLockedError } from '../../src/api/errors'
-import { passkeySupported, PrfUnsupportedError } from '../../src/api/passkey'
+import { createPasskey, passkeySupported, PrfUnsupportedError } from '../../src/api/passkey'
 import { deleteRecord, findRecord, putRecord, type QuickRecord } from '../../src/api/quickUnlockStore'
 import { useSession } from '../../src/stores/session'
 import { useVault } from '../../src/stores/vault'
@@ -124,6 +124,45 @@ describe('suporte do navegador', () => {
 	it('IndexedDB que falha ao abrir não quebra a tela', async () => {
 		vi.stubGlobal('indexedDB', { open: () => { throw new Error('bloqueado') } })
 		await expect(useSession().quickUnlockFor(EMAIL)).resolves.toBeNull()
+	})
+})
+
+describe('nome do método no botão', () => {
+	const MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)'
+	const WINDOWS = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'
+	const APPLE = 'fbfc3007154e4ecc8c0b6e020557d7bd'
+	const HELLO = '08987058cadc4b81b6e130de50dcbe96'
+	const BITWARDEN = 'd548826e79b4db40a3d811116f7e8349'
+
+	async function kindOf(attachment: string, aaguid: string, userAgent: string, transports = ['internal'], maxTouchPoints = 0) {
+		const data = new Uint8Array(60)
+		data.set(Buffer.from(aaguid, 'hex'), 37)
+		const create = async () => ({
+			rawId: new Uint8Array(16).buffer,
+			authenticatorAttachment: attachment,
+			response: { getAuthenticatorData: () => data.buffer, getTransports: () => transports },
+			getClientExtensionResults: () => ({ prf: { enabled: true } }),
+		})
+		vi.stubGlobal('navigator', { userAgent, maxTouchPoints, credentials: { create } })
+		return (await createPasskey(EMAIL, new AbortController().signal)).kind
+	}
+
+	it.each([
+		['Senhas no Mac', 'platform', APPLE, MAC, ['internal'], 0, 'touchId'],
+		['Senhas no iPad', 'platform', APPLE, MAC, ['internal'], 5, 'appleBiometrics'],
+		['Senhas no iPhone', 'platform', APPLE, 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', ['internal'], 5, 'appleBiometrics'],
+		['Windows Hello', 'platform', HELLO, WINDOWS, ['internal'], 0, 'windowsHello'],
+		['chave USB', 'cross-platform', '0'.repeat(32), WINDOWS, ['usb'], 0, 'securityKey'],
+		['Bitwarden no Mac', 'platform', BITWARDEN, MAC, ['internal'], 0, undefined],
+		['AAGUID omitido', 'platform', '0'.repeat(32), MAC, ['internal'], 0, undefined],
+		['iPhone por QR code', 'cross-platform', APPLE, WINDOWS, ['hybrid', 'internal'], 0, undefined],
+	])('%s', async (_label, attachment, aaguid, userAgent, transports, touch, kind) => {
+		expect(await kindOf(attachment, aaguid, userAgent, transports, touch)).toBe(kind)
+	})
+
+	it('navegador sem os dados da credencial fica com o nome genérico', async () => {
+		await enabled()
+		expect((await findRecord(EMAIL, true))!.kind).toBeUndefined()
 	})
 })
 
