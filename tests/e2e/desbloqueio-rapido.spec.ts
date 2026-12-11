@@ -112,7 +112,9 @@ test.describe('desbloqueio rápido', () => {
 		expect(await violations(page, '.cloudwarden')).toEqual([])
 		// Tela estreita: o rótulo quebra linha em vez de ser cortado.
 		await page.setViewportSize({ width: 320, height: 740 })
-		expect(await quick.locator('.button-vue__text').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+		for (const target of [quick, button(page, USE_PASSWORD)]) {
+			expect(await target.locator('.button-vue__text').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+		}
 		await page.setViewportSize({ width: 1280, height: 720 })
 		await page.keyboard.press('Enter')
 		await expect(unlockedUi(page)).toBeVisible({ timeout: 60_000 })
@@ -226,6 +228,28 @@ test.describe('desbloqueio rápido', () => {
 		await expect(page.getByLabel('Senha mestra')).toHaveValue('digitada-pela-metade')
 		expect(await records(page)).toBe(0)
 		expect(await violations(page, '.cloudwarden')).toEqual([])
+	})
+
+	test('registro invalidado abre o formulário mesmo que sobre o de outra conta', async ({ page }) => {
+		await virtualAuthenticator(page)
+		await unlock(page, ACCOUNTS.pbkdf2.email)
+		await enable(page)
+		await page.evaluate(() => new Promise<void>((resolve) => {
+			const req = indexedDB.open('cloudwarden', 1)
+			req.onsuccess = () => {
+				const tx = req.result.transaction('quickUnlock', 'readwrite')
+				const store = tx.objectStore('quickUnlock')
+				const all = store.getAll()
+				all.onsuccess = () => store.put({ ...all.result[0], account: 'outra-conta' })
+				tx.oncomplete = () => { req.result.close(); resolve() }
+			}
+		}))
+		await lockVault(page)
+		await page.route('**/identity/connect/token', (route) => route.fulfill({ status: 400, json: { error: 'invalid_grant' } }))
+		await button(page, QUICK).click()
+		await expect(page.getByRole('alert').filter({ hasText: DISABLED })).toBeVisible()
+		await expect(page.getByLabel('Senha mestra')).toBeFocused()
+		expect(await records(page)).toBe(1)
 	})
 
 	test('tentativa automática: uma vez ao abrir o app, nunca depois de um bloqueio', async ({ page }) => {
