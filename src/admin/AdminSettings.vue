@@ -59,15 +59,18 @@
 			<NcCheckboxRadioSwitch type="switch" :model-value="quickUnlock" :loading="quickUnlockBusy" aria-describedby="cloudwarden-quick-unlock-help" @update:model-value="saveQuickUnlock">
 				{{ t('cloudwarden', 'Allow quick unlock with Touch ID, Windows Hello or passkey') }}
 			</NcCheckboxRadioSwitch>
-			<p id="cloudwarden-quick-unlock-help">{{ t('cloudwarden', 'When turned off, users unlock only with the master password or single sign-on, and what each browser had saved for quick unlock is erased the next time the app is opened.') }}</p>
-			<NcNoteCard v-if="quickUnlockStatus === 'ok'" type="success" role="status" aria-live="polite">{{ t('cloudwarden', 'Settings saved.') }}</NcNoteCard>
+			<p id="cloudwarden-quick-unlock-help" class="quick-unlock-help">{{ t('cloudwarden', 'When turned off, users unlock only with the master password or single sign-on, and each browser erases its quick unlock record the next time the app is opened. Passkeys stay saved in the password manager.') }}</p>
+			<!-- A região viva existe antes do texto, para o leitor de tela anunciar a mudança. -->
+			<div role="status">
+				<NcNoteCard v-if="quickUnlockStatus === 'ok'" type="success">{{ t('cloudwarden', 'Settings saved.') }}</NcNoteCard>
+			</div>
 			<NcNoteCard v-if="quickUnlockStatus === 'error'" type="error" show-alert>{{ t('cloudwarden', 'Could not save.') }}</NcNoteCard>
 		</div>
 	</NcSettingsSection>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import axios from '@nextcloud/axios'
 import { loadState } from '@nextcloud/initial-state'
 import { t } from '@nextcloud/l10n'
@@ -132,9 +135,18 @@ const quickUnlock = ref(initial.quickUnlock ?? true)
 const quickUnlockBusy = ref(false)
 const quickUnlockStatus = ref<'idle' | 'ok' | 'error'>('idle')
 
-/** O interruptor só muda depois que o servidor confirma. */
+/**
+ * O checkbox nativo já mudou quando isto roda: o valor acompanha na hora e volta se não for salvo, senão o leitor de
+ * tela anunciaria outro estado.
+ */
 async function saveQuickUnlock(enabled: boolean) {
-	if (quickUnlockBusy.value) return
+	const previous = quickUnlock.value
+	quickUnlock.value = enabled
+	if (quickUnlockBusy.value) {
+		await nextTick()
+		quickUnlock.value = previous
+		return
+	}
 	quickUnlockBusy.value = true
 	quickUnlockStatus.value = 'idle'
 	try {
@@ -143,6 +155,7 @@ async function saveQuickUnlock(enabled: boolean) {
 		quickUnlock.value = response.data.enabled
 		quickUnlockStatus.value = 'ok'
 	} catch (e) {
+		quickUnlock.value = previous
 		if (!(e instanceof PasswordConfirmationCancelled)) quickUnlockStatus.value = 'error'
 	} finally {
 		quickUnlockBusy.value = false
@@ -188,6 +201,7 @@ async function save() {
 <style scoped>
 .provisioning-settings, .quick-unlock-settings { margin-top: 24px; }
 .branding-settings { margin-bottom: 24px; }
+.quick-unlock-help { margin: 0; color: var(--color-text-maxcontrast); }
 .mode-setup summary { cursor: pointer; }
 /* A custom display name may have no spaces. */
 :deep(.settings-section__name) { overflow-wrap: anywhere; min-width: 0; }
