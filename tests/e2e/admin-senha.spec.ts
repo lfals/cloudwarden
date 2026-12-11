@@ -13,14 +13,25 @@ test('confirmação de senha do admin: senha errada avisa e mantém o diálogo; 
 	const dialog = page.getByRole('dialog', { name: 'Confirme sua senha' })
 	const field = dialog.getByLabel('Senha do Nextcloud', { exact: true })
 
-	// Cancelar não salva nem acusa erro.
+	// Cancelar não salva nem acusa erro. Aberto pelo teclado, o foco volta ao interruptor.
 	await expire()
-	await label.click()
+	await toggle.press('Space')
 	await expect(field).toBeFocused()
 	await page.keyboard.press('Escape')
 	await expect(dialog).toBeHidden()
 	await expect(toggle).toBeChecked()
+	await expect(toggle).toBeFocused() // o teclado volta para onde estava
 	await expect(page.getByText('Não foi possível salvar.', { exact: true })).toBeHidden()
+
+	// Um 200 que não é do Nextcloud não vale como confirmação.
+	await page.route('**/login/confirm', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<html></html>' }))
+	await label.click()
+	await field.fill('admin')
+	await field.press('Enter')
+	await expect(dialog.getByText('Não foi possível confirmar a senha. Tente novamente.')).toBeVisible()
+	await page.keyboard.press('Escape')
+	await expect(dialog).toBeHidden()
+	await page.unroute('**/login/confirm')
 
 	await label.click()
 	await field.fill('senha-errada')

@@ -94,7 +94,18 @@ const brandingError = ref<'' | 'invalid' | 'failed'>('')
 
 /** Quem espera a resposta do diálogo de senha; com valor, o diálogo está aberto. */
 const passwordAnswer = shallowRef<((confirmed: boolean) => void) | null>(null)
-const askPassword = () => new Promise<boolean>((resolve) => { passwordAnswer.value = resolve })
+function askPassword(): Promise<boolean> {
+	// Um pedido por vez: o segundo desiste, em vez de deixar o primeiro sem resposta.
+	if (passwordAnswer.value) return Promise.resolve(false)
+	const opener = document.activeElement as HTMLElement | null
+	return new Promise((resolve) => {
+		passwordAnswer.value = (confirmed) => {
+			resolve(confirmed)
+			// Devolve o foco a quem abriu, depois que o diálogo desmonta e a armadilha de foco dele termina.
+			void nextTick(() => setTimeout(() => opener?.focus()))
+		}
+	})
+}
 function answerPassword(confirmed: boolean) {
 	const answer = passwordAnswer.value
 	passwordAnswer.value = null
