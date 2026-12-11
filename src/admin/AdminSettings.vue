@@ -9,10 +9,10 @@
 				:label="t('cloudwarden', 'Application display name')"
 				:placeholder="t('cloudwarden', 'Cloudwarden')"
 				:helper-text="t('cloudwarden', 'Up to 80 characters. Leave blank to restore the original name.')"
-				:disabled="brandingBusy" :error="brandingError === 'invalid'" />
+				:readonly="brandingBusy" :error="brandingError === 'invalid'" />
 			<NcNoteCard v-if="brandingError === 'invalid'" type="error" show-alert>{{ t('cloudwarden', 'Could not save the name. Use up to 80 plain-text characters, without control characters or markup.') }}</NcNoteCard>
 			<NcNoteCard v-if="brandingError === 'failed'" type="error" show-alert>{{ t('cloudwarden', 'Could not save.') }}</NcNoteCard>
-			<NcButton type="submit" variant="primary" :disabled="brandingBusy">{{ t('cloudwarden', 'Save display name') }}</NcButton>
+			<NcButton type="submit" variant="primary" :aria-disabled="brandingBusy" :class="{ 'is-busy': brandingBusy }">{{ t('cloudwarden', 'Save display name') }}</NcButton>
 		</form>
 
 		<form class="cloudwarden-admin" novalidate @submit.prevent="save">
@@ -52,7 +52,7 @@
 			<NcNoteCard v-if="selectedModeUnavailable" type="error">{{ t('cloudwarden', 'The selected mode is not configured for the current URL and is inactive: users fall back to email and master password sign-in. Fix the configuration or choose "Email and master password" and save.') }}</NcNoteCard>
 			<NcNoteCard v-if="provisioningStatus === 'ok'" type="success">{{ t('cloudwarden', 'Settings saved.') }}</NcNoteCard>
 			<NcNoteCard v-if="provisioningStatus === 'error'" type="error">{{ t('cloudwarden', 'Could not save.') }}</NcNoteCard>
-			<NcButton type="submit" variant="primary" :disabled="provisioningBusy || selectedModeUnavailable">{{ t('cloudwarden', 'Save authentication mode') }}</NcButton>
+			<NcButton type="submit" variant="primary" :disabled="selectedModeUnavailable" :aria-disabled="provisioningBusy" :class="{ 'is-busy': provisioningBusy }">{{ t('cloudwarden', 'Save authentication mode') }}</NcButton>
 		</form>
 
 		<div class="cloudwarden-admin quick-unlock-settings">
