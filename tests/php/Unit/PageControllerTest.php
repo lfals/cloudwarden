@@ -98,7 +98,7 @@ final class PageControllerTest extends TestCase {
 		$initialState = $this->createMock(IInitialState::class);
 		$initialState->expects($this->once())->method('provideInitialState')->with('login', ['email' => $expected]);
 
-		(new PageController($this->createMock(IRequest::class), $session, $initialState, $this->disabledProvisioning($session), $this->disabledSso($session), $this->displayName()))->provideLoginState();
+		(new PageController($this->createMock(IRequest::class), $session, $initialState, $this->disabledProvisioning($session), $this->disabledSso($session), $this->displayName(), $this->createMock(IAppConfig::class)))->provideLoginState();
 	}
 
 	public function testInitialStateCarriesNoCredentials(): void {
@@ -111,7 +111,7 @@ final class PageControllerTest extends TestCase {
 		$initialState->expects($this->once())->method('provideInitialState')
 			->with('login', $this->callback(fn (array $state): bool => array_keys($state) === ['email']));
 
-		(new PageController($this->createMock(IRequest::class), $session, $initialState, $this->disabledProvisioning($session), $this->disabledSso($session), $this->displayName()))->provideLoginState();
+		(new PageController($this->createMock(IRequest::class), $session, $initialState, $this->disabledProvisioning($session), $this->disabledSso($session), $this->displayName(), $this->createMock(IAppConfig::class)))->provideLoginState();
 	}
 
 	private function ssoController(string $boundUrl, IInitialState $initialState): PageController {
@@ -132,7 +132,7 @@ final class PageControllerTest extends TestCase {
 		$config->method('getSystemValueString')->willReturnCallback(fn (string $key): string => $key === 'cloudwarden_sso_vault_url' ? $boundUrl : '');
 		$provisioning = new ProvisioningService($appConfig, $config, $session, $this->createMock(IClientService::class), $this->createMock(ICacheFactory::class), new ProxyPolicy());
 		$sso = new SsoService($appConfig, $config, new ProxyPolicy(), $provisioning, $this->createMock(IClientService::class), $this->createMock(ILockingProvider::class), $this->createMock(ICacheFactory::class));
-		return new PageController($this->createMock(IRequest::class), $session, $initialState, $provisioning, $sso, $this->displayName());
+		return new PageController($this->createMock(IRequest::class), $session, $initialState, $provisioning, $sso, $this->displayName(), $this->createMock(IAppConfig::class));
 	}
 
 	public function testSsoModeProvidesSsoStateInsteadOfLegacyEmail(): void {
@@ -157,7 +157,7 @@ final class PageControllerTest extends TestCase {
 		$initialState = $this->createMock(IInitialState::class);
 		$initialState->expects($this->once())->method('provideInitialState')->with('login', ['email' => '']);
 
-		(new PageController($this->createMock(IRequest::class), $session, $initialState, $this->disabledProvisioning($session), $this->disabledSso($session), $this->displayName()))->provideLoginState();
+		(new PageController($this->createMock(IRequest::class), $session, $initialState, $this->disabledProvisioning($session), $this->disabledSso($session), $this->displayName(), $this->createMock(IAppConfig::class)))->provideLoginState();
 	}
 
 	public function testEnabledProvisioningProvidesTheModeToTheFrontend(): void {
@@ -180,13 +180,29 @@ final class PageControllerTest extends TestCase {
 		$initialState = $this->createMock(IInitialState::class);
 		$initialState->expects($this->once())->method('provideInitialState')->with('login', ['email' => '', 'mode' => 'missing_email']);
 
-		(new PageController($this->createMock(IRequest::class), $session, $initialState, $provisioning, $this->disabledSso($session), $this->displayName()))->provideLoginState();
+		(new PageController($this->createMock(IRequest::class), $session, $initialState, $provisioning, $this->disabledSso($session), $this->displayName(), $this->createMock(IAppConfig::class)))->provideLoginState();
 	}
 	public function testProvidesCustomNameSeparatelyFromLoginState(): void {
 		$session = $this->createMock(IUserSession::class);
 		$initialState = $this->createMock(IInitialState::class);
 		$initialState->expects($this->once())->method('provideInitialState')->with('displayName', 'Cofre de Senhas');
-		(new PageController($this->createMock(IRequest::class), $session, $initialState, $this->disabledProvisioning($session), $this->disabledSso($session), $this->displayName('Cofre de Senhas')))->provideDisplayName();
+		(new PageController($this->createMock(IRequest::class), $session, $initialState, $this->disabledProvisioning($session), $this->disabledSso($session), $this->displayName('Cofre de Senhas'), $this->createMock(IAppConfig::class)))->provideDisplayName();
+	}
+
+	/** @return array<string, array{bool}> */
+	public static function quickUnlockSettings(): array {
+		return ['allowed' => [true], 'turned off' => [false]];
+	}
+
+	#[DataProvider('quickUnlockSettings')]
+	public function testTellsTheFrontendWhetherQuickUnlockIsAllowed(bool $allowed): void {
+		$session = $this->createMock(IUserSession::class);
+		$appConfig = $this->createMock(IAppConfig::class);
+		$appConfig->expects($this->once())->method('getValueBool')->with('cloudwarden', 'quick_unlock', true)->willReturn($allowed);
+		$initialState = $this->createMock(IInitialState::class);
+		$initialState->expects($this->once())->method('provideInitialState')->with('quickUnlock', $allowed);
+
+		(new PageController($this->createMock(IRequest::class), $session, $initialState, $this->disabledProvisioning($session), $this->disabledSso($session), $this->displayName(), $appConfig))->provideQuickUnlock();
 	}
 
 }

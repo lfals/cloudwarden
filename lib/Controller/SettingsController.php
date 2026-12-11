@@ -9,6 +9,7 @@ namespace OCA\Cloudwarden\Controller;
 use OCA\Cloudwarden\AppInfo\Application;
 use OCA\Cloudwarden\Service\ProxyPolicy;
 use OCA\Cloudwarden\Service\DisplayName;
+use OCA\Cloudwarden\Service\QuickUnlock;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\PasswordConfirmationRequired;
@@ -67,6 +68,13 @@ class SettingsController extends Controller {
 			return new DataResponse([], Http::STATUS_BAD_REQUEST);
 		}
 		return new DataResponse(['displayName' => $name]);
+	}
+
+	/** Instance policy: browsers erase their quick unlock records the next time they open the app with it off. */
+	#[PasswordConfirmationRequired]
+	public function setQuickUnlock(bool $enabled): DataResponse {
+		$this->appConfig->setValueBool(Application::APP_ID, QuickUnlock::CONFIG_KEY, $enabled);
+		return new DataResponse(['enabled' => $enabled]);
 	}
 
 	/** Translates the ProxyPolicy validation messages (English source) for the admin UI. */

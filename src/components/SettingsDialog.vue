@@ -9,7 +9,8 @@
 		<!-- O NcModal ignora o Esc quando o foco está num campo (o switch é um input). -->
 		<div class="settings" :aria-busy="busy" @keydown.esc.stop="$emit('close')">
 			<h3>{{ t('cloudwarden', 'Quick unlock') }}</h3>
-			<p v-if="state === 'unsupported'" ref="unsupportedText" tabindex="-1">{{ t('cloudwarden', 'Quick unlock is not available in this browser or at this address.') }}</p>
+			<p v-if="state === 'forbidden'">{{ t('cloudwarden', 'Quick unlock was turned off by your administrator.') }}</p>
+			<p v-else-if="state === 'unsupported'" ref="unsupportedText" tabindex="-1">{{ t('cloudwarden', 'Quick unlock is not available in this browser or at this address.') }}</p>
 			<template v-else-if="state === 'off'">
 				<p>{{ t('cloudwarden', 'Disabled on this device.') }}</p>
 				<NcButton ref="enableButton" wide variant="primary" @click="$emit('enable')">{{ t('cloudwarden', 'Enable quick unlock') }}</NcButton>
@@ -41,12 +42,13 @@ import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwit
 import NcDialog from '@nextcloud/vue/components/NcDialog'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import { passkeySupported } from '../api/passkey'
+import { quickUnlockAllowed } from '../api/quickUnlockPolicy'
 import { hasUid } from '../api/quickUnlockStore'
 import { useSession } from '../stores/session'
 
 const emit = defineEmits<{ close: []; enable: []; disabled: [] }>()
 const session = useSession()
-const state = ref<'loading' | 'unsupported' | 'off' | 'on'>('loading')
+const state = ref<'loading' | 'forbidden' | 'unsupported' | 'off' | 'on'>('loading')
 const since = ref('')
 const auto = ref(false)
 const busy = ref(false)
@@ -60,6 +62,10 @@ const failed = () => t('cloudwarden', 'Could not complete the operation. Please 
 
 onMounted(async () => {
 	try {
+		if (!quickUnlockAllowed()) {
+			state.value = 'forbidden'
+			return
+		}
 		if (!hasUid()) {
 			state.value = 'unsupported'
 			return

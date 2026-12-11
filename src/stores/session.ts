@@ -16,7 +16,8 @@ import { decryptCipher, decryptCollection, decryptFolderName, encryptCipherUpdat
 import { clearClipboardNow } from '../clipboard'
 import { open as openSealed, QUICK_UNLOCK_VERSION, randomBytes, seal, wrappingKey, type QuickPayload } from '../crypto/quickUnlock'
 import { createPasskey, evaluatePrf, passkeySupported } from '../api/passkey'
-import { deleteRecord, deleteSameRecord, findRecord, putRecord, readRecord, recordIds, replaceRecord, setRecordAuto, type QuickRecord } from '../api/quickUnlockStore'
+import { quickUnlockAllowed } from '../api/quickUnlockPolicy'
+import { deleteOwnRecords, deleteRecord, deleteSameRecord, findRecord, putRecord, readRecord, recordIds, replaceRecord, setRecordAuto, type QuickRecord } from '../api/quickUnlockStore'
 import { useVault } from './vault'
 
 /** Segundo fator informado pelo usuário: 0 = app autenticador, 1 = e-mail. `remember`: lembrar este dispositivo. */
@@ -258,7 +259,7 @@ export const useSession = defineStore('session', () => {
 			ensureSame(gen)
 			const account = verification
 			const ids = account && await recordIds(account.email)
-			if (!account || !ids || !refreshToken) throw new Error(t('cloudwarden', 'Quick unlock is not available for this session.'))
+			if (!quickUnlockAllowed() || !account || !ids || !refreshToken) throw new Error(t('cloudwarden', 'Quick unlock is not available for this session.'))
 			ensureSame(gen)
 			enrollAbort?.abort()
 			const ctrl = new AbortController()
@@ -333,6 +334,10 @@ export const useSession = defineStore('session', () => {
 	/** Registro a oferecer na tela de desbloqueio, ou null (sem suporte do navegador, nunca oferece). */
 	async function quickUnlockFor(email: string, strict = false): Promise<QuickRecord | null> {
 		try {
+			if (!quickUnlockAllowed()) {
+				await deleteOwnRecords()
+				return null
+			}
 			return (await passkeySupported()) ? await findRecord(email, strict) : null
 		} catch {
 			return null
